@@ -18,7 +18,8 @@ class VideoUploadRepository {
     suspend fun createUpload(
         video: SelectedVideo,
         caption: String,
-        visibility: String
+        visibility: String,
+        soundId: String? = null
     ): VideoUploadTicket {
         val payload = buildJsonObject {
             put("action", "create_upload")
@@ -27,6 +28,7 @@ class VideoUploadRepository {
             put("duration_seconds", video.durationMs / 1000.0)
             put("visibility", visibility)
             put("caption", caption)
+            if (!soundId.isNullOrBlank()) put("sound_id", soundId)
         }
         val response = gateway.invoke("video-upload", payload)
         val videoId = response["video_id"]?.jsonPrimitive?.contentOrNull
