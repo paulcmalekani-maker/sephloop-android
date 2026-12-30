@@ -240,25 +240,32 @@ async function processVideoJob(job: Job): Promise<void> {
       if ((await stat(selectedSound)).size <= 0) throw new Error("Selected sound audio is empty.");
       outputAudioKey = sound.audio_storage_key;
     } else if (metadata.hasAudio) {
-      await runFfmpeg(["-y", "-i", source, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k", "-t", String(metadata.duration), extractedSound]);
-      const originalSoundKey = "sounds/" + video.user_id + "/" + video.id + "/original.mp3";
-      await uploadFile(extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
-      const created = await supabase<Array<{ id: string }>>("sounds", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          source_video_id: video.id,
-          creator_id: video.user_id,
-          title: "Original sound",
-          audio_storage_key: originalSoundKey,
-          duration_seconds: Math.min(metadata.duration, 600),
-        }),
-      });
-      if (created[0]?.id) {
+      const existing = await supabase<Array<{ id: string; audio_storage_key: string }>>(
+        "sounds?source_video_id=eq." + encodeURIComponent(video.id) + "&select=id,audio_storage_key",
+      );
+      let originalSoundId = existing[0]?.id;
+      const originalSoundKey = existing[0]?.audio_storage_key || ("sounds/" + video.user_id + "/" + video.id + "/original.mp3");
+      if (!existing.length) {
+        await runFfmpeg(["-y", "-i", source, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k", "-t", String(metadata.duration), extractedSound]);
+        await uploadFile(extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
+        const created = await supabase<Array<{ id: string }>>("sounds", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            source_video_id: video.id,
+            creator_id: video.user_id,
+            title: "Original sound",
+            audio_storage_key: originalSoundKey,
+            duration_seconds: Math.min(metadata.duration, 600),
+          }),
+        });
+        originalSoundId = created[0]?.id;
+      }
+      if (originalSoundId) {
         await supabase("videos?id=eq." + encodeURIComponent(video.id), {
           method: "PATCH",
           headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({ sound_id: created[0].id }),
+          body: JSON.stringify({ sound_id: originalSoundId }),
         });
       }
       outputAudioKey = originalSoundKey;
@@ -268,7 +275,7 @@ async function processVideoJob(job: Job): Promise<void> {
     if (video.sound_id) args.push("-i", selectedSound);
     if (video.sound_id) {
       if (metadata.hasAudio) {
-        args.push("-filter_complex", "[0:a]volume=0.25[original];[1:a]volume=1.0[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]", "-map", "0:v:0", "-map", "[aout]");
+        args.push("-filter_complex", "[0:a]volume=0.25[original];[1:a]volume=1.0[music];[original][music]amix=inputs=2:duration=longest:dropout_transition=2[aout]", "-map", "0:v:0", "-map", "[aout]");
       } else {
         args.push("-map", "0:v:0", "-map", "1:a:0");
       }
