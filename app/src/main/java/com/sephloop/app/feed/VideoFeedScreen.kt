@@ -76,7 +76,9 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
             val result = withContext(Dispatchers.IO) {
                 val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()
                     ?.user?.id
-                val loadedProfile = userId?.let { ProfileRepository().getProfile(it) }
+                val loadedProfile = runCatching {
+                    userId?.let { ProfileRepository().getProfile(it) }
+                }.getOrNull()
                 val loadedVideos = VideoFeedRepository().getPublicFeed()
                 loadedProfile to loadedVideos
             }
