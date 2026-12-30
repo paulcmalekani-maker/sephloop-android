@@ -4,7 +4,7 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 
 class VideoFeedRepository {
-    suspend fun getPublicFeed(limit: Int = 30): List<Video> {
+    suspend fun getPublicFeed(limit: Int = 30, offset: Int = 0): List<Video> {
         return SupabaseClientProvider.client
             .from("videos")
             .select {
@@ -13,7 +13,9 @@ class VideoFeedRepository {
                     eq("visibility", "public")
                 }
                 order(column = "created_at", order = Order.DESCENDING)
-                limit(count = limit.coerceIn(1, 50).toLong())
+                val pageSize = limit.coerceIn(1, 50)
+                val start = offset.coerceAtLeast(0)
+                range(start.toLong()..(start + pageSize - 1).toLong())
             }
             .decodeList<Video>()
     }
