@@ -194,7 +194,7 @@ fun AuthScreen(
                             message = null
                             scope.launch {
                                 try {
-                                    SupabaseClientProvider.client.auth.resetPasswordForEmail(email = cleanEmail)
+                                    SupabaseClientProvider.client.auth.resetPasswordForEmail(email = cleanEmail, redirectUrl = "sephloop://auth?type=recovery")
                                     message = "If an account exists for this email, a password reset link has been sent."
                                 } catch (exception: Exception) {
                                     error = exception.message ?: "Unable to send a password reset email."
