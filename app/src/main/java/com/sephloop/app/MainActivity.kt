@@ -223,7 +223,11 @@ private fun HomeShell(onSignedOut: () -> Unit) {
 
     if (destination == AppDestination.CREATE && !showUploadReview) {
         VideoSelectionScreen(
-            onBack = { destination = AppDestination.HOME },
+            onBack = {
+                selectedSoundId = null
+                selectedSoundTitle = null
+                destination = AppDestination.HOME
+            },
             selectedSoundTitle = selectedSoundTitle,
             onBrowseSounds = { showSoundLibrary = true },
             onContinue = { video, caption ->
