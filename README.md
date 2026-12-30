@@ -22,7 +22,7 @@ SephLoop is a separate product and repository from SephChat.
 - Public tables have row-level security enabled.
 - New Auth users receive a profile row through the auth bootstrap trigger.
 
-The hosted Supabase project remains the backend source of truth until a complete baseline migration can be exported and reconciled with the incremental migration history.
+The original hosted baseline and subsequent incremental migrations are now tracked in `supabase/migrations/` and aligned with the hosted migration history.
 
 ## Android configuration
 
