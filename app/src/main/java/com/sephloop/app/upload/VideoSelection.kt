@@ -45,7 +45,9 @@ data class SelectedVideo(
 @Composable
 fun VideoSelectionScreen(
     onBack: () -> Unit,
-    onContinue: (SelectedVideo, String) -> Unit
+    onContinue: (SelectedVideo, String) -> Unit,
+    selectedSoundTitle: String? = null,
+    onBrowseSounds: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf<SelectedVideo?>(null) }
@@ -99,6 +101,19 @@ fun VideoSelectionScreen(
                 Text("Select a clip to trim, adjust and publish.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF171A18),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Sound", style = MaterialTheme.typography.titleMedium)
+                Text(selectedSoundTitle ?: "Use the video's original audio or choose a creator sound.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onBrowseSounds, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (selectedSoundTitle == null) "Browse sounds" else "Change sound")
+                }
             }
         }
         Button(
