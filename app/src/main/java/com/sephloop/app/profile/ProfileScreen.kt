@@ -111,6 +111,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     var managePlaylistPublic by remember { mutableStateOf(true) }
     var showHighlightDialog by remember { mutableStateOf(false) }
     var showStoryPreview by remember { mutableStateOf<CreatorHighlight?>(null) }
+    var manageHighlight by remember { mutableStateOf<CreatorHighlight?>(null) }
+    var manageHighlightTitle by remember { mutableStateOf("") }
     var selectedStory by remember { mutableStateOf<CreatorStory?>(null) }
     var playlistTitle by remember { mutableStateOf("") }
     var playlistDescription by remember { mutableStateOf("") }
@@ -709,7 +711,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     )
 
     showAnalytics.takeIf { it }?.let {
-        CreatorAnalyticsDialog(analytics, videos, dailyAnalytics, onRangeSelected = { days ->
+        CreatorAnalyticsDialog(analytics, videos, dailyAnalytics, analyticsDays, onRangeSelected = { days ->
             analyticsDays = days
             scope.launch {
                 val id = userId ?: return@launch
@@ -788,7 +790,67 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                     if (highlight.stories.isEmpty()) Text("No stories in this highlight.")
                 }
             },
-            confirmButton = { TextButton(onClick = { showStoryPreview = null }) { Text("Close") } }
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        manageHighlight = highlight
+                        manageHighlightTitle = highlight.title
+                    }) { Text("Edit") }
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                creatorRepo.deleteHighlight(highlight.id)
+                                highlights = creatorRepo.loadHighlights(userId!!)
+                                showStoryPreview = null
+                                notice = "Highlight deleted."
+                            }.onFailure { error = it.message ?: "Unable to delete highlight." }
+                        }
+                    }) { Text("Delete") }
+                    TextButton(onClick = { showStoryPreview = null }) { Text("Close") }
+                }
+            }
+        )
+    }
+    manageHighlight?.let { highlight ->
+        AlertDialog(
+            onDismissRequest = { manageHighlight = null },
+            title = { Text("Edit highlight") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(manageHighlightTitle, { manageHighlightTitle = it },
+                        label = { Text("Highlight name") }, singleLine = true)
+                    Text("Stories in this highlight", fontWeight = FontWeight.SemiBold)
+                    highlight.stories.forEach { story ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(story.caption?.ifBlank { null } ?: "Story", color = ProfileText,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        creatorRepo.removeStoryFromHighlight(highlight.id, story.id)
+                                        highlights = creatorRepo.loadHighlights(userId!!)
+                                        manageHighlight = highlights.firstOrNull { it.id == highlight.id }
+                                            ?: run { manageHighlight = null; null }
+                                    }.onFailure { error = it.message ?: "Unable to remove story." }
+                                }
+                            }) { Text("Remove") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching {
+                            creatorRepo.renameHighlight(highlight.id, manageHighlightTitle)
+                            highlights = creatorRepo.loadHighlights(userId!!)
+                            showStoryPreview = highlights.firstOrNull { it.id == highlight.id }
+                        }.onFailure { error = it.message ?: "Unable to rename highlight." }
+                        manageHighlight = null
+                    }
+                }, enabled = manageHighlightTitle.isNotBlank()) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { manageHighlight = null }) { Text("Cancel") } }
         )
     }
     videoToAddToPlaylist?.let { video ->
@@ -882,7 +944,7 @@ private fun CreatorAnalyticsDialog(
                     style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(7, 30, 90).forEach { days ->
-                        FilterChip(selected = false, onClick = { onRangeSelected(days) },
+                        FilterChip(selected = selectedDays == days, onClick = { onRangeSelected(days) },
                             label = { Text("${days}d") })
                     }
                 }
