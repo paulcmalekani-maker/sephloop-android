@@ -151,3 +151,15 @@ The `is_private` profile setting is enforced by the `videos` table's row-level s
 - [x] Refresh signed B2 playback URLs when a feed URL expires or playback fails.
 - [x] Reject and delete B2 uploads whose actual size or MIME type fails server verification.
 - [x] Retry cleanup of abandoned expired source uploads from the worker.
+
+## Inbox and direct messages
+
+The Inbox now combines the existing social activity feed with a creator story strip and private one-to-one text conversations.
+
+- Messages: search existing conversations, start a conversation by searching creator usernames, see latest messages and unread counts, and pin, mute, hide/delete conversations.
+- Message requests: a non-mutual contact starts a request with one introductory text message; the recipient can accept, delete, or report it. Mutual follows start an accepted conversation.
+- Chat: send text messages, mark incoming messages read, and long-press your own sent message to delete it.
+- Stories: shows active stories from the signed-in user's account and followed creators, with image and video playback.
+- Activity: filters existing follow, like, comment, and reply notifications and supports marking items read.
+
+Current scope note: direct messages are text-only one-to-one chats. Group conversations, photo/video attachments inside chats, voice notes, GIF/sticker messaging, push delivery, and live Realtime updates are not included in this implementation. Muted state is persisted for future notification delivery; the app does not yet send DM push notifications.
