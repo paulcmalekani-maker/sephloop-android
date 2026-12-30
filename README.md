@@ -126,7 +126,7 @@ npm run build
 ### B2 and worker deployment
 
 - [x] Private B2 storage architecture and server-side signed URL flow.
-- [x] Worker Docker image and persistent Render background-worker blueprint.
+- [x] Containerized FFmpeg worker implementation and local Docker instructions.
 - [x] Safe worker environment template and deployment instructions.
 - [x] Add B2 bucket credentials to Supabase Edge Function Secrets.
 - [ ] Configure the FFmpeg worker's private environment on a Docker host.
