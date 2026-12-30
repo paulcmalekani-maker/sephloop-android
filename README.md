@@ -90,6 +90,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 ### Still requiring backend integration or deployment
 
 - [x] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
+- [x] Server-side For You ranking using viewer watch history, likes, comments, bookmarks, followed creators, language/country relevance, engagement, freshness, repeat-view penalty and creator diversity.
 - [x] Android upload signing, direct B2 transfer progress and upload completion.
 - [x] Owner-verified video deletion through the backend, including private B2 object cleanup.
 - [x] Add the five B2 secrets to Supabase Edge Function Secrets (secret values remain private).
