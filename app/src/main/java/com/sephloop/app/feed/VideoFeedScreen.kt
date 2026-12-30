@@ -85,7 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
+fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -> Unit = {}) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var selectedMode by remember { mutableStateOf(FeedMode.FOR_YOU) }
@@ -201,7 +201,7 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         key = { page -> videos[page].id }
                     ) { page ->
-                        VideoFeedItem(video = videos[page], active = pagerState.currentPage == page, onCreatorSelected = onCreatorSelected)
+                        VideoFeedItem(video = videos[page], active = pagerState.currentPage == page, onCreatorSelected = onCreatorSelected, onUseSound = onUseSound)
                     }
                     Column(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -272,7 +272,7 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Profile) -> Unit) {
+private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -583,6 +583,12 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                 }
             }) { Icon(Icons.Outlined.ChatBubbleOutline, "Comments", tint = Color.White) }
             Text(commentCount.toString(), color = Color.White)
+            video.soundId?.let { soundId ->
+                IconButton(onClick = { onUseSound(soundId) }) {
+                    Text("♫", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                }
+                Text("Use sound", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
             IconButton(enabled = !actionBusy && currentUserId != null, onClick = {
                 val userId = currentUserId ?: return@IconButton
                 actionBusy = true
