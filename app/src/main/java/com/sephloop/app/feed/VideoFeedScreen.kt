@@ -11,10 +11,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,9 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,8 +48,11 @@ import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
+import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.data.VideoInteractionRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -142,6 +151,8 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun VideoFeedItem(video: Video, active: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember { VideoInteractionRepository() }
     val playbackUrl = video.playbackUrl
     val player = remember(video.id, playbackUrl) {
         playbackUrl?.let {
@@ -154,9 +165,45 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         }
     }
 
-    LaunchedEffect(active, player) {
-        if (active) player?.play() else player?.pause()
+    var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
+    var liked by remember(video.id) { mutableStateOf(false) }
+    var bookmarked by remember(video.id) { mutableStateOf(false) }
+    var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
+    var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
+    var actionBusy by remember(video.id) { mutableStateOf(false) }
+    var viewRecorded by remember(video.id) { mutableStateOf(false) }
+    var showComments by remember(video.id) { mutableStateOf(false) }
+    var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
+    var commentsLoading by remember(video.id) { mutableStateOf(false) }
+    var commentText by remember(video.id) { mutableStateOf("") }
+    var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(video.id) {
+        try {
+            val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
+            currentUserId = userId
+            if (userId != null) {
+                liked = repository.isLiked(video.id, userId)
+                bookmarked = repository.isBookmarked(video.id, userId)
+            }
+        } catch (_: Exception) {
+            // The feed remains viewable if interaction state cannot be loaded.
+        }
     }
+
+    LaunchedEffect(active, currentUserId) {
+        if (active) player?.play() else player?.pause()
+        val userId = currentUserId
+        if (active && userId != null && !viewRecorded) {
+            viewRecorded = true
+            try {
+                repository.recordView(video.id, userId)
+            } catch (_: Exception) {
+                viewRecorded = false
+            }
+        }
+    }
+
     DisposableEffect(player) {
         onDispose { player?.release() }
     }
@@ -188,7 +235,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
 
         Column(
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.35f)).padding(18.dp),
+                .background(Color.Black.copy(alpha = 0.42f)).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
@@ -202,11 +249,119 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.LightGray
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    enabled = !actionBusy && currentUserId != null,
+                    onClick = {
+                        val userId = currentUserId ?: return@TextButton
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                liked = repository.toggleLike(video.id, userId)
+                                likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
+                            } catch (_: Exception) {
+                                // Keep the last confirmed state if the request fails.
+                            } finally {
+                                actionBusy = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (liked) "♥ $likeCount" else "♡ $likeCount", color = Color.White)
+                }
+                TextButton(
+                    onClick = {
+                        showComments = true
+                        commentsLoading = true
+                        commentError = null
+                        scope.launch {
+                            try {
+                                comments = repository.getComments(video.id)
+                            } catch (exception: Exception) {
+                                commentError = exception.message ?: "Unable to load comments."
+                            } finally {
+                                commentsLoading = false
+                            }
+                        }
+                    }
+                ) { Text("Comments $commentCount", color = Color.White) }
+                TextButton(
+                    enabled = !actionBusy && currentUserId != null,
+                    onClick = {
+                        val userId = currentUserId ?: return@TextButton
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                bookmarked = repository.toggleBookmark(video.id, userId)
+                            } catch (_: Exception) {
+                                // Preserve the last confirmed bookmark state.
+                            } finally {
+                                actionBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (bookmarked) "Saved" else "Save", color = Color.White) }
+            }
             Text(
-                "♥ ${video.likeCount}     Comments ${video.commentCount}     Views ${video.viewCount}",
+                "Views $\{video.viewCount}",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White
             )
         }
+    }
+
+    if (showComments) {
+        AlertDialog(
+            onDismissRequest = { showComments = false },
+            title = { Text("Comments") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (commentsLoading) CircularProgressIndicator()
+                    comments.forEach { comment ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(comment.userId.take(8), style = MaterialTheme.typography.labelSmall)
+                            Text(comment.content)
+                        }
+                    }
+                    commentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    OutlinedTextField(
+                        value = commentText,
+                        onValueChange = { commentText = it; commentError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Write a comment") },
+                        minLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = commentText.isNotBlank() && !commentsLoading && currentUserId != null,
+                    onClick = {
+                        val userId = currentUserId ?: return@TextButton
+                        commentsLoading = true
+                        commentError = null
+                        scope.launch {
+                            try {
+                                repository.addComment(video.id, userId, commentText)
+                                comments = repository.getComments(video.id)
+                                commentText = ""
+                                commentCount += 1
+                            } catch (exception: Exception) {
+                                commentError = exception.message ?: "Unable to post your comment."
+                            } finally {
+                                commentsLoading = false
+                            }
+                        }
+                    }
+                ) { Text("Post") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showComments = false }) { Text("Close") }
+            }
+        )
     }
 }
