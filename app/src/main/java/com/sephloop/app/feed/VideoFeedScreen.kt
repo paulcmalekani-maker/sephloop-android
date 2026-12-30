@@ -123,43 +123,6 @@ fun VideoFeedScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit)
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("SephLoop", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(
-                    profile?.displayName?.takeIf { it.isNotBlank() }?.let { "Hi, " + it }
-                        ?: profile?.username?.let { "@" + it }
-                        ?: "Your video community",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.LightGray
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { refreshKey++ }) { Text("Refresh", color = Color.White) }
-                TextButton(onClick = onSignOut) { Text("Sign out", color = Color.White) }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FeedMode.entries.filter { it != FeedMode.PROFILE }.forEach { mode ->
-                TextButton(onClick = { if (selectedMode != mode) selectedMode = mode }) {
-                    Text(
-                        mode.label,
-                        color = if (selectedMode == mode) Color.White else Color.LightGray,
-                        fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            }
-        }
-
         when {
             loading -> CenterFeedMessage {
                 CircularProgressIndicator(color = Color.White)
@@ -211,6 +174,46 @@ fun VideoFeedScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit)
                         key = { page -> videos[page].id }
                     ) { page ->
                         VideoFeedItem(video = videos[page], active = pagerState.currentPage == page, onCreatorSelected = onCreatorSelected)
+                    }
+                    Column(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.28f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("SephLoop", color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text(
+                                    profile?.displayName?.takeIf { it.isNotBlank() }?.let { "Hi, $it" }
+                                        ?: profile?.username?.let { "@$it" } ?: "Your video community",
+                                    color = Color.LightGray, style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { refreshKey++ }) { Text("Refresh", color = Color.White) }
+                                TextButton(onClick = onSignOut) { Text("Sign out", color = Color.White) }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FeedMode.entries.filter { it != FeedMode.PROFILE }.forEach { mode ->
+                                TextButton(onClick = { if (selectedMode != mode) selectedMode = mode }) {
+                                    Text(
+                                        mode.label,
+                                        color = if (selectedMode == mode) Color.White else Color.LightGray,
+                                        fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
                     }
                     if (loadingMore) {
                         Text(
