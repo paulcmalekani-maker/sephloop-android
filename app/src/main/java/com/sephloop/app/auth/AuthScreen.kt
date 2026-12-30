@@ -182,6 +182,35 @@ fun AuthScreen(
                 }
             }
 
+            if (!isSignUp) {
+                TextButton(
+                    onClick = {
+                        val cleanEmail = email.trim()
+                        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                            error = "Enter your email address first."
+                        } else {
+                            busy = true
+                            error = null
+                            message = null
+                            scope.launch {
+                                try {
+                                    SupabaseClientProvider.client.auth.resetPasswordForEmail(email = cleanEmail)
+                                    message = "If an account exists for this email, a password reset link has been sent."
+                                } catch (exception: Exception) {
+                                    error = exception.message ?: "Unable to send a password reset email."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Forgot password?")
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalArrangement = Arrangement.Center,
