@@ -97,7 +97,7 @@ Deno.serve(async (request) => {
     if (mode === "for_you" || mode === "trending") {
       query = query.eq("visibility", "public");
     } else if (mode === "following" || mode === "friends") {
-      query = query.in("user_id", creatorIds).in("visibility", ["public", "followers"]);
+      query = query.in("user_id", creatorIds ?? []).in("visibility", ["public", "followers"]);
     } else if (mode === "profile" && profileId) {
       query = query.eq("user_id", profileId);
     }
