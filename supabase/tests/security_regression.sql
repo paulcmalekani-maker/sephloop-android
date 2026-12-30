@@ -57,6 +57,18 @@ begin
   end if;
 
   if not exists (
+    select 1
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = 'videos'
+      and policyname = 'Published videos respect creator privacy'
+      and qual like '%is_private%'
+      and qual like '%follows%'
+  ) then
+    raise exception 'Private creator video visibility policy is missing or incomplete.';
+  end if;
+
+  if not exists (
     select 1 from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public'
