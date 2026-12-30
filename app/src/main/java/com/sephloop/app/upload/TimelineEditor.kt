@@ -273,8 +273,10 @@ private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
         retriever.setDataSource(context, uri)
         val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
         val size = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
-        if (duration <= 0 || duration > 600_000 || size <= 0) return null
-        SelectedVideo(uri, context.contentResolver.getType(uri) ?: "video/mp4", size, duration,
+        val mime = context.contentResolver.getType(uri)?.lowercase() ?: return null
+        if (mime !in setOf("video/mp4", "video/quicktime", "video/webm") ||
+            duration <= 0 || duration > 600_000 || size !in 1..(500L * 1024 * 1024)) return null
+        SelectedVideo(uri, mime, size, duration,
             context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null })
     } finally { retriever.release() }
 }
