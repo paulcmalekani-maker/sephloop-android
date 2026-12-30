@@ -228,6 +228,10 @@ create or replace function private.guard_dm_conversation_update()
 returns trigger language plpgsql set search_path=''
 as $$
 begin
+  if new.status=old.status and new.requested_by=old.requested_by
+    and new.participant_low=old.participant_low and new.participant_high=old.participant_high then
+    return new;
+  end if;
   if old.status='pending' and old.requested_by <> auth.uid() then
     if new.requested_by <> old.requested_by or new.status not in ('accepted','rejected') then
       raise exception 'Only the recipient can accept or reject this request';
