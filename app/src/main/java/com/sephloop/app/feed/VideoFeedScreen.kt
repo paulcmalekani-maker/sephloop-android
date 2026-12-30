@@ -1,6 +1,16 @@
 package com.sephloop.app.feed
 
 import android.view.ViewGroup
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -471,6 +481,48 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White
             )
+        }
+        Column(
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = 34.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(enabled = !actionBusy && currentUserId != null, onClick = {
+                val userId = currentUserId ?: return@IconButton
+                actionBusy = true
+                scope.launch {
+                    try {
+                        liked = repository.toggleLike(video.id, userId)
+                        likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
+                    } catch (_: Exception) { } finally { actionBusy = false }
+                }
+            }) { Icon(if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, "Like", tint = Color.White) }
+            Text(likeCount.toString(), color = Color.White)
+            IconButton(onClick = {
+                showComments = true
+                commentsLoading = true
+                scope.launch {
+                    try { comments = repository.getComments(video.id) }
+                    catch (exception: Exception) { commentError = exception.message ?: "Unable to load comments." }
+                    finally { commentsLoading = false }
+                }
+            }) { Icon(Icons.Outlined.ChatBubbleOutline, "Comments", tint = Color.White) }
+            Text(commentCount.toString(), color = Color.White)
+            IconButton(enabled = !actionBusy && currentUserId != null, onClick = {
+                val userId = currentUserId ?: return@IconButton
+                actionBusy = true
+                scope.launch {
+                    try { bookmarked = repository.toggleBookmark(video.id, userId) }
+                    catch (_: Exception) { } finally { actionBusy = false }
+                }
+            }) { Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Save", tint = Color.White) }
+            IconButton(onClick = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
+                }
+                runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
+            }) { Icon(Icons.Outlined.Share, "Share", tint = Color.White) }
         }
     }
 
