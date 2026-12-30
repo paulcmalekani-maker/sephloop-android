@@ -52,7 +52,7 @@ The intended upload lifecycle is:
 5. The separate FFmpeg worker downloads the source, transcodes H.264/AAC MP4, creates a JPEG thumbnail, and writes the processed objects to B2.
 6. Published videos are returned through the authenticated video-feed service with short-lived playback and thumbnail URLs.
 
-The authenticated `video-upload` and `video-feed` Edge Functions are deployed. They are coded to use server-side B2 credentials to sign upload, playback and thumbnail URLs. Those B2 secrets have not yet been configured, so real storage operations remain unverified. The Android app never receives B2 application credentials or the Supabase service-role key.
+The authenticated `video-upload` and `video-feed` Edge Functions are deployed. Both use server-side B2 credentials to sign upload, playback and thumbnail URLs. The project owner has added the five B2 secrets to Supabase Edge Function Secrets; secret values are intentionally not readable through this repository. Real B2 signing and object operations still require an authenticated runtime smoke test. The Android app never receives B2 application credentials or the Supabase service-role key.
 
 The Android video picker validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. Upload signing, direct B2 transfer and completion are connected to the deployed function contract. Social interaction code is present but still needs live testing with authenticated accounts.
 
@@ -60,7 +60,7 @@ The Android video picker validates MP4, MOV and WebM files, a maximum source siz
 
 The worker lives in `worker/`. It claims queue jobs through the restricted `claim_video_processing_job()` RPC, reads the source from B2, transcodes it, writes processed MP4/JPEG objects and updates the video/job records.
 
-See [worker/README.md](worker/README.md) for local execution and container details, and [docs/storage-setup.md](docs/storage-setup.md) for the private B2 setup, Render blueprint and end-to-end smoke test. Worker secrets must be stored only in the worker host's secret manager. The processing queue and atomic claim/complete/fail RPCs are present in the hosted project. The worker still requires a persistent host and its server-only secrets.
+See [worker/README.md](worker/README.md) for local execution and container details, and [docs/storage-setup.md](docs/storage-setup.md) for private B2 setup and the end-to-end smoke test. Worker secrets must be stored only in a trusted host's secret manager or a private local environment file. The processing queue and atomic claim/complete/fail RPCs are present in the hosted project. The FFmpeg worker still requires a computer or persistent host that can run Docker and remain online while jobs are processed. Cloudflare Workers is not the FFmpeg host.
 
 ## Current implementation status
 
@@ -91,7 +91,8 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [x] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
 - [x] Android upload signing, direct B2 transfer progress and upload completion.
 - [x] Owner-verified video deletion through the backend, including private B2 object cleanup.
-- [ ] Add real B2 secrets to Supabase Edge Functions and Render, then deploy the FFmpeg worker from `render.yaml`.
+- [x] Add the five B2 secrets to Supabase Edge Function Secrets (secret values remain private).
+- [ ] Run the FFmpeg worker on a persistent Docker host and complete an end-to-end upload-to-playback test.
 - [x] Add social notification table, user-scoped RLS, and automatic follow/like/comment/reply event triggers.
 - [x] Add SQL security regression assertions for public-table RLS, worker RPC privileges and notification boundaries.
 - [ ] Run authenticated social integration tests with real test accounts.
@@ -127,7 +128,8 @@ npm run build
 - [x] Private B2 storage architecture and server-side signed URL flow.
 - [x] Worker Docker image and persistent Render background-worker blueprint.
 - [x] Safe worker environment template and deployment instructions.
-- [ ] Add real B2 bucket credentials to Supabase Edge Function secrets and the Render worker.
+- [x] Add B2 bucket credentials to Supabase Edge Function Secrets.
+- [ ] Configure the FFmpeg worker's private environment on a Docker host.
 - [ ] Deploy the worker container to a persistent host and verify a real upload-to-playback cycle.
 
 See [B2 and worker deployment](docs/storage-setup.md). Production credentials are intentionally not stored in this repository.
