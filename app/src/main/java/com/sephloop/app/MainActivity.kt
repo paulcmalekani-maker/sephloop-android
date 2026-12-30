@@ -282,7 +282,10 @@ private fun HomeShell(onSignedOut: () -> Unit) {
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         when (destination) {
-            AppDestination.HOME -> VideoFeedScreen(onSignOut = requestSignOut)
+            AppDestination.HOME -> VideoFeedScreen(
+                onSignOut = requestSignOut,
+                onCreatorSelected = { selectedCreator = it }
+            )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> InboxScreen()
