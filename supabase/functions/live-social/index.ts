@@ -115,7 +115,10 @@ Deno.serve(async (req: Request) => {
         if (roomService) {
           try {
             const participants = await roomService.listParticipants(row.room_name);
-            viewerCount = Math.max(0, participants.length - 1);
+            const { count: guests } = await admin.from("live_guest_requests")
+              .select("id", { count: "exact", head: true })
+              .eq("live_session_id", row.id).eq("status", "approved");
+            viewerCount = Math.max(0, participants.length - 1 - (guests ?? 0));
             await admin.from("live_sessions").update({ viewer_count: viewerCount }).eq("id", row.id);
           } catch { /* A room may be between creation and first publisher join. */ }
         }
@@ -297,7 +300,10 @@ Deno.serve(async (req: Request) => {
       if (roomService) {
         try {
           const participants = await roomService.listParticipants(session.room_name);
-          viewerCount = Math.max(0, participants.length - 1);
+          const { count: guests } = await admin.from("live_guest_requests")
+            .select("id", { count: "exact", head: true })
+            .eq("live_session_id", session.id).eq("status", "approved");
+          viewerCount = Math.max(0, participants.length - 1 - (guests ?? 0));
           await admin.from("live_sessions").update({ viewer_count: viewerCount }).eq("id", session.id);
         } catch { /* Room may have just ended. */ }
       }
