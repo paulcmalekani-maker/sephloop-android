@@ -70,7 +70,7 @@ private enum class CreatorTab(val label: String) {
 }
 
 @Composable
-fun ProfileScreen(onSignOut: () -> Unit) {
+fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val creatorRepo = remember { CreatorProfileRepository() }
@@ -629,7 +629,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 if (list.isEmpty()) Text("No ${label.lowercase()} to show yet.")
                 else LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(list) { person ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        Row(Modifier.fillMaxWidth().clickable { peopleDialog = null; onCreatorSelected(person.profile) }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             if (!person.profile.avatarUrl.isNullOrBlank()) AsyncImage(
                                 person.profile.avatarUrl, null, Modifier.size(42.dp).clip(CircleShape),
