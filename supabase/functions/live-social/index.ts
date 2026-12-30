@@ -83,6 +83,16 @@ Deno.serve(async (req: Request) => {
       return Boolean(data);
     };
 
+    const assertCanView = async (session: Record<string, any>) => {
+      if (session.creator_id === me) return;
+      if (session.visibility === "private") throw new Error("live_session_private");
+      if (session.visibility === "followers") {
+        const { data: follow, error } = await admin.from("follows").select("follower_id")
+          .eq("follower_id", me).eq("following_id", session.creator_id).maybeSingle();
+        if (error || !follow) throw new Error("live_session_followers_only");
+      }
+    };
+
     if (action === "discover_live") {
       const { data: follows, error: followsError } = await admin.from("follows")
         .select("following_id").eq("follower_id", me);
@@ -249,6 +259,7 @@ Deno.serve(async (req: Request) => {
     if (action === "send_comment") {
       const session = await getSession(String(body.live_session_id ?? ""));
       if (session.status !== "live") return reply(409, { error: "live_session_ended" });
+      await assertCanView(session);
       if (await isBanned(session.id)) return reply(403, { error: "removed_from_live" });
       const text = String(body.body ?? "").trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 500);
       if (!text) return reply(400, { error: "comment_required" });
@@ -269,6 +280,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "list_comments") {
       const session = await getSession(String(body.live_session_id ?? ""));
+      await assertCanView(session);
       const { data, error } = await admin.from("live_comments").select("id,user_id,body,created_at")
         .eq("live_session_id", session.id).eq("is_hidden", false)
         .order("created_at", { ascending: false }).limit(60);
@@ -297,6 +309,7 @@ Deno.serve(async (req: Request) => {
     if (action === "react") {
       const session = await getSession(String(body.live_session_id ?? ""));
       if (session.status !== "live") return reply(409, { error: "live_session_ended" });
+      await assertCanView(session);
       if (await isBanned(session.id)) return reply(403, { error: "removed_from_live" });
       const emoji = String(body.emoji ?? "❤️");
       if (!["❤️", "👏", "😂", "🔥", "💜"].includes(emoji)) return reply(400, { error: "invalid_reaction" });
@@ -325,6 +338,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "report_live") {
       const session = await getSession(String(body.live_session_id ?? ""));
+      await assertCanView(session);
       const reason = String(body.reason ?? "").trim().slice(0, 500);
       if (reason.length < 3) return reply(400, { error: "report_reason_required" });
       const { error } = await admin.from("live_reports").insert({
@@ -446,6 +460,7 @@ Deno.serve(async (req: Request) => {
     const message = error instanceof Error ? error.message : "request_failed";
     const status = message === "moderation_permission_required" ? 403
       : message === "live_session_not_found" ? 404
+      : message === "live_session_private" || message === "live_session_followers_only" ? 403
       : message === "invalid_live_session_id" ? 400 : 500;
     return reply(status, { error: message });
   }
