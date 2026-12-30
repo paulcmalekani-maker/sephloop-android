@@ -41,7 +41,7 @@ class VideoEditor(private val context: Context) {
         removeAudio: Boolean
     ): SelectedVideo = exportSequence(
         listOf(ClipEdit(source, startMs, endMs, 1f, removeAudio)),
-        "sephloop-edit"
+        filePrefix = "sephloop-edit"
     )
 
     /**
