@@ -56,6 +56,7 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:functions-kt")
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("io.github.jan-tennert.supabase:storage-kt")
+    implementation("io.livekit:livekit-android:2.32.0")
     // Self-hosted LiveKit WebRTC client. API keys and room tokens stay server-side.
     implementation("io.livekit:livekit-android:2.32.0")
     implementation("com.google.zxing:core:3.5.4")
