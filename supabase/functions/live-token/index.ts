@@ -150,10 +150,14 @@ Deno.serve(async (request) => {
       if (ban) return json(403, { error: "removed_from_live" });
 
       let isGuest = false;
+      let isSessionModerator = false;
       if (!isHost) {
         const { data: guestRequest } = await admin.from("live_guest_requests")
           .select("status").eq("live_session_id", session.id).eq("guest_id", userId).maybeSingle();
         isGuest = guestRequest?.status === "approved";
+        const { data: moderator } = await admin.from("live_moderators").select("user_id")
+          .eq("live_session_id", session.id).eq("user_id", userId).maybeSingle();
+        isSessionModerator = Boolean(moderator);
       }
 
       const displayName = String(
@@ -175,7 +179,9 @@ Deno.serve(async (request) => {
       return json(200, {
         live_session_id: session.id, room_name: session.room_name, title: session.title,
         server_url: liveKitUrl, participant_token: await participantToken.toJwt(),
-        role: isHost ? "host" : isGuest ? "guest" : "viewer", expires_in: 7200,
+        role: isHost ? "host" : isGuest && isSessionModerator ? "moderator_guest"
+          : isSessionModerator ? "moderator" : isGuest ? "guest" : "viewer",
+        expires_in: 7200,
       });
     }
 
