@@ -583,7 +583,11 @@ private fun DirectChatScreen(
     var voiceFile by remember { mutableStateOf<File?>(null) }
     var recordingVoice by remember { mutableStateOf(false) }
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startVoiceRecording()
+        if (granted) runCatching {
+            val file = File(context.cacheDir, "voice-" + System.currentTimeMillis() + ".m4a")
+            val recorder = MediaRecorder().apply { setAudioSource(MediaRecorder.AudioSource.MIC); setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); setAudioEncoder(MediaRecorder.AudioEncoder.AAC); setOutputFile(file.absolutePath); prepare(); start() }
+            voiceFile = file; audioRecorder = recorder; recordingVoice = true
+        }
     }
     fun startVoiceRecording() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
