@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
@@ -243,6 +247,7 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
     var loadingFollow by remember(profile.id) { mutableStateOf(true) }
     var followError by remember(profile.id) { mutableStateOf<String?>(null) }
     var creatorVideos by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
+    var videosLoading by remember(profile.id) { mutableStateOf(true) }
 
     LaunchedEffect(profile.id) {
         try {
@@ -253,62 +258,161 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                 following = FollowRepository().isFollowing(userId, profile.id)
             }
         } catch (exception: Exception) {
-            followError = exception.message ?: "Unable to load follow status."
+            followError = exception.message ?: "Unable to load creator profile."
         } finally {
             loadingFollow = false
+            videosLoading = false
         }
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TextButton(onClick = onBack) { Text("Back to Discover") }
-        profile.avatarUrl?.takeIf { it.startsWith("https://") }?.let { avatar ->
-            AsyncImage(
-                model = avatar,
-                contentDescription = "Creator profile photo",
-                modifier = Modifier.fillMaxWidth().height(180.dp),
-                contentScale = ContentScale.Crop
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("‹  Discover") }
+            Spacer(Modifier.weight(1f))
+            Text("CREATOR", color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium)
         }
-        Text(
-            profile.displayName?.takeIf { it.isNotBlank() } ?: "@${profile.username}",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        profile.bio?.takeIf { it.isNotBlank() }?.let { Text(it) }
-        if (currentUserId != null && currentUserId != profile.id) {
-            androidx.compose.material3.Button(
-                enabled = !loadingFollow,
-                onClick = {
-                    val userId = currentUserId ?: return@Button
-                    loadingFollow = true
-                    followError = null
-                    scope.launch {
-                        try {
-                            following = FollowRepository().toggleFollow(userId, profile.id)
-                        } catch (exception: Exception) {
-                            followError = exception.message ?: "Unable to update follow status."
-                        } finally {
-                            loadingFollow = false
-                        }
+
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color = Color(0xFF171A18)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(22.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val avatar = profile.avatarUrl?.takeIf { it.startsWith("https://") }
+                if (avatar != null) {
+                    AsyncImage(
+                        model = avatar,
+                        contentDescription = "Creator profile photo",
+                        modifier = Modifier.size(104.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.size(104.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Color(0xFF30213D)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        Text(
+                            (profile.displayName?.takeIf { it.isNotBlank() }
+                                ?: profile.username).take(1).uppercase(),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                        )
                     }
                 }
-            ) {
-                Text(if (loadingFollow) "Please wait…" else if (following) "Following" else "Follow")
+                Text(
+                    profile.displayName?.takeIf { it.isNotBlank() } ?: "@${profile.username}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                )
+                Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                profile.bio?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (currentUserId != null && currentUserId != profile.id) {
+                    androidx.compose.material3.Button(
+                        enabled = !loadingFollow,
+                        onClick = {
+                            val userId = currentUserId ?: return@Button
+                            loadingFollow = true
+                            followError = null
+                            scope.launch {
+                                try {
+                                    following = FollowRepository().toggleFollow(userId, profile.id)
+                                } catch (exception: Exception) {
+                                    followError = exception.message ?: "Unable to update follow status."
+                                } finally {
+                                    loadingFollow = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (loadingFollow) "Please wait…" else if (following) "Following" else "Follow creator")
+                    }
+                }
             }
         }
+
         followError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Text("Videos · ${creatorVideos.size}", style = MaterialTheme.typography.titleMedium)
-        if (creatorVideos.isEmpty()) {
-            Text("No public videos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            creatorVideos.take(10).forEach { video ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(video.caption?.takeIf { it.isNotBlank() } ?: "Video", style = MaterialTheme.typography.titleSmall)
-                        Text("${video.durationSeconds.toInt()} seconds", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Videos", style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("${creatorVideos.size} posts", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        when {
+            videosLoading -> androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxWidth().height(150.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) { androidx.compose.material3.CircularProgressIndicator() }
+            creatorVideos.isEmpty() -> androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF171A18),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+            ) {
+                Text("No public videos yet.", modifier = Modifier.padding(20.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            else -> creatorVideos.take(12).forEach { video ->
+                androidx.compose.material3.Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (!video.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = video.thumbnailUrl,
+                                contentDescription = "Creator video thumbnail",
+                                modifier = Modifier.width(92.dp).height(124.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier.width(92.dp).height(124.dp)
+                                    .background(Color(0xFF252B27),
+                                        androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) { Text("▶", color = MaterialTheme.colorScheme.primary) }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(video.caption?.takeIf { it.isNotBlank() } ?: "Video",
+                                style = MaterialTheme.typography.titleMedium)
+                            Text("${video.durationSeconds.toInt()} seconds",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("${video.viewCount} views",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
