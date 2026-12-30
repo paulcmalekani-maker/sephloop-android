@@ -5,11 +5,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,15 +23,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.data.SupabaseClientProvider
-import com.sephloop.app.feed.VideoFeedScreen
+import com.sephloop.app.feed.FeedScreen
+import com.sephloop.app.feed.FeedTab
+import com.sephloop.app.upload.SelectedVideo
+import com.sephloop.app.upload.VideoSelectionScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class AppDestination(val label: String) {
+    HOME("Home"), DISCOVER("Discover"), CREATE("Create"), INBOX("Inbox"), PROFILE("Profile")
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +77,7 @@ private fun SephLoopApp() {
 
     when {
         checkingSession -> LoadingScreen()
-        authenticated -> VideoFeedScreen(onSignOut = { authenticated = false })
+        authenticated -> HomeShell(onSignedOut = { authenticated = false })
         else -> AuthScreen(onAuthenticated = { authenticated = true })
     }
 }
@@ -80,3 +95,154 @@ private fun LoadingScreen() {
     }
 }
 
+@Composable
+private fun HomeShell(onSignedOut: () -> Unit) {
+    var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var feedTab by remember { mutableStateOf(FeedTab.FOR_YOU) }
+    var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
+    var selectedCaption by remember { mutableStateOf("") }
+    var showUploadReview by remember { mutableStateOf(false) }
+
+    if (destination == AppDestination.CREATE && !showUploadReview) {
+        VideoSelectionScreen(
+            onBack = { destination = AppDestination.HOME },
+            onContinue = { video, caption ->
+                selectedVideo = video
+                selectedCaption = caption
+                showUploadReview = true
+            }
+        )
+        return
+    }
+
+    if (destination == AppDestination.CREATE && showUploadReview) {
+        UploadReviewScreen(
+            video = selectedVideo,
+            caption = selectedCaption,
+            onCaptionChange = { selectedCaption = it },
+            onBack = { showUploadReview = false },
+            onCancel = {
+                showUploadReview = false
+                selectedVideo = null
+                destination = AppDestination.HOME
+            }
+        )
+        return
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                AppDestination.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = destination == item,
+                        onClick = { destination = item },
+                        icon = { Text(item.label.take(1)) },
+                        label = { Text(item.label) }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        when (destination) {
+            AppDestination.HOME -> FeedScreen(
+                videos = emptyList(),
+                selectedTab = feedTab,
+                onTabSelected = { feedTab = it },
+                loading = false,
+                error = "The authenticated video-feed endpoint still needs its request contract connected.",
+                onRefresh = { }
+            )
+            AppDestination.DISCOVER -> PlaceholderScreen(
+                title = "Discover",
+                subtitle = "Find creators, hashtags and videos from across the community."
+            )
+            AppDestination.CREATE -> Unit
+            AppDestination.INBOX -> PlaceholderScreen(
+                title = "Inbox",
+                subtitle = "Your notifications and conversations will appear here."
+            )
+            AppDestination.PROFILE -> ProfileScreen(
+                onSignOut = onSignedOut
+            )
+        }
+    }
+}
+
+@Composable
+private fun UploadReviewScreen(
+    video: SelectedVideo?,
+    caption: String,
+    onCaptionChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Review your video", style = MaterialTheme.typography.headlineMedium)
+        Text(video?.displayName ?: "Selected video")
+        Text(video?.let { "${it.mimeType} • ${it.sizeBytes / (1024 * 1024)} MB • ${it.durationMs / 1000}s" } ?: "")
+        androidx.compose.material3.OutlinedTextField(
+            value = caption,
+            onValueChange = onCaptionChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Caption") },
+            minLines = 3
+        )
+        Text(
+            "Upload is not activated yet. The server-side B2 credentials and processing worker must be connected before videos can be published.",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to video") }
+        Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+    }
+}
+
+@Composable
+private fun PlaceholderScreen(title: String, subtitle: String) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(10.dp))
+        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ProfileScreen(onSignOut: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var signingOut by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Your profile", style = MaterialTheme.typography.headlineMedium)
+        Text("Profile editing and creator statistics are next to connect.")
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(
+            enabled = !signingOut,
+            onClick = {
+                signingOut = true
+                scope.launch {
+                    try {
+                        SupabaseClientProvider.client.auth.signOut()
+                        onSignOut()
+                    } catch (exception: Exception) {
+                        error = exception.message ?: "Unable to sign out."
+                    } finally {
+                        signingOut = false
+                    }
+                }
+            }
+        ) { Text(if (signingOut) "Signing out…" else "Sign out") }
+    }
+}
