@@ -53,7 +53,7 @@ The intended upload lifecycle is:
 
 The Android app must never call the private processing worker endpoint or contain its shared secret. B2 credentials and signing operations stay server-side.
 
-The Android video picker currently validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. The upload review UI is present; the Android-to-Edge-Function signing/completion flow still needs the exact deployed request/response contract.
+The Android video picker currently validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. The upload review UI is present; the Android-to-Edge-Function signing/completion flow still needs the exact deployed request/response contract. Social interaction code is present but still needs live testing against the hosted RLS policies.
 
 ## FFmpeg worker
 
@@ -72,8 +72,11 @@ See [worker/README.md](worker/README.md) for environment variables, local execut
 - [x] Password reset email request and new-password screen.
 - [x] Authenticated profile retrieval.
 - [x] Profile display-name and bio editing.
+- [x] Creator username search and public creator profile preview.
+- [x] Follow/unfollow actions on creator profiles.
 - [x] Public published-video metadata query with loading, empty, error and retry states.
 - [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
+- [x] Like/unlike, comment posting/listing, bookmark toggles and view-event client operations.
 - [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
 - [x] Device video picker and source MIME/size/duration validation.
 - [x] Upload review and caption editing UI.
@@ -85,8 +88,8 @@ See [worker/README.md](worker/README.md) for environment variables, local execut
 - [ ] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
 - [ ] Android upload signing, direct B2 transfer progress and upload completion.
 - [ ] Deploy and configure the FFmpeg worker with real Supabase and B2 secrets.
-- [ ] Likes, comments, follows, bookmarks and view tracking.
-- [ ] Creator discovery, creator profile pages and search.
+- [ ] Live verification of social interaction RLS policies and server-side count aggregation.
+- [ ] Creator profile pagination, avatar upload and richer creator analytics.
 - [ ] Inbox, notifications, moderation, reporting and safety controls.
 - [ ] Full integration testing, release signing and production hardening.
 
