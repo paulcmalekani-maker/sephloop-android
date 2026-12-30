@@ -139,9 +139,11 @@ class LiveSessionRepository(
         }
     }
 
-    suspend fun requestGuest(sessionId: String): String =
-        social("request_guest", sessionId).string("status",
-            social("guest_status", sessionId).string("status", "pending"))
+    suspend fun requestGuest(sessionId: String): String {
+        val response = social("request_guest", sessionId)
+        val request = response["request"]?.objectOrNull()
+        return request?.string("status") ?: response.string("status", "pending")
+    }
 
     suspend fun guestStatus(sessionId: String): String =
         social("guest_status", sessionId).string("status", "none")
