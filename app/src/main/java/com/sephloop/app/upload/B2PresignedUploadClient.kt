@@ -48,12 +48,16 @@ class B2PresignedUploadClient {
                 connection.outputStream.use { destination ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE * 16)
                     var sent = 0L
+                    var lastReported = 0L
                     while (true) {
                         val count = source.read(buffer)
                         if (count < 0) break
                         destination.write(buffer, 0, count)
                         sent += count
-                        onProgress(sent, expectedSizeBytes)
+                        if (sent - lastReported >= 1024 * 1024 || sent == expectedSizeBytes) {
+                            onProgress(sent, expectedSizeBytes)
+                            lastReported = sent
+                        }
                     }
                     if (sent != expectedSizeBytes) {
                         throw IOException("Video size changed while it was being uploaded.")
