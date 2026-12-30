@@ -79,7 +79,7 @@ begin
   select p.username, p.display_name
   into actor_name, actor_label
   from public.profiles p
-  where p.id = new.user_id;
+  where p.id = actor;
 
   insert into public.notifications(
     recipient_id, actor_id, actor_username, actor_display_name,
