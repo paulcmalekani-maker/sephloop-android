@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
             uri?.fragment?.contains("type=recovery") == true
         try {
             if (intent != null) {
-                SupabaseClientProvider.client.handleDeeplinks(intent) {
+                SupabaseClientProvider.client.handleDeeplinks(intent, onSessionSuccess = {
                     runOnUiThread { authIntentVersion += 1 }
                 }
             }
