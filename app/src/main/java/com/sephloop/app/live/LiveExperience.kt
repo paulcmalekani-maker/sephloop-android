@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
@@ -83,7 +84,7 @@ private val LiveMuted = Color(0xFF9A9F9B)
 private val LiveRed = Color(0xFFFF365E)
 
 @Composable
-fun LiveHubScreen(onBack: () -> Unit) {
+fun LiveHubScreen(initialSessionId: String? = null, onBack: () -> Unit) {
     val repository = remember { LiveSessionRepository() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -152,6 +153,15 @@ fun LiveHubScreen(onBack: () -> Unit) {
         else if (pendingStart) {
             error = "Camera and microphone permissions are required to broadcast."
             pendingStart = false
+        }
+    }
+
+    LaunchedEffect(initialSessionId) {
+        val id = initialSessionId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        try {
+            activeCredentials = repository.joinLive(id)
+        } catch (exception: Exception) {
+            error = exception.message ?: "This Live link is unavailable."
         }
     }
 
