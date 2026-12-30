@@ -92,6 +92,17 @@ class VideoInteractionRepository {
         }
     }
 
+    suspend fun recordView(videoId: String, userId: String) {
+        SupabaseClientProvider.client
+            .from("video_views")
+            .insert(
+                buildJsonObject {
+                    put("video_id", videoId)
+                    put("user_id", userId)
+                }
+            )
+    }
+
     suspend fun getComments(videoId: String, limit: Int = 50): List<VideoComment> =
         SupabaseClientProvider.client
             .from("comments")
