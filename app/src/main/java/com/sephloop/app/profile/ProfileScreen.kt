@@ -57,6 +57,7 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
 
 private val ProfileBackground = Color(0xFF080A09)
 private val ProfileSurface = Color(0xFF171A18)
@@ -190,9 +191,10 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     ?: throw IllegalStateException("Could not read the selected story.")
                 require(bytes.size <= 10 * 1024 * 1024) { "Choose an image smaller than 10 MB." }
                 val path = "$id/story-${UUID.randomUUID()}.jpg"
-                val bucket = SupabaseClientProvider.client.storage.from("profile-media")
+                val bucket = SupabaseClientProvider.client.storage.from("story-media")
                 bucket.upload(path, bytes) { upsert = false }
-                creatorRepo.addStory(id, bucket.publicUrl(path), null)
+                val signedStoryUrl = bucket.createSignedUrl(path = path, expiresIn = 86400.seconds)
+                creatorRepo.addStory(id, signedStoryUrl, null)
                 activeStories = creatorRepo.loadActiveStories(id)
                 notice = "Story added. It will be available for 24 hours."
             } catch (e: Exception) { error = e.message ?: "Unable to upload story." }
