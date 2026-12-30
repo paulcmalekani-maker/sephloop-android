@@ -38,7 +38,7 @@ Only the public publishable/anon key belongs in the APK. Never put the Supabase 
 
 The Android client uses Supabase PKCE authentication and the callback `sephloop://auth`.
 
-Add this exact URL to Supabase Dashboard → Authentication → URL Configuration → Additional Redirect URLs. The Android manifest and Supabase Auth client are configured for this callback. Email confirmation and password recovery links are handled by the app.
+Add `sephloop://auth` to Supabase Dashboard → Authentication → URL Configuration → Additional Redirect URLs. The password-reset request uses `sephloop://auth?type=recovery`; allow that callback as well if your redirect allowlist requires an exact URL match. The Android manifest and Supabase Auth client are configured for these callbacks. Email confirmation and password recovery links are handled by the app.
 
 ## Video upload and processing
 
