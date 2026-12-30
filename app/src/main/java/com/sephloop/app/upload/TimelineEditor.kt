@@ -64,7 +64,11 @@ fun TimelineEditorScreen(
     var overlayText by remember { mutableStateOf("") }
     var fontChoice by remember { mutableStateOf(0) }
     var textSize by remember { mutableFloatStateOf(42f) }
+    var textStart by remember { mutableFloatStateOf(0f) }
+    var textEnd by remember { mutableFloatStateOf(600f) }
     var sticker by remember { mutableStateOf("") }
+    var stickerStart by remember { mutableFloatStateOf(0f) }
+    var stickerEnd by remember { mutableFloatStateOf(600f) }
     var drawingEnabled by remember { mutableStateOf(false) }
     var eraseMode by remember { mutableStateOf(false) }
     var strokes by remember { mutableStateOf(listOf<DrawStroke>()) }
@@ -111,7 +115,7 @@ fun TimelineEditorScreen(
                     try {
                         require(timelineDurationSeconds <= 600f) { "Combined video must be 10 minutes or shorter." }
                         val overlay = withContext(Dispatchers.IO) {
-                            createTimelineOverlay(context, overlayText, fontChoice, textSize, sticker, strokes)
+                            createTimelineOverlay(overlayText, fontChoice, textSize, textStart, textEnd, sticker, stickerStart, stickerEnd, strokes)
                         }
                         val edits = clips.map { c ->
                             ClipEdit(c.video.uri, (c.start * 1000).toLong(), (c.end * 1000).toLong(), c.speed, c.muted)
@@ -150,8 +154,22 @@ fun TimelineEditorScreen(
                         currentPoints = currentPoints + (change.position.x / size.width to change.position.y / size.height)
                     },
                     onDragEnd = {
-                        if (eraseMode) strokes = strokes.dropLast(1)
-                        else if (currentPoints.size > 1) strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f)
+                        if (eraseMode && currentPoints.isNotEmpty()) {
+                            val target = currentPoints.last()
+                            val nearest = strokes.indices.minByOrNull { index ->
+                                strokes[index].points.minOfOrNull { point ->
+                                    val dx = point.first - target.first; val dy = point.second - target.second
+                                    dx * dx + dy * dy
+                                } ?: Float.MAX_VALUE
+                            }
+                            if (nearest != null) {
+                                val distance = strokes[nearest].points.minOfOrNull { point ->
+                                    val dx = point.first - target.first; val dy = point.second - target.second
+                                    kotlin.math.sqrt(dx * dx + dy * dy)
+                                } ?: Float.MAX_VALUE
+                                if (distance < 0.075f) strokes = strokes.toMutableList().also { it.removeAt(nearest) }
+                            }
+                        } else if (currentPoints.size > 1) strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f)
                         currentPoints = emptyList()
                     }
                 )
@@ -230,6 +248,9 @@ fun TimelineEditorScreen(
                 }
                 Text("Text size · ${textSize.toInt()}", color = Color.White)
                 Slider(textSize, { textSize = it }, valueRange = 22f..76f)
+                Text("Text timing: ${textStart.toInt()}s – ${textEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
+                Slider(textStart.coerceIn(0f, timelineDurationSeconds), { textStart = it.coerceAtMost(textEnd) }, valueRange = 0f..timelineDurationSeconds)
+                Slider(textEnd.coerceIn(textStart, timelineDurationSeconds), { textEnd = it.coerceAtLeast(textStart) }, valueRange = 0f..timelineDurationSeconds)
                 OutlinedTextField(caption, { caption = it }, label = { Text("Post caption") }, modifier = Modifier.fillMaxWidth())
             }
             "Stickers" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -241,8 +262,10 @@ fun TimelineEditorScreen(
                         }
                     }
                 }
-                Text("Selected stickers pulse and animate in the exported video.",
-                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text("Sticker timing: ${stickerStart.toInt()}s – ${stickerEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
+                Slider(stickerStart.coerceIn(0f, timelineDurationSeconds), { stickerStart = it.coerceAtMost(stickerEnd) }, valueRange = 0f..timelineDurationSeconds)
+                Slider(stickerEnd.coerceIn(stickerStart, timelineDurationSeconds), { stickerEnd = it.coerceAtLeast(stickerStart) }, valueRange = 0f..timelineDurationSeconds)
+                Text("Selected stickers pulse throughout their chosen time range.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { sticker = "" }) { Text("Remove sticker") }
             }
             "Draw" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -252,7 +275,7 @@ fun TimelineEditorScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(!eraseMode, { eraseMode = false }, { Text("Pen") })
-                    FilterChip(eraseMode, { eraseMode = true }, { Text("Eraser (undo stroke)") })
+                    FilterChip(eraseMode, { eraseMode = true }, { Text("Eraser (drag over stroke)") })
                     TextButton(onClick = { strokes = emptyList() }) { Text("Clear all") }
                 }
             }
@@ -283,60 +306,31 @@ private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
     } finally { retriever.release() }
 }
 
-private fun createTimelineOverlay(
-    context: Context, text: String, font: Int, size: Float, sticker: String, strokes: List<DrawStroke>
-): androidx.media3.effect.CanvasOverlay? {
+private fun createTimelineOverlay(text: String, font: Int, size: Float, textStart: Float, textEnd: Float, sticker: String, stickerStart: Float, stickerEnd: Float, strokes: List<DrawStroke>): androidx.media3.effect.CanvasOverlay? {
     if (text.isBlank() && sticker.isBlank() && strokes.isEmpty()) return null
     return object : androidx.media3.effect.CanvasOverlay(true) {
         override fun onDraw(canvas: android.graphics.Canvas, presentationTimeUs: Long) {
-            val w = canvas.width.toFloat()
-            val h = canvas.height.toFloat()
+            val w = canvas.width.toFloat(); val h = canvas.height.toFloat(); val seconds = presentationTimeUs / 1_000_000f
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                textSize = size * (w / 1080f) * 1.7f
-                typeface = when(font) {
-                    1 -> android.graphics.Typeface.SERIF
-                    2 -> android.graphics.Typeface.MONOSPACE
-                    else -> android.graphics.Typeface.DEFAULT_BOLD
-                }
-                textAlign = android.graphics.Paint.Align.CENTER
-                setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+                color = android.graphics.Color.WHITE; textSize = size * (w / 1080f) * 1.7f
+                typeface = when (font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.DEFAULT_BOLD }
+                textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
             }
-            if (sticker.isNotBlank()) {
-                val phase = (presentationTimeUs / 1_000_000.0 * 2.0 * Math.PI).let { kotlin.math.sin(it) }
-                val scale = (1.0 + 0.12 * phase).toFloat()
-                canvas.save()
-                canvas.scale(scale, scale, w * 0.5f, h * 0.40f)
-                paint.textSize = 150f * (w / 1080f)
-                canvas.drawText(sticker, w * 0.5f, h * 0.40f, paint)
-                canvas.restore()
+            if (sticker.isNotBlank() && seconds >= stickerStart && seconds <= stickerEnd) {
+                val scale = (1.0 + 0.14 * kotlin.math.sin(seconds * 2.0 * Math.PI)).toFloat()
+                canvas.save(); canvas.scale(scale, scale, w * 0.5f, h * 0.40f)
+                paint.textSize = 150f * (w / 1080f); canvas.drawText(sticker, w * 0.5f, h * 0.40f, paint); canvas.restore()
             }
-            if (text.isNotBlank()) {
-                val lines = text.chunked(24)
-                lines.forEachIndexed { i, line ->
-                    canvas.drawText(line, w * 0.5f, h * 0.50f + i * (size * 2f * w / 1080f), paint)
-                }
-            }
+            if (text.isNotBlank() && seconds >= textStart && seconds <= textEnd) text.chunked(24).forEachIndexed { i, line -> canvas.drawText(line, w * 0.5f, h * 0.50f + i * (size * 2f * w / 1080f), paint) }
             strokes.forEach { stroke ->
                 val path = android.graphics.Path()
-                stroke.points.forEachIndexed { i, pt ->
-                    val x = pt.first * w
-                    val y = pt.second * h
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.rgb(255, 49, 88)
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = stroke.width * w / 540f
-                    strokeCap = android.graphics.Paint.Cap.ROUND
-                    strokeJoin = android.graphics.Paint.Join.ROUND
-                }
+                stroke.points.forEachIndexed { i, pt -> if (i == 0) path.moveTo(pt.first * w, pt.second * h) else path.lineTo(pt.first * w, pt.second * h) }
+                val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(255,49,88); style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke.width * w / 540f; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
                 canvas.drawPath(path, pen)
             }
         }
     }
 }
-
 private fun saveCoverFrame(context: Context, uri: Uri, second: Float): Uri {
     val retriever = MediaMetadataRetriever()
     val bitmap = try {
