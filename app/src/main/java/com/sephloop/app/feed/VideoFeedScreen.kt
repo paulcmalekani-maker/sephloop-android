@@ -239,7 +239,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         }
     }
 
-    LaunchedEffect(active, currentUserId) {
+    LaunchedEffect(active, currentUserId, player) {
         if (active) player?.play() else player?.pause()
         val userId = currentUserId
         if (active && player != null && userId != null && !viewRecorded) {
