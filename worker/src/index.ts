@@ -77,7 +77,7 @@ async function claimJob(): Promise<Job | null> {
 
 async function getVideo(videoId: string): Promise<Video> {
   const rows = await supabase<Video[]>(
-    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds`,
+    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id`,
   );
   if (!rows.length) throw new Error(`Video ${videoId} was not found.`);
   return rows[0];
@@ -161,7 +161,7 @@ async function renewClaim(videoId: string): Promise<void> {
   );
 }
 
-async function probeSource(path: string): Promise<{ duration: number; width: number; height: number }> {
+async function probeSource(path: string): Promise<{ duration: number; width: number; height: number; hasAudio: boolean }> {
   return await new Promise((resolve, reject) => {
     const child = spawn("ffprobe", [
       "-v", "error",
@@ -191,7 +191,7 @@ async function probeSource(path: string): Promise<{ duration: number; width: num
         if (!Number.isFinite(duration) || !Number.isFinite(width) || !Number.isFinite(height)) {
           throw new Error("Uploaded file has incomplete video metadata.");
         }
-        resolve({ duration, width, height });
+        resolve({ duration, width, height, hasAudio: (parsed.streams ?? []).some(stream => stream.codec_type === "audio") });
       } catch (error) {
         reject(error);
       }
@@ -215,7 +215,7 @@ async function processVideoJob(job: Job): Promise<void> {
   const work = await mkdtemp(join(tmpdir(), "sephloop-"));
   const source = join(work, "source");
   const output = join(work, "processed.mp4");
-  const thumbnail = join(work, "thumbnail.jpg");
+  const thumbnail = join(work, "thumbnail.jpg");\n  const selectedSound = join(work, "selected-sound.mp3");\n  const extractedSound = join(work, "original-sound.mp3");
   const prefix = `videos/${video.user_id}/${video.id}`;
   const playbackKey = `${prefix}/processed.mp4`;
   const thumbnailKey = `${prefix}/thumbnail.jpg`;
