@@ -1,6 +1,5 @@
 package com.sephloop.app.data
 
-import com.sephloop.app.data.EdgeFunctionGateway
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.json.Json
