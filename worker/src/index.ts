@@ -208,10 +208,26 @@ async function processVideoJob(job: Job): Promise<void> {
   }
 }
 
+async function cleanupExpiredUploads(): Promise<void> {
+  const expiredBefore = encodeURIComponent(new Date().toISOString());
+  await supabase<void>(
+    `videos?status=eq.processing&upload_completed_at=is.null&upload_expires_at=lt.${expiredBefore}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        status: "failed",
+        processing_error: "Upload URL expired before upload completion.",
+      }),
+    },
+  );
+}
+
 async function main(): Promise<void> {
   process.stdout.write("SephLoop video worker started.\n");
   while (true) {
     try {
+      await cleanupExpiredUploads();
       const job = await claimJob();
       if (!job) {
         await new Promise(resolve => setTimeout(resolve, pollMs));
