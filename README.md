@@ -112,3 +112,15 @@ cd worker
 npm install
 npm run build
 ```
+
+
+### B2 and worker deployment
+
+- [x] Private B2 storage architecture and server-side signed URL flow.
+- [x] Worker Docker image and restartable Docker Compose service definition.
+- [x] Safe worker environment template and deployment instructions.
+- [ ] Add real B2 bucket credentials to Supabase Edge Function secrets and the worker host.
+- [ ] Deploy the worker container to a persistent host and verify a real upload-to-playback cycle.
+
+See [B2 and worker deployment](docs/b2-worker-deployment.md). Production
+credentials are intentionally not stored in this repository.
