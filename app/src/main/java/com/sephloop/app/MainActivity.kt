@@ -145,6 +145,7 @@ private fun HomeShell(onSignedOut: () -> Unit) {
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
+    var selectedVisibility by remember { mutableStateOf("public") }
     var showUploadReview by remember { mutableStateOf(false) }
 
     selectedCreator?.let { creator ->
@@ -214,7 +215,9 @@ private fun HomeShell(onSignedOut: () -> Unit) {
 private fun UploadReviewScreen(
     video: SelectedVideo?,
     caption: String,
+    visibility: String,
     onCaptionChange: (String) -> Unit,
+    onVisibilityChange: (String) -> Unit,
     onBack: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -262,6 +265,16 @@ private fun UploadReviewScreen(
             label = { Text("Caption") },
             minLines = 3
         )
+        Text("Who can view this video?", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("public", "followers", "private", "unlisted").forEach { option ->
+                androidx.compose.material3.FilterChip(
+                    selected = visibility == option,
+                    onClick = { onVisibilityChange(option) },
+                    label = { Text(option.replaceFirstChar { it.uppercase() }) }
+                )
+            }
+        }
         Text(
             "The preview is ready. Publishing will be enabled when the secure upload signing and completion service is connected.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
