@@ -110,6 +110,15 @@ Deno.serve(async (req: Request) => {
       return reply(200, { message: data });
     }
 
+    if (action === "delete_message") {
+      const messageId = String(body.message_id ?? "");
+      const { data, error } = await client.from("dm_messages").delete()
+        .eq("id", messageId).eq("sender_id", me).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(403, { error: "message_cannot_be_deleted" });
+      return reply(200, { deleted: true });
+    }
+
     if (action === "request_decision") {
       const conversationId = String(body.conversation_id ?? "");
       const decision = String(body.decision ?? "");
