@@ -33,13 +33,17 @@ class ProfileRepository {
     suspend fun updateProfile(
         userId: String,
         displayName: String?,
-        bio: String?
+        bio: String?,
+        avatarUrl: String?,
+        isPrivate: Boolean
     ) {
         SupabaseClientProvider.client
             .from("profiles")
             .update({
                 set("display_name", displayName)
                 set("bio", bio)
+                set("avatar_url", avatarUrl)
+                set("is_private", isPrivate)
             }) {
                 filter {
                     eq("id", userId)
