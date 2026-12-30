@@ -191,6 +191,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var showSoundLibrary by remember { mutableStateOf(false) }
     var selectedVisibility by remember { mutableStateOf("public") }
     var showUploadReview by remember { mutableStateOf(false) }
+    var showLegacyEditor by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -233,6 +234,22 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
         return
     }
 
+    if (destination == AppDestination.CREATE && showLegacyEditor && !showUploadReview) {
+        VideoSelectionScreen(
+            onBack = { showLegacyEditor = false },
+            initialVideo = selectedVideo,
+            selectedSoundTitle = selectedSoundTitle,
+            onBrowseSounds = { showSoundLibrary = true },
+            onContinue = { video, caption ->
+                selectedVideo = video
+                selectedCaption = caption
+                showLegacyEditor = false
+                showUploadReview = true
+            }
+        )
+        return
+    }
+
     if (destination == AppDestination.CREATE && !showUploadReview) {
         CameraStudioScreen(
             onBack = {
@@ -245,7 +262,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             onContinue = { video, caption ->
                 selectedVideo = video
                 selectedCaption = caption
-                showUploadReview = true
+                showLegacyEditor = true
             }
         )
         return
