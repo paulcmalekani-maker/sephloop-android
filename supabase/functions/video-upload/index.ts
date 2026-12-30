@@ -69,6 +69,14 @@ Deno.serve(async (request) => {
       const mime = String(body.mime_type ?? "").toLowerCase();
       const visibility = String(body.visibility ?? "public");
       const caption = typeof body.caption === "string" ? body.caption.trim() : null;
+      const soundId = body.sound_id == null || body.sound_id === "" ? null : String(body.sound_id);
+      if (soundId && !/^[0-9a-f-]{36}$/i.test(soundId)) return json(400, { error: "invalid_sound_id" });
+      if (soundId) {
+        const { data: sound, error: soundError } = await admin.from("sounds").select("id,source_video_id").eq("id", soundId).maybeSingle();
+        if (soundError || !sound) return json(404, { error: "sound_not_found" });
+        const { data: source, error: sourceError } = await admin.from("videos").select("id,status,visibility").eq("id", sound.source_video_id).maybeSingle();
+        if (sourceError || !source || source.status !== "published" || (source.visibility !== "public" && sound.creator_id !== userData.user.id)) return json(403, { error: "sound_not_available" });
+      }
 
       if (!Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 500 * 1024 * 1024) {
         return json(400, { error: "invalid_file_size", message: "Video must be between 1 byte and 500 MB." });
