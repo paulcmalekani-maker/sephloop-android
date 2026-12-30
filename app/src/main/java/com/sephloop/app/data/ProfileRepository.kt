@@ -1,7 +1,6 @@
 package com.sephloop.app.data
 
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 
 class ProfileRepository {
     suspend fun getProfile(userId: String): Profile? {
