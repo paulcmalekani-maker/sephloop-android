@@ -61,7 +61,8 @@ data class LiveGuestRequest(
     val displayName: String,
     val username: String,
     val avatarUrl: String?,
-    val isModerator: Boolean = false
+    val isModerator: Boolean = false,
+    val isMuted: Boolean = false
 )
 
 data class LiveGift(
@@ -179,7 +180,8 @@ class LiveSessionRepository(
                     ?: profile.string("username", "Viewer"),
                 username = profile.string("username"),
                 avatarUrl = profile.nullableString("avatar_url"),
-                isModerator = row["is_moderator"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+                isModerator = row["is_moderator"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+                isMuted = row["is_muted"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
             )
         }
     }
