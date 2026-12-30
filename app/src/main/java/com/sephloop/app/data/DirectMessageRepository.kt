@@ -66,7 +66,7 @@ class DirectMessageRepository {
                 status = item.string("status") ?: "accepted",
                 requestedBy = item.string("requested_by") ?: "",
                 otherProfile = other,
-                latestBody = latest?.string("body"),
+                latestBody = latest?.string("body") ?: when (latest?.string("message_type")) { "image" -> "Photo"; "video" -> "Video"; "audio" -> "Voice message"; "gif" -> "GIF"; "sticker" -> "Sticker"; else -> null },
                 latestSenderId = latest?.string("sender_id"),
                 latestAt = latest?.string("created_at"),
                 unreadCount = item.int("unread_count"),
