@@ -3,6 +3,8 @@ package com.sephloop.app.live
 import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.decodeRecord
+import kotlinx.serialization.Serializable
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import kotlinx.coroutines.flow.Flow
@@ -72,6 +74,29 @@ data class LiveGift(
     val displayName: String,
     val username: String
 )
+
+@Serializable
+private data class LiveCommentRealtimeRow(
+    val id: String,
+    val user_id: String,
+    val body: String,
+    val created_at: String,
+    val sender_name: String,
+    val sender_username: String
+) {
+    fun toLiveComment() = LiveComment(id, user_id, body, created_at, sender_name, sender_username)
+}
+
+@Serializable
+private data class LiveGiftRealtimeRow(
+    val id: String,
+    val sender_id: String,
+    val gift_code: String,
+    val sender_name: String,
+    val sender_username: String
+) {
+    fun toLiveGift() = LiveGift(id, sender_id, gift_code, sender_name, sender_username)
+}
 
 data class LiveNotification(
     val id: String,
@@ -175,8 +200,9 @@ class LiveSessionRepository(
                 guestId = row.string("guest_id"),
                 status = row.string("status"),
                 displayName = profile.nullableString("display_name")?.takeIf { it.isNotBlank() }
-                    ?: profile.string("username", "Viewer"),
-                username = profile.string("username"),
+                    ?: row.string("sender_name", profile.string("username", "Viewer")),
+                username = profile.nullableString("username")?.takeIf { it.isNotBlank() }
+                    ?: row.string("sender_username"),
                 avatarUrl = profile.nullableString("avatar_url"),
                 isModerator = row["is_moderator"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
                 isMuted = row["is_muted"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
@@ -235,8 +261,29 @@ class LiveSessionRepository(
         )
     }
 
-    fun observeLiveComments(sessionId: String): Flow<Unit> =
-        observeLiveTable("live-comments:$sessionId", "live_comments", sessionId)
+    fun observeLiveComments(sessionId: String): Flow<LiveComment?> {
+        val channel = SupabaseClientProvider.client.channel("live-comments:$sessionId")
+        val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "live_comments"
+            filter = "live_session_id=eq.$sessionId"
+        }
+        return changes.map { action ->
+            if (action is PostgresAction.Insert) action.decodeRecord<LiveCommentRealtimeRow>().toLiveComment()
+            else null
+        }.onStart { channel.subscribe() }
+            .onCompletion { channel.unsubscribe() }
+    }
+
+    fun observeLiveGifts(sessionId: String): Flow<LiveGift> {
+        val channel = SupabaseClientProvider.client.channel("live-gifts:$sessionId")
+        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "live_gifts"
+            filter = "live_session_id=eq.$sessionId"
+        }
+        return changes.map { it.decodeRecord<LiveGiftRealtimeRow>().toLiveGift() }
+            .onStart { channel.subscribe() }
+            .onCompletion { channel.unsubscribe() }
+    }
 
     fun observeGuestRequests(sessionId: String): Flow<Unit> =
         observeLiveTable("live-guest-requests:$sessionId", "live_guest_requests", sessionId)
@@ -364,8 +411,9 @@ class LiveSessionRepository(
             body = row.string("body"),
             createdAt = row.string("created_at"),
             displayName = profile.nullableString("display_name")?.takeIf { it.isNotBlank() }
-                ?: profile.string("username", "Viewer"),
-            username = profile.string("username")
+                ?: row.string("sender_name", profile.string("username", "Viewer")),
+            username = profile.nullableString("username")?.takeIf { it.isNotBlank() }
+                ?: row.string("sender_username")
         )
     }
 
