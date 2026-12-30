@@ -123,7 +123,6 @@ async function complete(videoId: string, playbackKey: string, thumbnailKey: stri
         thumbnail_storage_key: thumbnailKey,
         processing_error: null,
         processing_completed_at: now,
-        upload_completed_at: now,
       }),
     },
   );
@@ -132,7 +131,7 @@ async function complete(videoId: string, playbackKey: string, thumbnailKey: stri
     {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "completed", last_error: null, completed_at: now }),
+      body: JSON.stringify({ status: "completed", last_error: null, claimed_at: null }),
     },
   );
 }
@@ -166,7 +165,7 @@ async function fail(job: Job, error: unknown): Promise<void> {
   }
 }
 
-async function process(job: Job): Promise<void> {
+async function processVideoJob(job: Job): Promise<void> {
   const video = await getVideo(job.video_id);
   if (!video.storage_key) throw new Error("Source storage key is missing.");
   if (video.file_size_bytes <= 0 || video.file_size_bytes > maxInputBytes) {
@@ -224,7 +223,7 @@ async function main(): Promise<void> {
         continue;
       }
       try {
-        await process(job);
+        await processVideoJob(job);
       } catch (error) {
         process.stderr.write(`Video ${job.video_id} failed: ${String(error)}\n`);
         await fail(job, error);
