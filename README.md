@@ -52,12 +52,15 @@ The app must never call the private `video-processing` worker endpoint or contai
 - [x] Android email/password sign-up, sign-in, session restoration and sign-out UI.
 - [ ] Email-confirmation deep-link return flow and password reset.
 - [ ] Profile editing and discovery.
-- [ ] Feed retrieval and vertical video playback.
+- [x] Vertical swipe feed shell and Media3 playback component.
+- [ ] Connect feed retrieval, cursor pagination and signed playback URLs to the deployed Edge Function contract.
 - [ ] Likes, comments, follows, bookmarks and view tracking.
-- [ ] B2 upload signing, upload completion and processing worker.
+- [x] Device video picker, MIME/size/duration validation and upload review screen.
+- [x] Containerized FFmpeg worker implementation for private B2 storage and Supabase processing queue.
+- [ ] Connect the Android upload flow to the deployed signing/completion contract and deploy/configure the worker with production secrets.
 - [ ] Moderation, reporting, notifications and release hardening.
 
-GitHub Actions builds remain manual-only via `workflow_dispatch`.
+GitHub Actions builds remain manual-only via `workflow_dispatch`; the workflow compiles both the Android app and the video worker.
 
 
 ## Android implementation progress
