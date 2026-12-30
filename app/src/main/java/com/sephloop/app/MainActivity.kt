@@ -62,6 +62,7 @@ import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.VideoSelectionScreen
+import com.sephloop.app.upload.SoundLibraryScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -178,6 +179,9 @@ private fun HomeShell(onSignedOut: () -> Unit) {
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
+    var selectedSoundId by remember { mutableStateOf<String?>(null) }
+    var selectedSoundTitle by remember { mutableStateOf<String?>(null) }
+    var showSoundLibrary by remember { mutableStateOf(false) }
     var selectedVisibility by remember { mutableStateOf("public") }
     var showUploadReview by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
@@ -205,9 +209,23 @@ private fun HomeShell(onSignedOut: () -> Unit) {
         return
     }
 
+    if (destination == AppDestination.CREATE && showSoundLibrary) {
+        SoundLibraryScreen(
+            onBack = { showSoundLibrary = false },
+            onSoundSelected = { sound ->
+                selectedSoundId = sound.id
+                selectedSoundTitle = sound.title
+                showSoundLibrary = false
+            }
+        )
+        return
+    }
+
     if (destination == AppDestination.CREATE && !showUploadReview) {
         VideoSelectionScreen(
             onBack = { destination = AppDestination.HOME },
+            selectedSoundTitle = selectedSoundTitle,
+            onBrowseSounds = { showSoundLibrary = true },
             onContinue = { video, caption ->
                 selectedVideo = video
                 selectedCaption = caption
@@ -222,17 +240,23 @@ private fun HomeShell(onSignedOut: () -> Unit) {
             video = selectedVideo,
             caption = selectedCaption,
             visibility = selectedVisibility,
+            soundId = selectedSoundId,
+            soundTitle = selectedSoundTitle,
             onCaptionChange = { selectedCaption = it },
             onVisibilityChange = { selectedVisibility = it },
             onBack = { showUploadReview = false },
             onCancel = {
                 showUploadReview = false
                 selectedVideo = null
+                selectedSoundId = null
+                selectedSoundTitle = null
                 destination = AppDestination.HOME
             },
             onPublished = {
                 showUploadReview = false
                 selectedVideo = null
+                selectedSoundId = null
+                selectedSoundTitle = null
                 destination = AppDestination.HOME
             }
         )
@@ -312,7 +336,14 @@ private fun HomeShell(onSignedOut: () -> Unit) {
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         when (destination) {
             AppDestination.HOME -> VideoFeedScreen(
-                onCreatorSelected = { selectedCreator = it }
+                onCreatorSelected = { selectedCreator = it },
+                onUseSound = { soundId ->
+                    selectedSoundId = soundId
+                    selectedSoundTitle = "Selected creator sound"
+                    showSoundLibrary = false
+                    showUploadReview = false
+                    destination = AppDestination.CREATE
+                }
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.CREATE -> Unit
@@ -337,6 +368,8 @@ private fun UploadReviewScreen(
     video: SelectedVideo?,
     caption: String,
     visibility: String,
+    soundId: String?,
+    soundTitle: String?,
     onCaptionChange: (String) -> Unit,
     onVisibilityChange: (String) -> Unit,
     onBack: () -> Unit,
@@ -399,6 +432,16 @@ private fun UploadReviewScreen(
                 update = { it.player = player }
             )
         }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF171A18),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Sound", style = MaterialTheme.typography.titleSmall)
+                Text(soundTitle ?: "Original video audio", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         androidx.compose.material3.OutlinedTextField(
             value = caption,
             onValueChange = onCaptionChange,
@@ -456,7 +499,7 @@ private fun UploadReviewScreen(
                 scope.launch {
                     try {
                         val repository = VideoUploadRepository()
-                        val ticket = repository.createUpload(selected, caption, visibility)
+                        val ticket = repository.createUpload(selected, caption, visibility, soundId)
                         B2PresignedUploadClient().upload(
                             context = context,
                             uri = selected.uri,
