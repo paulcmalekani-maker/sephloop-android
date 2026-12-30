@@ -6,7 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.C
 import androidx.media3.common.audio.SpeedProvider
-import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.CanvasOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.Composition
@@ -50,7 +50,7 @@ class VideoEditor(private val context: Context) {
      */
     suspend fun exportSequence(
         clips: List<ClipEdit>,
-        overlayBitmap: android.graphics.Bitmap? = null,
+        overlay: CanvasOverlay? = null,
         filePrefix: String = "sephloop-montage"
     ): SelectedVideo = suspendCancellableCoroutine { continuation ->
         require(clips.isNotEmpty()) { "Add at least one clip to your timeline." }
@@ -72,9 +72,9 @@ class VideoEditor(private val context: Context) {
             val builder = EditedMediaItem.Builder(mediaItem)
                 .setRemoveAudio(clip.removeAudio)
                 .setSpeed(speedProvider)
-            if (overlayBitmap != null) {
-                val overlay = OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(overlayBitmap)))
-                builder.setEffects(Effects(emptyList(), listOf(overlay)))
+            if (overlay != null) {
+                val overlayEffect = OverlayEffect(listOf(overlay))
+                builder.setEffects(Effects(emptyList(), listOf(overlayEffect)))
             }
             builder.build()
         }
@@ -87,11 +87,9 @@ class VideoEditor(private val context: Context) {
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     if (!continuation.isActive) {
-                        overlayBitmap?.recycle()
                         output.delete()
                         return
                     }
-                    overlayBitmap?.recycle()
                     val size = output.length()
                     if (size <= 0L) {
                         continuation.resumeWithException(
@@ -123,8 +121,7 @@ class VideoEditor(private val context: Context) {
                     exportResult: ExportResult,
                     exportException: ExportException
                 ) {
-                    overlayBitmap?.recycle()
-                    output.delete()
+                            output.delete()
                     if (continuation.isActive) continuation.resumeWithException(exportException)
                 }
             })
