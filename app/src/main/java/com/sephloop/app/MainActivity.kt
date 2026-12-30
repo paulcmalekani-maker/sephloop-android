@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -144,13 +145,14 @@ private fun HomeShell(onSignedOut: () -> Unit) {
             }
         }
     ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         when (destination) {
             AppDestination.HOME -> FeedScreen(
                 videos = emptyList(),
                 selectedTab = feedTab,
                 onTabSelected = { feedTab = it },
                 loading = false,
-                error = "The authenticated video-feed endpoint still needs its request contract connected.",
+                error = "The video feed service is not connected yet.",
                 onRefresh = { }
             )
             AppDestination.DISCOVER -> PlaceholderScreen(
@@ -165,6 +167,7 @@ private fun HomeShell(onSignedOut: () -> Unit) {
             AppDestination.PROFILE -> ProfileScreen(
                 onSignOut = onSignedOut
             )
+        }
         }
     }
 }
