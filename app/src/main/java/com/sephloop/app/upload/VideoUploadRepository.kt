@@ -9,7 +9,8 @@ import kotlinx.serialization.json.put
 data class VideoUploadTicket(
     val videoId: String,
     val uploadUrl: String,
-    val contentType: String
+    val contentType: String,
+    val coverUploadUrl: String? = null
 )
 
 class VideoUploadRepository {
@@ -29,13 +30,18 @@ class VideoUploadRepository {
             put("visibility", visibility)
             put("caption", caption)
             if (!soundId.isNullOrBlank()) put("sound_id", soundId)
+            if (video.coverUri != null) put("has_custom_cover", true)
         }
         val response = gateway.invoke("video-upload", payload)
         val videoId = response["video_id"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalStateException("The upload service did not return a video ID.")
         val uploadUrl = response["upload_url"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalStateException("The upload service did not return an upload URL.")
-        return VideoUploadTicket(videoId, uploadUrl, video.mimeType)
+        val coverUploadUrl = response["cover_upload_url"]?.jsonPrimitive?.contentOrNull
+        if (video.coverUri != null && coverUploadUrl.isNullOrBlank()) {
+            throw IllegalStateException("The upload service did not return a cover upload URL.")
+        }
+        return VideoUploadTicket(videoId, uploadUrl, video.mimeType, coverUploadUrl)
     }
 
     suspend fun completeUpload(videoId: String) {
