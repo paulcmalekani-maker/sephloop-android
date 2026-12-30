@@ -51,8 +51,8 @@ alter table public.dm_messages enable row level security;
 alter table public.dm_conversation_settings enable row level security;
 alter table public.dm_reports enable row level security;
 
-grant select on public.dm_conversations to authenticated;
-grant update on public.dm_conversations to authenticated;
+revoke all on public.dm_conversations, public.dm_messages, public.dm_conversation_settings, public.dm_reports from public, anon, authenticated;
+grant select,insert,update on public.dm_conversations to authenticated;
 grant select,insert,delete on public.dm_messages to authenticated;
 grant update(read_at) on public.dm_messages to authenticated;
 grant select,insert,update on public.dm_conversation_settings to authenticated;
