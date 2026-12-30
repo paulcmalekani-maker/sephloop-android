@@ -63,6 +63,14 @@ data class LiveGuestRequest(
     val avatarUrl: String?
 )
 
+data class LiveGift(
+    val id: String,
+    val senderId: String,
+    val giftCode: String,
+    val displayName: String,
+    val username: String
+)
+
 data class LiveNotification(
     val id: String,
     val sessionId: String,
@@ -239,6 +247,29 @@ class LiveSessionRepository(
     suspend fun react(sessionId: String, emoji: String = "❤️") {
         social("react", sessionId) { put("emoji", emoji) }
     }
+
+    suspend fun sendGift(sessionId: String, giftCode: String) {
+        social("send_gift", sessionId) { put("gift_code", giftCode) }
+    }
+
+    suspend fun loadGifts(sessionId: String): List<LiveGift> {
+        val response = social("list_gifts", sessionId)
+        return response.array("gifts").mapNotNull { element ->
+            val row = element.objectOrNull() ?: return@mapNotNull null
+            val profile = row["profile"]?.objectOrNull() ?: JsonObject(emptyMap())
+            LiveGift(
+                id = row.string("id"),
+                senderId = row.string("sender_id"),
+                giftCode = row.string("gift_code"),
+                displayName = profile.nullableString("display_name")?.takeIf { it.isNotBlank() }
+                    ?: profile.string("username", "Viewer"),
+                username = profile.string("username")
+            )
+        }
+    }
+
+    fun observeLiveGifts(sessionId: String): Flow<Unit> =
+        observeLiveTable("live-gifts:$sessionId", "live_gifts", sessionId)
 
     suspend fun hideComment(sessionId: String, commentId: String) {
         social("hide_comment", sessionId) { put("comment_id", commentId) }
