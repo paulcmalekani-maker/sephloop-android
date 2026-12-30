@@ -23,6 +23,7 @@ type Video = {
   storage_key: string;
   mime_type: string;
   file_size_bytes: number;
+  duration_seconds: number;
 };
 
 const required = (name: string): string => {
@@ -72,7 +73,7 @@ async function claimJob(): Promise<Job | null> {
 
 async function getVideo(videoId: string): Promise<Video> {
   const rows = await supabase<Video[]>(
-    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes`,
+    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds`,
   );
   if (!rows.length) throw new Error(`Video ${videoId} was not found.`);
   return rows[0];
@@ -181,6 +182,9 @@ async function processVideoJob(job: Job): Promise<void> {
   if (!video.storage_key) throw new Error("Source storage key is missing.");
   if (video.file_size_bytes <= 0 || video.file_size_bytes > maxInputBytes) {
     throw new Error("Source file is outside the 1 byte–500 MB processing limit.");
+  }
+  if (video.duration_seconds <= 0 || video.duration_seconds > 600) {
+    throw new Error("Video duration is outside the 10-minute processing limit.");
   }
   if (!["video/mp4", "video/quicktime", "video/webm"].includes(video.mime_type)) {
     throw new Error(`Unsupported source MIME type: ${video.mime_type}`);
