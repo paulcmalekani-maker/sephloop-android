@@ -2,6 +2,7 @@ package com.sephloop.app.feed
 
 import android.view.ViewGroup
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -78,6 +79,7 @@ import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
+import com.sephloop.app.profile.CreatorProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -316,6 +318,7 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
     var followingCreator by remember(video.id) { mutableStateOf(false) }
     var followBusy by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
+    var reposted by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
@@ -334,6 +337,7 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
             if (userId != null) {
                 liked = repository.isLiked(video.id, userId)
                 bookmarked = repository.isBookmarked(video.id, userId)
+                reposted = CreatorProfileRepository().isReposted(userId, video.id)
                 video.creator?.let { creator ->
                     if (creator.id != userId) followingCreator = FollowRepository().isFollowing(userId, creator.id)
                 }
@@ -597,6 +601,16 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                     catch (_: Exception) { } finally { actionBusy = false }
                 }
             }) { Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Save", tint = Color.White) }
+            IconButton(enabled = currentUserId != null, onClick = {
+                val userId = currentUserId ?: return@IconButton
+                scope.launch {
+                    try {
+                        CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
+                        reposted = !reposted
+                    } catch (_: Exception) { }
+                }
+            }) { Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) Color(0xFFB65CFF) else Color.White) }
+            Text(if (reposted) "Reposted" else "Repost", color = Color.White)
             IconButton(onClick = {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
