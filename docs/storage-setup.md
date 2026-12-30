@@ -1,0 +1,66 @@
+# Backblaze B2 and video pipeline setup
+
+## Configure the private B2 bucket
+
+1. Create a dedicated **private** bucket in Backblaze B2.
+2. Create an application key restricted to that bucket. Give it only the read and write capabilities needed by the uploader and worker; do not use a master key.
+3. Record the bucket's S3 endpoint and region exactly as shown in the B2 bucket details.
+4. Never place B2 keys in Android `local.properties`, BuildConfig, the APK, or public GitHub files.
+
+## Supabase Edge Function secrets
+
+In the Supabase dashboard, open **Project Settings → Edge Functions → Secrets** (or Functions → Secrets) and add:
+
+- `B2_ENDPOINT` — for example `https://s3.<region>.backblazeb2.com`
+- `B2_REGION` — the bucket's exact B2 region
+- `B2_BUCKET` — the private bucket name
+- `B2_KEY_ID` — restricted B2 application key ID
+- `B2_APPLICATION_KEY` — restricted B2 application key
+
+The video-upload and video-feed functions read these secrets at runtime. Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` values are provided by the platform. Do not replace them with Android-side credentials.
+
+## Deploy the FFmpeg worker
+
+A Render background-worker blueprint is provided at the repository root in `render.yaml`.
+
+1. Connect the GitHub repository to Render and create a Blueprint from `render.yaml`.
+2. Supply the secret values when Render prompts for them:
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `B2_ENDPOINT`
+   - `B2_REGION`
+   - `B2_BUCKET`
+   - `B2_KEY_ID`
+   - `B2_APPLICATION_KEY`
+3. Deploy the background worker. Keep its service private; it has no public HTTP listener.
+4. Confirm its logs show `SephLoop video worker started.`
+5. Ensure automatic restarts are enabled. Do not scale the service beyond the available memory budget; each worker processes one video at a time.
+
+The worker's service-role key and B2 application key must be stored only in Render's secret environment configuration.
+
+## End-to-end storage smoke test
+
+Use a dedicated test account and a small MP4 clip (preferably 5–15 seconds). From a trusted local machine with Deno installed, set these environment variables without committing them:
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_TEST_EMAIL`
+- `SUPABASE_TEST_PASSWORD`
+- `VIDEO_FILE`
+- `VIDEO_DURATION_SECONDS`
+- Optional `VIDEO_MIME_TYPE` (defaults to `video/mp4`)
+
+Run:
+
+```sh
+deno run --allow-env --allow-read --allow-net supabase/tests/storage_smoke_test.ts
+```
+
+The script signs in as the test account, requests a short-lived upload URL, uploads directly to B2, completes the upload, waits for the FFmpeg worker, checks the published feed record, requests signed playback and thumbnail URLs, and fetches a small byte range from each object.
+
+A successful run prints `"result": "PASS"`. If it fails:
+- `storage_not_configured`: check Supabase Edge Function secrets.
+- upload signing / B2 PUT failure: check the B2 endpoint, region, bucket, key capabilities and Content-Type.
+- processing timeout or failed status: check Render worker logs and the Supabase processing queue.
+- playback denied: verify the test video is public and published.
+
+The smoke test creates a real published test video. Remove it from the test account after verification if it is no longer needed.
