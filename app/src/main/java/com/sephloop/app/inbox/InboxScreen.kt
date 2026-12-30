@@ -1,5 +1,8 @@
 package com.sephloop.app.inbox
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -33,6 +36,7 @@ private val InboxMuted = Color(0xFF9A9F9B)
 
 @Composable
 fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember { DirectMessageRepository() }
     val notificationRepository = remember { NotificationRepository() }
     val scope = rememberCoroutineScope()
@@ -113,6 +117,23 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                 selected = null
                 composer = ""
                 scope.launch { reload() }
+            },
+            onSendAttachment = { uri ->
+                if (!busy && !waitingForReply) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read selected file.")
+                            val mime = context.contentResolver.getType(uri) ?: error("Unknown attachment type.")
+                            val type = when { mime == "image/gif" -> "gif"; mime.startsWith("image/") -> "image"; mime.startsWith("video/") -> "video"; mime.startsWith("audio/") -> "audio"; else -> error("Choose an image, video or audio file.") }
+                            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+                            val sent = repository.sendAttachment(conversation.id, bytes, name, mime, type)
+                            messages = messages + sent
+                            conversations = repository.conversations()
+                        } catch (exception: Exception) { error = exception.message ?: "Attachment could not be sent." }
+                        finally { busy = false }
+                    }
+                }
             },
             onSend = {
                 val text = composer.trim()
@@ -455,6 +476,7 @@ private fun DirectChatScreen(
     onComposerChange: (String) -> Unit,
     onBack: () -> Unit,
     onSend: () -> Unit,
+    onSendAttachment: (Uri) -> Unit,
     onAccept: () -> Unit,
     onDeleteRequest: () -> Unit,
     onPin: () -> Unit,
@@ -537,10 +559,14 @@ private fun DirectChatScreen(
             }
         }
         if (!pendingRequest && !waiting) {
+            val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) onSendAttachment(uri)
+            }
             Row(
                 Modifier.fillMaxWidth().padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(onClick = { attachmentPicker.launch("*/*") }) { Text("＋", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
                 OutlinedTextField(
                     value = composer, onValueChange = onComposerChange,
                     modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
