@@ -85,6 +85,16 @@ begin
   end if;
 
   if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'follows'
+      and policyname = 'Users follow public accounts from their own account'
+      and with_check like '%is_private%'
+  ) then
+    raise exception 'Direct follow inserts must be limited to public accounts.';
+  end if;
+
+  if not exists (
     select 1 from pg_trigger
     where tgname = 'follow_requests_accept' and not tgisinternal
   ) then
