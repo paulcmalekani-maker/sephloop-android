@@ -1,0 +1,188 @@
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { S3Client, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
+import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+function getStorageClient(): S3Client | null {
+  const endpoint = Deno.env.get("B2_ENDPOINT");
+  const region = Deno.env.get("B2_REGION");
+  const accessKeyId = Deno.env.get("B2_KEY_ID");
+  const secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey) return null;
+  return new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+}
+
+type Cursor = {
+  mode: string;
+  created_at?: string;
+  id?: string;
+  view_count?: number;
+};
+
+function decodeCursor(value: unknown, mode: string): Cursor | null {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    const parsed = JSON.parse(atob(value)) as Cursor;
+    if (parsed.mode !== mode) throw new Error("Cursor belongs to a different feed.");
+    return parsed;
+  } catch {
+    throw new Error("Invalid feed cursor.");
+  }
+}
+
+function encodeCursor(value: Cursor): string {
+  return btoa(JSON.stringify(value));
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const authorization = request.headers.get("Authorization");
+    if (!url || !anonKey || !authorization) return json(401, { error: "unauthorized" });
+
+    const supabase = createClient(url, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) return json(401, { error: "unauthorized" });
+
+    const body = await request.json();
+    const mode = String(body.mode ?? "for_you");
+    const allowedModes = ["for_you", "following", "friends", "trending", "profile"];
+    if (!allowedModes.includes(mode)) return json(400, { error: "invalid_feed_mode" });
+    const limit = Math.max(1, Math.min(20, Number.isInteger(body.limit) ? body.limit : 10));
+    const cursor = decodeCursor(body.cursor, mode);
+    const profileId = mode === "profile" ? String(body.profile_id ?? userData.user.id) : null;
+    if (profileId && !/^[0-9a-f-]{36}$/i.test(profileId)) return json(400, { error: "invalid_profile_id" });
+
+    let creatorIds: string[] | null = null;
+    if (mode === "following" || mode === "friends") {
+      const { data: outgoing, error: outgoingError } = await supabase
+        .from("follows").select("following_id").eq("follower_id", userData.user.id);
+      if (outgoingError) throw outgoingError;
+      const followingIds = (outgoing ?? []).map((row: { following_id: string }) => row.following_id);
+
+      if (mode === "following") {
+        creatorIds = followingIds;
+      } else if (followingIds.length) {
+        const { data: incoming, error: incomingError } = await supabase
+          .from("follows").select("follower_id").eq("following_id", userData.user.id);
+        if (incomingError) throw incomingError;
+        const followerIds = new Set((incoming ?? []).map((row: { follower_id: string }) => row.follower_id));
+        creatorIds = followingIds.filter((id: string) => followerIds.has(id));
+      } else {
+        creatorIds = [];
+      }
+      if (!creatorIds.length) {
+        return json(200, { mode, videos: [], next_cursor: null, has_more: false });
+      }
+    }
+
+    let query = supabase.from("videos").select(
+      "id,user_id,caption,storage_key,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at",
+    ).eq("status", "published");
+
+    if (mode === "for_you" || mode === "trending") {
+      query = query.eq("visibility", "public");
+    } else if (mode === "following" || mode === "friends") {
+      query = query.in("user_id", creatorIds).in("visibility", ["public", "followers"]);
+    } else if (mode === "profile" && profileId) {
+      query = query.eq("user_id", profileId);
+    }
+
+    if (mode === "trending") {
+      const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      query = query.gte("created_at", cutoff);
+    }
+
+    if (cursor?.created_at && cursor.id) {
+      if (mode === "trending" && typeof cursor.view_count === "number") {
+        query = query.or(
+          `view_count.lt.${cursor.view_count},and(view_count.eq.${cursor.view_count},created_at.lt.${cursor.created_at}),and(view_count.eq.${cursor.view_count},created_at.eq.${cursor.created_at},id.lt.${cursor.id})`,
+        );
+      } else {
+        query = query.or(
+          `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`,
+        );
+      }
+    }
+
+    if (mode === "trending") {
+      query = query.order("view_count", { ascending: false })
+        .order("created_at", { ascending: false }).order("id", { ascending: false });
+    } else {
+      query = query.order("created_at", { ascending: false }).order("id", { ascending: false });
+    }
+
+    const { data: rows, error: feedError } = await query.limit(limit + 1);
+    if (feedError) throw feedError;
+    const hasMore = (rows ?? []).length > limit;
+    const page = (rows ?? []).slice(0, limit);
+    if (!page.length) return json(200, { mode, videos: [], next_cursor: null, has_more: false });
+
+    const creatorIdsOnPage = [...new Set(page.map((video: { user_id: string }) => video.user_id))];
+    const { data: creators, error: creatorsError } = await supabase
+      .from("profiles")
+      .select("id,username,display_name,avatar_url")
+      .in("id", creatorIdsOnPage);
+    if (creatorsError) throw creatorsError;
+    const creatorMap = new Map((creators ?? []).map((creator: { id: string }) => [creator.id, creator]));
+
+    const s3 = getStorageClient();
+    const bucket = Deno.env.get("B2_BUCKET");
+    const videos = await Promise.all(page.map(async (video: Record<string, unknown>) => {
+      let playbackUrl: string | null = null;
+      let thumbnailUrl: string | null = null;
+      if (s3 && bucket && typeof video.playback_storage_key === "string") {
+        playbackUrl = await getSignedUrl(
+          s3,
+          new GetObjectCommand({ Bucket: bucket, Key: video.playback_storage_key }),
+          { expiresIn: 900 },
+        );
+      }
+      if (s3 && bucket && typeof video.thumbnail_storage_key === "string") {
+        thumbnailUrl = await getSignedUrl(
+          s3,
+          new GetObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }),
+          { expiresIn: 900 },
+        );
+      }
+      return {
+        ...video,
+        playback_url: playbackUrl,
+        thumbnail_url: thumbnailUrl,
+        creator: creatorMap.get(video.user_id as string) ?? null,
+      };
+    }));
+
+    const last = page[page.length - 1] as Record<string, unknown>;
+    const nextCursor = hasMore
+      ? encodeCursor({
+          mode,
+          created_at: String(last.created_at),
+          id: String(last.id),
+          ...(mode === "trending" ? { view_count: Number(last.view_count) } : {}),
+        })
+      : null;
+
+    return json(200, { mode, videos, next_cursor: nextCursor, has_more: hasMore });
+  } catch (error) {
+    console.error("video-feed error", error);
+    if (error instanceof Error && error.message === "Invalid feed cursor.") {
+      return json(400, { error: "invalid_cursor" });
+    }
+    return json(500, { error: "internal_error" });
+  }
+});
