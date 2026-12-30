@@ -232,7 +232,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            "Follow requests (\${incomingRequests.size})",
+                            "Follow requests (${incomingRequests.size})",
                             color = ProfileText,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium
@@ -248,11 +248,11 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         requester.displayName?.takeIf { it.isNotBlank() }
-                                            ?: "@\${requester.username}",
+                                            ?: "@${requester.username}",
                                         color = ProfileText,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Text("@\${requester.username}", color = ProfileMuted,
+                                    Text("@${requester.username}", color = ProfileMuted,
                                         style = MaterialTheme.typography.labelSmall)
                                 }
                                 TextButton(
