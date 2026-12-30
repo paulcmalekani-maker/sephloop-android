@@ -171,6 +171,11 @@ class CreatorProfileRepository {
         }
     }
 
+    suspend fun isReposted(userId: String, videoId: String): Boolean = client.from("video_reposts").select {
+        filter { eq("user_id", userId); eq("video_id", videoId) }
+        limit(1)
+    }.decodeList<JsonObject>().isNotEmpty()
+
     suspend fun toggleRepost(userId: String, videoId: String, reposted: Boolean) {
         if (reposted) client.from("video_reposts").delete {
             filter { eq("user_id", userId); eq("video_id", videoId) }
