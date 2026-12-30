@@ -44,7 +44,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     LaunchedEffect(Unit) {
         try {
             val id = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
-                ?: error("Your session has expired. Please sign in again.")
+                ?: throw IllegalStateException("Your session has expired. Please sign in again.")
             userId = id
             val loaded = ProfileRepository().getProfile(id)
             profile = loaded
