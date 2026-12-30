@@ -169,7 +169,7 @@ fun LiveHubScreen(initialSessionId: String? = null, onBack: () -> Unit) {
         if (activeCredentials != null) return@LaunchedEffect
         reload()
         while (isActive) {
-            delay(12_000)
+            delay(30_000)
             if (activeCredentials == null) reload()
         }
     }
