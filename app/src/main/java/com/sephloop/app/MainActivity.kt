@@ -265,11 +265,27 @@ private fun HomeShell(onSignedOut: () -> Unit) {
                             selected = destination == item,
                             onClick = { destination = item },
                             icon = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = item.label,
-                                    tint = if (destination == item) Color(0xFFB65CFF) else Color(0xFF9A9F9B)
-                                )
+                                if (item == AppDestination.CREATE) {
+                                    Surface(
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        color = Color(0xFFB65CFF),
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = item.label,
+                                                tint = Color.White
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = item.label,
+                                        tint = if (destination == item) Color(0xFFB65CFF) else Color(0xFF9A9F9B)
+                                    )
+                                }
                             },
                             label = {
                                 Text(
