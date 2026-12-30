@@ -191,7 +191,12 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Could not read the selected story.")
                 require(bytes.size <= 10 * 1024 * 1024) { "Choose an image smaller than 10 MB." }
-                val path = "$id/story-${UUID.randomUUID()}.jpg"
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                require(mime in listOf("image/jpeg", "image/png", "image/webp")) {
+                    "Choose a JPG, PNG or WebP image."
+                }
+                val extension = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+                val path = "$id/story-${UUID.randomUUID()}.$extension"
                 val bucket = SupabaseClientProvider.client.storage.from("story-media")
                 bucket.upload(path, bytes) { upsert = false }
                 creatorRepo.addStory(id, path, null)
