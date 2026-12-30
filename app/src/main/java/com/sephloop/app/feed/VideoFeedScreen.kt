@@ -393,8 +393,24 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
             if (playbackRefreshInProgress) {
                 Text("Preparing secure playback…", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
             }
-            playbackError?.let {
-                Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
+            playbackError?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        message,
+                        modifier = Modifier.weight(1f),
+                        color = Color(0xFFFFB4AB),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    TextButton(
+                        onClick = {
+                            playbackError = null
+                            playbackRefreshAttempted = false
+                            refreshPlaybackUrl()
+                        }
+                    ) {
+                        Text("Retry", color = Color.White)
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(
