@@ -10,3 +10,6 @@ worker/dist/
 .env.*
 !.env.example
 !worker/.env.example
+/deploy/livekit/.env
+/deploy/livekit/livekit.yaml
+/deploy/livekit/certs/
