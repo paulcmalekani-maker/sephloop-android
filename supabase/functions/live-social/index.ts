@@ -302,10 +302,16 @@ Deno.serve(async (req: Request) => {
       if (session.creator_id === me && roomService) {
         try {
           const participants = await roomService.listParticipants(session.room_name);
-          const { count: guests } = await admin.from("live_guest_requests")
-            .select("id", { count: "exact", head: true })
-            .eq("live_session_id", session.id).eq("status", "approved");
-          viewerCount = Math.max(0, participants.length - 1 - (guests ?? 0));
+          const { data: guests } = await admin.from("live_guest_requests")
+            .select("guest_id").eq("live_session_id", session.id).eq("status", "approved");
+          const guestIds = new Set((guests ?? []).map((guest: { guest_id: string }) => guest.guest_id));
+          viewerCount = participants.filter((participant: any) => {
+            const kind = String(participant.kind ?? "").toUpperCase();
+            const serviceParticipant = ["INGRESS", "EGRESS", "SIP", "AGENT", "1", "2", "3", "4"].includes(kind);
+            return participant.identity !== session.creator_id
+              && !guestIds.has(participant.identity)
+              && !serviceParticipant;
+          }).length;
           const { count: reactions } = await admin.from("live_reactions")
             .select("id", { count: "exact", head: true }).eq("live_session_id", session.id);
           reactionCount = reactions ?? reactionCount;
