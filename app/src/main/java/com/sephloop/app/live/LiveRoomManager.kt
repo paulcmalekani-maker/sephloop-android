@@ -3,30 +3,27 @@ package com.sephloop.app.live
 import android.content.Context
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
+import io.livekit.android.room.track.LocalVideoTrack
 
 /**
- * Owns one LiveKit room connection. Call from a coroutine after CAMERA and
- * RECORD_AUDIO permissions have been granted for a host broadcast.
- *
- * Participant tokens are always obtained from the authenticated Supabase
- * live-token Edge Function; never construct them in the Android application.
+ * Owns a single LiveKit room connection. The API secret and room grants never
+ * enter this class; it receives a short-lived participant token from Supabase.
  */
 class LiveRoomManager {
     private var room: Room? = null
 
-    suspend fun connect(
-        context: Context,
-        credentials: LiveSessionCredentials
-    ): Room {
+    suspend fun connect(context: Context, credentials: LiveSessionCredentials): Room {
         disconnect()
         val activeRoom = LiveKit.create(context.applicationContext)
         try {
             activeRoom.connect(credentials.serverUrl, credentials.participantToken)
-            if (credentials.isHost) {
-                val microphoneEnabled = activeRoom.localParticipant.setMicrophoneEnabled(true)
-                check(microphoneEnabled) { "Unable to enable the Live microphone." }
-                val cameraEnabled = activeRoom.localParticipant.setCameraEnabled(true)
-                check(cameraEnabled) { "Unable to enable the Live camera." }
+            if (credentials.canPublish) {
+                check(activeRoom.localParticipant.setMicrophoneEnabled(true)) {
+                    "Unable to enable the Live microphone."
+                }
+                check(activeRoom.localParticipant.setCameraEnabled(true)) {
+                    "Unable to enable the Live camera."
+                }
             }
             room = activeRoom
             return activeRoom
@@ -36,10 +33,22 @@ class LiveRoomManager {
         }
     }
 
+    suspend fun setMicrophone(enabled: Boolean): Boolean =
+        room?.localParticipant?.setMicrophoneEnabled(enabled) ?: false
+
+    suspend fun setCamera(enabled: Boolean): Boolean =
+        room?.localParticipant?.setCameraEnabled(enabled) ?: false
+
+    fun switchCamera() {
+        val localTrack = room?.localParticipant?.videoTrackPublications
+            ?.firstNotNullOfOrNull { it.second as? LocalVideoTrack }
+        localTrack?.switchCamera()
+    }
+
     suspend fun disconnect() {
-        val activeRoom = room
+        val active = room
         room = null
-        activeRoom?.disconnect()
+        active?.disconnect()
     }
 
     fun currentRoom(): Room? = room
