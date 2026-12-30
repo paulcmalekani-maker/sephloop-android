@@ -1,81 +1,109 @@
 # SephLoop Android
 
-A standalone short-video social platform built with Kotlin and Jetpack Compose, backed by Supabase and Backblaze B2.
+A standalone short-video social platform built with Kotlin and Jetpack Compose, backed by Supabase and private Backblaze B2 object storage.
 
 ## Architecture
 
-- Android client: Kotlin + Jetpack Compose.
-- Authentication and data: Supabase Auth + PostgreSQL with row-level security.
+- Android client: Kotlin, Jetpack Compose and AndroidX Media3.
+- Authentication and data: Supabase Auth, PostgreSQL and row-level security.
 - Public backend endpoints: Supabase Edge Functions.
-- Private video/object storage: Backblaze B2 (not Cloudflare R2).
-- Video processing: a separate FFmpeg worker. Do not transcode in the Android app or Supabase Edge Functions.
+- Video storage: private Backblaze B2 using its S3-compatible API.
+- Video processing: a separate containerized FFmpeg worker.
+
+SephLoop is a separate product and repository from SephChat.
 
 ## Supabase project
 
 - Project: `sephloop`
 - Region: `us-east-1`
 - Database: PostgreSQL 17.
-- Core schema: profiles, videos, follows, video_likes, comments, video_views, bookmarks, hashtags, video_hashtags.
-- All public tables have row-level security enabled.
-- New Auth users receive a private-profile row automatically through the auth bootstrap trigger.
+- Core tables: profiles, videos, follows, video_likes, comments, video_views, video_bookmarks, hashtags and video_hashtags.
+- Public tables have row-level security enabled.
+- New Auth users receive a profile row through the auth bootstrap trigger.
 
-Apply and track schema changes in `supabase/migrations/`. The hosted project is the current source of truth until local CLI workflows are established.
+The hosted Supabase project remains the backend source of truth until a complete baseline migration can be exported and reconciled with the incremental migration history.
 
-## Local configuration
+## Android configuration
 
-Create an untracked `local.properties` file:
+Create an untracked `local.properties` file in the repository root:
 
 ```properties
 SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
 SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ```
 
-Only the public publishable/anon key belongs in the APK. Never add the Supabase service-role key, B2 application key, B2 secret, or video-processor secret to Android or Git.
+Only the public publishable/anon key belongs in the APK. Never put the Supabase service-role key, B2 application key, B2 secret or worker secret in Android code or Git.
 
-## Upload lifecycle
+## Authentication redirect
+
+The Android client uses Supabase PKCE authentication and the callback `sephloop://auth`.
+
+Add this exact URL to Supabase Dashboard → Authentication → URL Configuration → Additional Redirect URLs. The Android manifest and Supabase Auth client are configured for this callback. Email confirmation and password recovery links are handled by the app.
+
+## Video upload and processing
+
+The intended upload lifecycle is:
 
 1. Authenticate with Supabase Auth.
-2. Request `create_upload` from the authenticated `video-upload` Edge Function.
-3. PUT the source file to the returned short-lived Backblaze B2 presigned URL with the returned Content-Type.
-4. Call `complete_upload`; the backend verifies the object and queues processing.
-5. A separate FFmpeg worker creates an H.264/AAC MP4 and JPEG thumbnail, uploads both with server-generated URLs, and reports completion.
-6. Read published videos through `video-feed`.
+2. Request a short-lived upload URL from the authenticated `video-upload` Edge Function.
+3. Upload the selected source video directly to private Backblaze B2 using the signed URL and required Content-Type.
+4. Call the completion action; the backend verifies the object and queues processing.
+5. The separate FFmpeg worker downloads the source, transcodes H.264/AAC MP4, creates a JPEG thumbnail, and writes the processed objects to B2.
+6. Published videos are returned through the authenticated video-feed service with short-lived playback and thumbnail URLs.
 
-The app must never call the private `video-processing` worker endpoint or contain its shared secret. B2 credentials and signing operations stay server-side.
+The Android app must never call the private processing worker endpoint or contain its shared secret. B2 credentials and signing operations stay server-side.
+
+The Android video picker currently validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. The upload review UI is present; the Android-to-Edge-Function signing/completion flow still needs the exact deployed request/response contract.
+
+## FFmpeg worker
+
+The worker lives in `worker/`. It claims queue jobs through the restricted `claim_video_processing_job()` RPC, reads the source from B2, transcodes it, writes processed MP4/JPEG objects and updates the video/job records.
+
+See [worker/README.md](worker/README.md) for environment variables, local execution and Docker deployment. Worker secrets must be stored only in the worker host's secret manager.
 
 ## Current implementation status
 
-- [x] Supabase project connected and healthy.
-- [x] Core social schema and row-level security policies created.
-- [x] Auth-user profile bootstrap trigger and feed-oriented indexes added.
-- [x] Android project scaffold and manual-only build workflow.
-- [x] Android email/password sign-up, sign-in, session restoration and sign-out UI.
-- [ ] Email-confirmation deep-link return flow and password reset.
-- [ ] Profile editing and discovery.
-- [x] Vertical swipe feed shell and Media3 playback component.
-- [ ] Connect feed retrieval, cursor pagination and signed playback URLs to the deployed Edge Function contract.
+### Implemented in source
+
+- [x] Android Compose project and Supabase client.
+- [x] Email/password account creation and sign-in UI.
+- [x] Session restoration and sign-out.
+- [x] PKCE deep-link handling for email confirmation and password recovery.
+- [x] Password reset email request and new-password screen.
+- [x] Authenticated profile retrieval.
+- [x] Profile display-name and bio editing.
+- [x] Public published-video metadata query with loading, empty, error and retry states.
+- [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
+- [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
+- [x] Device video picker and source MIME/size/duration validation.
+- [x] Upload review and caption editing UI.
+- [x] Containerized FFmpeg worker source and Dockerfile.
+- [x] Manual-only GitHub Actions workflow for Android and worker compilation.
+
+### Still requiring backend integration or deployment
+
+- [ ] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
+- [ ] Android upload signing, direct B2 transfer progress and upload completion.
+- [ ] Deploy and configure the FFmpeg worker with real Supabase and B2 secrets.
 - [ ] Likes, comments, follows, bookmarks and view tracking.
-- [x] Device video picker, MIME/size/duration validation and upload review screen.
-- [x] Containerized FFmpeg worker implementation for private B2 storage and Supabase processing queue.
-- [ ] Connect the Android upload flow to the deployed signing/completion contract and deploy/configure the worker with production secrets.
-- [ ] Moderation, reporting, notifications and release hardening.
+- [ ] Creator discovery, creator profile pages and search.
+- [ ] Inbox, notifications, moderation, reporting and safety controls.
+- [ ] Full integration testing, release signing and production hardening.
 
-GitHub Actions builds remain manual-only via `workflow_dispatch`; the workflow compiles both the Android app and the video worker.
+## Build
 
+The GitHub Actions workflow is intentionally manual-only. Run **Android and worker build** from the repository's Actions tab to compile both components.
 
-## Android implementation progress
+For a local Android debug build, use Android Studio or Gradle 8.13 with JDK 17 and Android SDK 36:
 
-- [x] Supabase email/password sign-up and sign-in UI
-- [x] Session restoration on app launch
-- [x] Supabase PostgREST client installed
-- [x] Authenticated profile retrieval
-- [x] Public published-video feed query
-- [x] Feed loading, empty, error, and retry states
-- [x] Signed-in navigation opens the database-backed feed
-- [ ] Video playback and signed media URL resolution
-- [ ] Profile editing and creator pages
-- [ ] Likes, comments, follows, and bookmarks
-- [ ] Upload flow backed by the trusted Backblaze B2 upload service
+```bash
+gradle :app:assembleDebug
+```
 
-The current feed displays video metadata only. Playback is not marked complete
-until the Backblaze B2 delivery and media-player path is implemented.
+For the worker:
+
+```bash
+cd worker
+npm install
+npm run build
+```
