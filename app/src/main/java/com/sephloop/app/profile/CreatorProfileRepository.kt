@@ -81,9 +81,12 @@ class CreatorProfileRepository {
         }.decodeList<Video>()
     }
 
-    suspend fun loadPlaylists(userId: String): List<CreatorPlaylist> {
+    suspend fun loadPlaylists(userId: String, includePrivate: Boolean = true): List<CreatorPlaylist> {
         val rows = client.from("creator_playlists").select {
-            filter { eq("user_id", userId) }
+            filter {
+                eq("user_id", userId)
+                if (!includePrivate) eq("is_public", true)
+            }
         }.decodeList<JsonObject>()
         return rows.map { row ->
             val id = row.string("id")
