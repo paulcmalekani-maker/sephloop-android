@@ -441,7 +441,7 @@ end $$;
 create policy "DM participants upload private attachments" on storage.objects for insert to authenticated
 with check (bucket_id='dm-media' and (
  (storage.foldername(name))[1] in (select c.id::text from public.dm_conversations c where c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high) and c.status='accepted')
- or exists(select 1 from public.dm_conversation_members m where m.conversation_id=(storage.foldername(name))[1]::uuid and m.user_id=(select auth.uid()))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id::text=(storage.foldername(name))[1] and m.user_id=(select auth.uid()))
 ) and (storage.foldername(name))[2]=(select auth.uid())::text);
 create policy "DM participants read private attachments" on storage.objects for select to authenticated
 using (bucket_id='dm-media' and (
