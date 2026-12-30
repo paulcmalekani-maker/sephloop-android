@@ -116,7 +116,7 @@ Deno.serve(async (request) => {
         "SephLoop creator"
       ).slice(0, 80);
       const participantToken = new AccessToken(liveKitApiKey, liveKitApiSecret, {
-        identity: userId, name: displayName, ttl: "2h",
+        identity: userId, name: displayName, ttl: "10m",
       });
       participantToken.addGrant({
         roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true,
@@ -124,7 +124,7 @@ Deno.serve(async (request) => {
       return json(200, {
         live_session_id: session.id, room_name: roomName, title: session.title,
         server_url: liveKitUrl, participant_token: await participantToken.toJwt(),
-        role: "host", expires_in: 7200,
+        role: "host", expires_in: 600,
       });
     }
 
@@ -167,7 +167,7 @@ Deno.serve(async (request) => {
         "SephLoop user"
       ).slice(0, 80);
       const participantToken = new AccessToken(liveKitApiKey, liveKitApiSecret, {
-        identity: userId, name: displayName, ttl: "2h",
+        identity: userId, name: displayName, ttl: "10m",
       });
       participantToken.addGrant({
         roomJoin: true,
@@ -181,7 +181,7 @@ Deno.serve(async (request) => {
         server_url: liveKitUrl, participant_token: await participantToken.toJwt(),
         role: isHost ? "host" : isGuest && isSessionModerator ? "moderator_guest"
           : isSessionModerator ? "moderator" : isGuest ? "guest" : "viewer",
-        expires_in: 7200,
+        expires_in: 600,
       });
     }
 
