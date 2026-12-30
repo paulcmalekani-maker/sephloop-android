@@ -62,6 +62,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
     var reportTarget by remember { mutableStateOf<DmConversation?>(null) }
     var reportReason by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf<String?>(null) }
+    var moderatorAccess by remember { mutableStateOf(false) }
+    var moderationReports by remember { mutableStateOf<List<DmReport>>(emptyList()) }
 
     suspend fun reload() {
         loading = true
@@ -90,6 +92,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
 
     LaunchedEffect(Unit) {
         currentUserId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
+        moderatorAccess = runCatching { repository.canModerate() }.getOrDefault(false)
         reload()
     }
     LaunchedEffect(creatorQuery, showNewMessage) {
@@ -354,7 +357,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            listOf("Messages", "Activity").forEach { item ->
+            (listOf("Messages", "Activity") + if (moderatorAccess) listOf("Moderation") else emptyList()).forEach { item ->
                 Column(Modifier.clickable { section = item }.padding(vertical = 10.dp)) {
                     Text(item, color = if (section == item) Color.White else InboxMuted,
                         fontWeight = if (section == item) FontWeight.Bold else FontWeight.Normal)
@@ -412,6 +415,29 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                         )
                     }
                 }
+            }
+        } else if (section == "Moderation" && moderatorAccess) {
+            LaunchedEffect(section) {
+                runCatching { repository.moderationReports() }.onSuccess { moderationReports = it }
+                    .onFailure { error = it.message ?: "Could not load moderation queue." }
+            }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(moderationReports, key = { it.id }) { report ->
+                    Card(colors = CardDefaults.cardColors(containerColor = InboxCard)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("Direct-message report · " + report.status.uppercase(), fontWeight = FontWeight.SemiBold)
+                            Text(report.reason, color = Color.White)
+                            Text("Reported account: " + report.reportedUserId, color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                            Text(report.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "reviewing") }.onSuccess { moderationReports = repository.moderationReports() }.onFailure { error = it.message } } }) { Text("Review") }
+                                TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "resolved") }.onSuccess { moderationReports = repository.moderationReports() }.onFailure { error = it.message } } }) { Text("Resolve") }
+                                TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "dismissed") }.onSuccess { moderationReports = repository.moderationReports() }.onFailure { error = it.message } } }) { Text("Dismiss") }
+                            }
+                        }
+                    }
+                }
+                if (moderationReports.isEmpty()) item { EmptyInbox("No reports", "There are no direct-message reports to review.") }
             }
         } else {
             val filtered = notifications.filter { notification ->
