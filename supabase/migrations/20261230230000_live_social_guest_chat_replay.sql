@@ -225,3 +225,44 @@ end $$;
 
 alter table public.live_guest_requests
   add column if not exists is_muted boolean not null default false;
+
+-- Moderators can join and read the assigned private/followers-only Live room.
+alter table public.live_notifications drop constraint if exists live_notifications_kind_check;
+alter table public.live_notifications add constraint live_notifications_kind_check
+  check (kind in ('creator_live','guest_request','guest_approved','moderator_added'));
+
+drop policy if exists "Live moderators can view assigned sessions" on public.live_sessions;
+create policy "Live moderators can view assigned sessions" on public.live_sessions
+for select to authenticated using (
+  exists (
+    select 1 from public.live_moderators m
+    where m.live_session_id = live_sessions.id and m.user_id = (select auth.uid())
+  )
+);
+
+drop policy if exists "Live moderators can read comments" on public.live_comments;
+create policy "Live moderators can read comments" on public.live_comments
+for select to authenticated using (
+  exists (
+    select 1 from public.live_moderators m
+    where m.live_session_id = live_comments.live_session_id and m.user_id = (select auth.uid())
+  )
+);
+
+drop policy if exists "Live moderators can read reactions" on public.live_reactions;
+create policy "Live moderators can read reactions" on public.live_reactions
+for select to authenticated using (
+  exists (
+    select 1 from public.live_moderators m
+    where m.live_session_id = live_reactions.live_session_id and m.user_id = (select auth.uid())
+  )
+);
+
+drop policy if exists "Live moderators can read gifts" on public.live_gifts;
+create policy "Live moderators can read gifts" on public.live_gifts
+for select to authenticated using (
+  exists (
+    select 1 from public.live_moderators m
+    where m.live_session_id = live_gifts.live_session_id and m.user_id = (select auth.uid())
+  )
+);
