@@ -141,7 +141,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
         runCatching { reposts = creatorRepo.loadReposted(id) }
         runCatching { likedVideos = creatorRepo.loadLiked(id) }
         runCatching {
-            savedVideos = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 30).videos
+            savedVideos = creatorRepo.loadSavedVideos()
         }
     }
 
