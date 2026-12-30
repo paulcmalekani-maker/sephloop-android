@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.auth.PasswordResetScreen
 import com.sephloop.app.data.Profile
@@ -208,6 +214,20 @@ private fun UploadReviewScreen(
     onBack: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember(video?.uri) {
+        video?.uri?.let { uri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(uri))
+                playWhenReady = false
+                prepare()
+            }
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -215,6 +235,22 @@ private fun UploadReviewScreen(
         Text("Review your video", style = MaterialTheme.typography.headlineMedium)
         Text(video?.displayName ?: "Selected video")
         Text(video?.let { "${it.mimeType} • ${it.sizeBytes / (1024 * 1024)} MB • ${it.durationMs / 1000}s" } ?: "")
+        if (player != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(260.dp),
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        useController = true
+                        this.player = player
+                    }
+                },
+                update = { it.player = player }
+            )
+        }
         androidx.compose.material3.OutlinedTextField(
             value = caption,
             onValueChange = onCaptionChange,
@@ -223,8 +259,8 @@ private fun UploadReviewScreen(
             minLines = 3
         )
         Text(
-            "Upload is not activated yet. The server-side B2 credentials and processing worker must be connected before videos can be published.",
-            color = MaterialTheme.colorScheme.error,
+            "The preview is ready. Publishing will be enabled when the secure upload signing and completion service is connected.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to video") }
