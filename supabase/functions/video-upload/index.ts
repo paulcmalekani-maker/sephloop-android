@@ -169,10 +169,22 @@ Deno.serve(async (request) => {
       if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,status,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,visibility,status,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
+      if (video.user_id !== userData.user.id && video.visibility !== "public") {
+        if (video.visibility !== "followers") {
+          return json(403, { error: "video_access_denied" });
+        }
+        const { data: follow, error: followError } = await supabase
+          .from("follows")
+          .select("follower_id")
+          .eq("follower_id", userData.user.id)
+          .eq("following_id", video.user_id)
+          .maybeSingle();
+        if (followError || !follow) return json(403, { error: "video_access_denied" });
+      }
       if (video.status !== "published" || !video.playback_storage_key) {
         return json(409, { error: "video_not_ready" });
       }
