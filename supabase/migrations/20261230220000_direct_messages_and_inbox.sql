@@ -179,3 +179,25 @@ end;
 $$;
 revoke all on function public.start_direct_conversation(uuid) from public,anon;
 grant execute on function public.start_direct_conversation(uuid) to authenticated;
+
+create or replace function private.guard_pending_dm_message()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare
+  conversation_status text;
+  request_owner uuid;
+  prior_count integer;
+begin
+  select status, requested_by into conversation_status, request_owner
+  from public.dm_conversations where id=new.conversation_id;
+  if conversation_status='pending' then
+    if request_owner <> new.sender_id then raise exception 'Accept the message request before replying'; end if;
+    select count(*) into prior_count from public.dm_messages where conversation_id=new.conversation_id;
+    if prior_count > 0 then raise exception 'Only one introductory message can be sent before the request is accepted'; end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.guard_pending_dm_message() from public,anon,authenticated;
+create trigger dm_pending_request_message_guard before insert on public.dm_messages
+for each row execute function private.guard_pending_dm_message();
