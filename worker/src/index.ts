@@ -158,6 +158,44 @@ async function renewClaim(videoId: string): Promise<void> {
   );
 }
 
+async function probeSource(path: string): Promise<{ duration: number; width: number; height: number }> {
+  return await new Promise((resolve, reject) => {
+    const child = spawn("ffprobe", [
+      "-v", "error",
+      "-show_entries", "format=duration:stream=codec_type,width,height",
+      "-of", "json",
+      path,
+    ], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk.toString(); });
+    child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
+    child.on("error", reject);
+    child.on("close", code => {
+      if (code !== 0) {
+        reject(new Error("Unable to inspect uploaded video: " + stderr));
+        return;
+      }
+      try {
+        const parsed = JSON.parse(stdout) as {
+          format?: { duration?: string };
+          streams?: Array<{ codec_type?: string; width?: number; height?: number }>;
+        };
+        const video = parsed.streams?.find(stream => stream.codec_type === "video");
+        const duration = Number(parsed.format?.duration);
+        const width = Number(video?.width);
+        const height = Number(video?.height);
+        if (!Number.isFinite(duration) || !Number.isFinite(width) || !Number.isFinite(height)) {
+          throw new Error("Uploaded file has incomplete video metadata.");
+        }
+        resolve({ duration, width, height });
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
 async function processVideoJob(job: Job): Promise<void> {
   const video = await getVideo(job.video_id);
   if (!video.storage_key) throw new Error("Source storage key is missing.");
@@ -184,6 +222,15 @@ async function processVideoJob(job: Job): Promise<void> {
     const sourceInfo = await stat(source);
     if (sourceInfo.size !== video.file_size_bytes) {
       throw new Error("Downloaded source size does not match the declared upload size.");
+    }
+    const metadata = await probeSource(source);
+    if (metadata.duration <= 0 || metadata.duration > 600) {
+      throw new Error("The actual source duration is outside the 10-minute limit.");
+    }
+    if (metadata.width <= 0 || metadata.height <= 0 ||
+        metadata.width > 3840 || metadata.height > 2160 ||
+        metadata.width * metadata.height > 3840 * 2160) {
+      throw new Error("Source video resolution exceeds the supported 4K limit.");
     }
 
     await runFfmpeg([
