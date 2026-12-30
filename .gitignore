@@ -9,3 +9,4 @@ worker/dist/
 .env
 .env.*
 !.env.example
+!worker/.env.example
