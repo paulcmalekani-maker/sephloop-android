@@ -1,5 +1,6 @@
 package com.sephloop.app.profile
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +33,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.Video
@@ -80,15 +84,15 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09)).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Your profile", style = MaterialTheme.typography.headlineMedium)
+        Text("Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
         when {
             loading -> CircularProgressIndicator()
             error != null && profile == null -> {
                 Text(error ?: "Unable to load profile.", color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onSignOut) { Text("Sign out") }
+                TextButton(onClick = onSignOut) { Text("Sign out", color = Color.White) }
             }
             else -> {
                 Text(
@@ -173,9 +177,9 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     ) else Text("Save profile")
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Your videos · " + myVideos.size, style = MaterialTheme.typography.titleLarge)
+                Text("Videos · " + myVideos.size, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
                 if (myVideos.isEmpty()) {
-                    Text("Your published videos will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Your published videos will appear here.", color = Color.LightGray)
                 } else {
                     myVideos.forEach { video ->
                         Card(modifier = Modifier.fillMaxWidth()) {
