@@ -485,6 +485,7 @@ private fun DirectChatScreen(
     onReport: () -> Unit,
     onDeleteMessage: (DmMessage) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<String?>(null) }
     val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
@@ -545,7 +546,17 @@ private fun DirectChatScreen(
                         modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { if (mine) messageMenuId = message.id })
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(message.body, color = Color.White)
+                            if (message.mediaUrl != null) {
+                                if (message.messageType == "image" || message.messageType == "gif" || message.messageType == "sticker") {
+                                    AsyncImage(model = message.mediaUrl, contentDescription = message.mediaName ?: "Message attachment",
+                                        modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                } else {
+                                    TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(message.mediaUrl))) } }) {
+                                        Text(if (message.messageType == "video") "▶ Play video" else "▶ Play audio")
+                                    }
+                                }
+                            }
+                            if (message.body.isNotBlank()) Text(message.body, color = Color.White)
                             Text(message.createdAt.replace("T", " ").take(16),
                                 color = Color(0xFFCAC3D0), style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
