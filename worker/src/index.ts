@@ -177,6 +177,18 @@ async function fail(job: Job, error: unknown): Promise<void> {
   }
 }
 
+async function renewClaim(videoId: string): Promise<void> {
+  const now = new Date().toISOString();
+  await supabase(
+    `video_processing_jobs?video_id=eq.${encodeURIComponent(videoId)}&status=eq.processing`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ claimed_at: now, updated_at: now }),
+    },
+  );
+}
+
 async function processVideoJob(job: Job): Promise<void> {
   const video = await getVideo(job.video_id);
   if (!video.storage_key) throw new Error("Source storage key is missing.");
