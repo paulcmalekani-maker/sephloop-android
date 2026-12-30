@@ -52,7 +52,7 @@ The intended upload lifecycle is:
 5. The separate FFmpeg worker downloads the source, transcodes H.264/AAC MP4, creates a JPEG thumbnail, and writes the processed objects to B2.
 6. Published videos are returned through the authenticated video-feed service with short-lived playback and thumbnail URLs.
 
-The authenticated `video-upload` and `video-feed` Edge Functions are deployed. They use the server-side B2 credentials to sign upload, playback and thumbnail URLs. The Android app never receives B2 application credentials or the Supabase service-role key.
+The authenticated `video-upload` and `video-feed` Edge Functions are deployed. They are coded to use server-side B2 credentials to sign upload, playback and thumbnail URLs. Those B2 secrets have not yet been configured, so real storage operations remain unverified. The Android app never receives B2 application credentials or the Supabase service-role key.
 
 The Android video picker validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. Upload signing, direct B2 transfer and completion are connected to the deployed function contract. Social interaction code is present but still needs live testing with authenticated accounts.
 
