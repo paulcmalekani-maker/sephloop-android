@@ -698,6 +698,7 @@ private fun LiveRoomScreen(
                                     runCatching { repository.requestGuest(credentials.sessionId) }
                                         .onSuccess { guestStatus = it }
                                         .onFailure { actionError = it.message }
+                                    pendingGuestRequest = false
                                 }
                             } else {
                                 guestPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
