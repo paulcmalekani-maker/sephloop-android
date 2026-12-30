@@ -58,3 +58,21 @@ The app must never call the private `video-processing` worker endpoint or contai
 - [ ] Moderation, reporting, notifications and release hardening.
 
 GitHub Actions builds remain manual-only via `workflow_dispatch`.
+
+
+## Android implementation progress
+
+- [x] Supabase email/password sign-up and sign-in UI
+- [x] Session restoration on app launch
+- [x] Supabase PostgREST client installed
+- [x] Authenticated profile retrieval
+- [x] Public published-video feed query
+- [x] Feed loading, empty, error, and retry states
+- [x] Signed-in navigation opens the database-backed feed
+- [ ] Video playback and signed media URL resolution
+- [ ] Profile editing and creator pages
+- [ ] Likes, comments, follows, and bookmarks
+- [ ] Upload flow backed by the trusted Backblaze B2 upload service
+
+The current feed displays video metadata only. Playback is not marked complete
+until the Backblaze B2 delivery and media-player path is implemented.
