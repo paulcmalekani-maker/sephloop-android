@@ -1,4 +1,4 @@
-name: Android build
+name: Android and worker build
 
 on:
   workflow_dispatch:
@@ -7,7 +7,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  android:
+    name: Android debug build
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -25,3 +26,20 @@ jobs:
         uses: android-actions/setup-android@v3
       - name: Build debug APK
         run: gradle :app:assembleDebug
+
+  video-worker:
+    name: Video worker TypeScript build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install worker dependencies
+        working-directory: worker
+        run: npm install
+      - name: Compile worker
+        working-directory: worker
+        run: npm run build
