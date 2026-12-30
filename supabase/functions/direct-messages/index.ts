@@ -26,6 +26,13 @@ Deno.serve(async (req: Request) => {
     const action = String(body.action ?? "");
     const me = user.id;
 
+    if (action === "create_group") {
+      const name = String(body.name ?? "").trim().slice(0, 60);
+      const memberIds = Array.isArray(body.member_ids) ? body.member_ids.map(String) : [];
+      const { data, error } = await client.rpc("create_group_conversation", { p_name: name, p_member_ids: [...new Set([me, ...memberIds])] });
+      if (error) throw error;
+      return reply(200, { conversation_id: data });
+    }
     if (action === "start") {
       const recipient = String(body.recipient_id ?? "");
       const { data, error } = await client.rpc("start_direct_conversation", { p_recipient_id: recipient });
@@ -80,6 +87,20 @@ Deno.serve(async (req: Request) => {
           .eq("conversation_id", conversation.id).neq("sender_id", me).is("read_at", null);
         visible.push({ ...conversation, other_profile: profile, latest_message: latest?.[0] ?? null,
           unread_count: count ?? 0, settings: setting ?? { is_pinned: false, is_muted: false, is_hidden: false } });
+      }
+      const { data: memberships, error: membershipError } = await client.from("dm_conversation_members").select("conversation_id").eq("user_id", me);
+      if (membershipError) throw membershipError;
+      const groupIds = (memberships ?? []).map((m: { conversation_id: string }) => m.conversation_id);
+      if (groupIds.length) {
+        const { data: groups, error: groupError } = await client.from("dm_conversations").select("*").in("id", groupIds).eq("conversation_type", "group").neq("status", "rejected");
+        if (groupError) throw groupError;
+        for (const group of groups ?? []) {
+          const { data: setting } = await client.from("dm_conversation_settings").select("*").eq("conversation_id", group.id).eq("user_id", me).maybeSingle();
+          if (setting?.is_hidden) continue;
+          const { data: latest } = await client.from("dm_messages").select("id,body,sender_id,created_at,read_at,message_type").eq("conversation_id", group.id).order("created_at", { ascending: false }).limit(1);
+          const { count } = await client.from("dm_messages").select("id", { count: "exact", head: true }).eq("conversation_id", group.id).neq("sender_id", me).is("read_at", null);
+          visible.push({ ...group, other_profile: { id: group.id, username: group.group_name, display_name: group.group_name, avatar_url: null }, latest_message: latest?.[0] ?? null, unread_count: count ?? 0, settings: setting ?? { is_pinned: false, is_muted: false, is_hidden: false } });
+        }
       }
       visible.sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
         Number(Boolean((b.settings as Record<string, unknown>)?.is_pinned)) - Number(Boolean((a.settings as Record<string, unknown>)?.is_pinned)));
