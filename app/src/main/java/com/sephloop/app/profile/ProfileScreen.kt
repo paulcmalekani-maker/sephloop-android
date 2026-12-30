@@ -119,12 +119,16 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 .select { filter { eq("follower_id", id) } }
                 .decodeList<JsonObject>().size
         }.getOrDefault(0)
-        val savedPage = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
-        savedVideos = savedPage.videos
-        savedNextCursor = savedPage.nextCursor
-        savedHasMore = savedPage.hasMore
-        savedLoaded = true
-        savedLoadError = null
+        try {
+            val savedPage = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
+            savedVideos = savedPage.videos
+            savedNextCursor = savedPage.nextCursor
+            savedHasMore = savedPage.hasMore
+            savedLoaded = true
+            savedLoadError = null
+        } catch (e: Exception) {
+            savedLoadError = e.message ?: "Unable to load saved videos."
+        }
     }
 
     LaunchedEffect(Unit) {
