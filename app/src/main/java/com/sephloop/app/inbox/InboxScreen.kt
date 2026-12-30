@@ -266,6 +266,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
         ) {
             Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { scope.launch { reload() } }) { Text("↻", style = MaterialTheme.typography.titleLarge) }
                 IconButton(onClick = { showSearch = !showSearch; search = "" }) { Text("⌕", style = MaterialTheme.typography.headlineMedium) }
                 IconButton(onClick = { showNewMessage = true }) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = InboxAccent) }
             }
