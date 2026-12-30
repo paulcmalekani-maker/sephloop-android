@@ -646,6 +646,7 @@ private fun LiveRoomScreen(
                     Text(
                         if (credentials.isHost) "You are hosting"
                         else if (credentials.canPublish) "You are on stage"
+                        else if (credentials.isModerator) "Live moderator"
                         else "Watching Live",
                         color = LiveMuted, style = MaterialTheme.typography.labelSmall
                     )
