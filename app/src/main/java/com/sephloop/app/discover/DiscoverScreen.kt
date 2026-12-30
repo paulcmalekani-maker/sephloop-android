@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -109,32 +112,74 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
                         "Popular videos will appear here as creators publish.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    else -> trendingVideos.forEach { video ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text(
-                                    video.caption?.takeIf { it.isNotBlank() } ?: "A new video",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    (video.creator?.displayName?.takeIf { it.isNotBlank() }
-                                        ?: video.creator?.username?.let { "@$it" }
-                                        ?: "SephLoop creator") +
-                                        " · " + video.viewCount + " views",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                video.creator?.let { creator ->
-                                    TextButton(onClick = {
-                                        onCreatorSelected(
-                                            Profile(
-                                                id = creator.id,
-                                                username = creator.username,
-                                                displayName = creator.displayName,
-                                                avatarUrl = creator.avatarUrl
+                    else -> trendingVideos.forEachIndexed { index, video ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                if (!video.thumbnailUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = video.thumbnailUrl,
+                                        contentDescription = "Trending video thumbnail",
+                                        modifier = Modifier
+                                            .width(104.dp)
+                                            .height(140.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .width(104.dp)
+                                            .height(140.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.surfaceVariant,
+                                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                                            ),
+                                        contentAlignment = androidx.compose.ui.Alignment.Center
+                                    ) {
+                                        Text("▶", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.headlineMedium)
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Text(
+                                        if (index == 0) "TRENDING NOW" else "POPULAR VIDEO",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    Text(
+                                        video.caption?.takeIf { it.isNotBlank() } ?: "A new video",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        (video.creator?.displayName?.takeIf { it.isNotBlank() }
+                                            ?: video.creator?.username?.let { "@$it" }
+                                            ?: "SephLoop creator") +
+                                            " · " + video.viewCount + " views",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    video.creator?.let { creator ->
+                                        TextButton(onClick = {
+                                            onCreatorSelected(
+                                                Profile(
+                                                    id = creator.id,
+                                                    username = creator.username,
+                                                    displayName = creator.displayName,
+                                                    avatarUrl = creator.avatarUrl
+                                                )
                                             )
-                                        )
-                                    }) { Text("View creator") }
+                                        }) { Text("View creator") }
+                                    }
                                 }
                             }
                         }
