@@ -2,6 +2,7 @@ package com.sephloop.app.feed
 
 import android.view.ViewGroup
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
@@ -62,33 +64,38 @@ import kotlinx.coroutines.withContext
 fun VideoFeedScreen(onSignOut: () -> Unit) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
+    var selectedMode by remember { mutableStateOf(FeedMode.FOR_YOU) }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var hasMore by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
-    var hasMore by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var loadMoreError by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(refreshKey, selectedMode) {
         loading = true
         error = null
+        loadMoreError = null
+        videos = emptyList()
+        nextCursor = null
+        hasMore = false
         try {
             val result = withContext(Dispatchers.IO) {
-                val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()
-                    ?.user?.id
+                val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
                 val loadedProfile = runCatching {
                     userId?.let { ProfileRepository().getProfile(it) }
                 }.getOrNull()
-                val loadedVideos = VideoFeedRepository().getPublicFeed()
-                loadedProfile to loadedVideos
+                val page = VideoFeedRepository().getFeed(selectedMode)
+                Pair(loadedProfile, page)
             }
             profile = result.first
-            videos = result.second
-            hasMore = result.second.size == 30
-            loadMoreError = null
+            videos = result.second.videos
+            nextCursor = result.second.nextCursor
+            hasMore = result.second.hasMore
         } catch (exception: Exception) {
             error = exception.message?.takeIf { it.isNotBlank() }
-                ?: "Unable to load the video feed."
+                ?: "Unable to load this feed."
         } finally {
             loading = false
         }
@@ -96,7 +103,7 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -116,6 +123,22 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FeedMode.entries.forEach { mode ->
+                TextButton(onClick = { if (selectedMode != mode) selectedMode = mode }) {
+                    Text(
+                        mode.label,
+                        color = if (selectedMode == mode) Color.White else Color.LightGray,
+                        fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
         when {
             loading -> CenterFeedMessage {
                 CircularProgressIndicator(color = Color.White)
@@ -129,28 +152,30 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
             videos.isEmpty() -> CenterFeedMessage {
                 Text("Your feed is getting ready", style = MaterialTheme.typography.titleLarge, color = Color.White)
                 Text(
-                    "New public videos will appear here as creators publish them.",
+                    "New videos will appear here as creators publish them.",
                     color = Color.LightGray
                 )
                 Button(onClick = { refreshKey++ }) { Text("Refresh feed") }
             }
             else -> {
                 val pagerState = rememberPagerState(pageCount = { videos.size })
-                LaunchedEffect(pagerState.currentPage, videos.size) {
+                LaunchedEffect(pagerState.currentPage, videos.size, nextCursor, hasMore, selectedMode) {
+                    val cursor = nextCursor
                     if (
                         hasMore &&
+                        cursor != null &&
                         !loadingMore &&
-                        videos.size >= 30 &&
-                        pagerState.currentPage >= videos.size - 5
+                        pagerState.currentPage >= videos.size - 4
                     ) {
                         loadingMore = true
                         loadMoreError = null
                         try {
                             val nextPage = withContext(Dispatchers.IO) {
-                                VideoFeedRepository().getPublicFeed(offset = videos.size)
+                                VideoFeedRepository().getFeed(selectedMode, cursor)
                             }
-                            videos = videos + nextPage
-                            hasMore = nextPage.size == 30
+                            videos = videos + nextPage.videos
+                            nextCursor = nextPage.nextCursor
+                            hasMore = nextPage.hasMore
                         } catch (exception: Exception) {
                             loadMoreError = exception.message ?: "Unable to load more videos."
                         } finally {
