@@ -7,6 +7,7 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.time.Duration.Companion.seconds
 
 data class CreatorPlaylist(val id: String, val title: String, val description: String?, val isPublic: Boolean, val videoCount: Int)
 data class CreatorStory(val id: String, val mediaUrl: String, val caption: String?, val createdAt: String)
@@ -110,7 +111,11 @@ class CreatorProfileRepository {
                     filter { eq("id", storyId) }
                     limit(1)
                 }.decodeList<JsonObject>().firstOrNull()?.let { story ->
-                    CreatorStory(story.string("id"), story.string("media_url"),
+                    val key = story.nullString("storage_key")
+                    val media = if (key != null) client.storage.from("story-media")
+                        .createSignedUrl(path = key, expiresIn = 86400.seconds)
+                    else story.string("media_url")
+                    CreatorStory(story.string("id"), media,
                         story.nullString("caption"), story.string("created_at"))
                 }
             }
@@ -134,12 +139,17 @@ class CreatorProfileRepository {
         client.from("creator_stories").select {
             filter { eq("user_id", userId); gt("expires_at", java.time.Instant.now().toString()) }
         }.decodeList<JsonObject>().map {
-            CreatorStory(it.string("id"), it.string("media_url"), it.nullString("caption"), it.string("created_at"))
+            val key = it.nullString("storage_key")
+            val media = if (key != null) client.storage.from("story-media")
+                .createSignedUrl(path = key, expiresIn = 86400.seconds)
+            else it.string("media_url")
+            CreatorStory(it.string("id"), media, it.nullString("caption"), it.string("created_at"))
         }
 
-    suspend fun addStory(userId: String, mediaUrl: String, caption: String?) {
+    suspend fun addStory(userId: String, storageKey: String, caption: String?) {
         client.from("creator_stories").insert(buildJsonObject {
-            put("user_id", userId); put("media_url", mediaUrl)
+            put("user_id", userId); put("media_url", "private://story-media/$storageKey")
+            put("storage_key", storageKey)
             if (!caption.isNullOrBlank()) put("caption", caption)
         })
     }
