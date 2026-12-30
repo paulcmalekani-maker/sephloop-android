@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -360,12 +361,27 @@ private fun UploadReviewScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+            .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Review your video", style = MaterialTheme.typography.headlineMedium)
-        Text(video?.displayName ?: "Selected video")
-        Text(video?.let { "${it.mimeType} • ${it.sizeBytes / (1024 * 1024)} MB • ${it.durationMs / 1000}s" } ?: "")
+        Text("PUBLISH", color = Color(0xFFB65CFF),
+            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text("Review your video", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF171A18),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(video?.displayName ?: "Selected video",
+                    style = MaterialTheme.typography.titleMedium)
+                Text(video?.let { "${it.mimeType} • ${it.sizeBytes / (1024 * 1024)} MB • ${it.durationMs / 1000}s" } ?: "",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
         if (player != null) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(260.dp),
@@ -405,11 +421,28 @@ private fun UploadReviewScreen(
             style = MaterialTheme.typography.bodyMedium
         )
         if (uploading) {
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { uploadProgress },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text("Uploading ${(uploadProgress * 100).toInt()}%")
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF171A18),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text("Uploading your video", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("${(uploadProgress * 100).toInt()}%",
+                            color = Color(0xFFB65CFF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    }
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { uploadProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFB65CFF)
+                    )
+                    Text("Keep SephLoop open while your video is uploading.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         uploadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
