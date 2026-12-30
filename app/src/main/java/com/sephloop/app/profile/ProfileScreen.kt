@@ -194,8 +194,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 val path = "$id/story-${UUID.randomUUID()}.jpg"
                 val bucket = SupabaseClientProvider.client.storage.from("story-media")
                 bucket.upload(path, bytes) { upsert = false }
-                val signedStoryUrl = bucket.createSignedUrl(path = path, expiresIn = 86400.seconds)
-                creatorRepo.addStory(id, signedStoryUrl, null)
+                creatorRepo.addStory(id, path, null)
                 activeStories = creatorRepo.loadActiveStories(id)
                 notice = "Story added. It will be available for 24 hours."
             } catch (e: Exception) { error = e.message ?: "Unable to upload story." }
