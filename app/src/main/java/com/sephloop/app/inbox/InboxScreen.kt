@@ -297,8 +297,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
             }
             if (groupMode) {
                 OutlinedTextField(value = groupName, onValueChange = { groupName = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Group name") })
-                Text(selectedGroupMembers.size.toString() + " members selected", color = InboxMuted)
-                Button(enabled = groupName.isNotBlank() && selectedGroupMembers.isNotEmpty() && !busy, onClick = {
+                Text(selectedGroupMembers.size.toString() + " other members selected (up to 49)", color = InboxMuted)
+                Button(enabled = groupName.isNotBlank() && selectedGroupMembers.isNotEmpty() && selectedGroupMembers.size <= 49 && !busy, onClick = {
                     scope.launch {
                         busy = true
                         runCatching { repository.createGroup(groupName, selectedGroupMembers.toList()) }
