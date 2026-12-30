@@ -39,9 +39,12 @@ import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 
@@ -252,6 +255,14 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
         try {
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
+            if (userId != null && userId != profile.id) {
+                runCatching {
+                    SupabaseClientProvider.client.from("profile_views").insert(buildJsonObject {
+                        put("profile_id", profile.id)
+                        put("viewer_id", userId)
+                    })
+                }
+            }
             val latestProfile = ProfileRepository().getProfile(profile.id)
             creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
             creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
