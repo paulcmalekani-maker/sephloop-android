@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.sound-library]
 verify_jwt = true
+
+[functions.direct-messages]
+verify_jwt = true
