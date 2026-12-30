@@ -17,4 +17,20 @@ class VideoFeedRepository {
             }
             .decodeList<Video>()
     }
+
+    suspend fun getPublicFeedByCreator(userId: String, limit: Int = 30): List<Video> {
+        return SupabaseClientProvider.client
+            .from("videos")
+            .select {
+                filter {
+                    eq("user_id", userId)
+                    eq("status", "published")
+                    eq("visibility", "public")
+                }
+                order(column = "created_at", order = Order.DESCENDING)
+                limit(count = limit.coerceIn(1, 50).toLong())
+            }
+            .decodeList<Video>()
+    }
 }
+
