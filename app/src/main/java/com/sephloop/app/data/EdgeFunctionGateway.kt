@@ -32,7 +32,8 @@ class EdgeFunctionGateway(
         val APP_FUNCTIONS = setOf(
             "video-upload",
             "video-feed",
-            "sound-library"
+            "sound-library",
+            "direct-messages"
         )
     }
 }
