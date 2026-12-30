@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
     private var authIntentVersion by mutableStateOf(0)
     private var pendingProfileUsername by mutableStateOf<String?>(null)
+    private var pendingLiveSessionId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +104,8 @@ class MainActivity : ComponentActivity() {
                         passwordRecoveryRequested = passwordRecoveryRequested,
                         authIntentVersion = authIntentVersion,
                         profileUsername = pendingProfileUsername,
+                        liveSessionId = pendingLiveSessionId,
+                        onLiveLinkHandled = { pendingLiveSessionId = null },
                         onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
                     )
                 }
@@ -121,6 +124,9 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data
         if (uri?.scheme == "sephloop" && uri.host == "profile") {
             pendingProfileUsername = uri.pathSegments.firstOrNull()
+        }
+        if (uri?.scheme == "sephloop" && uri.host == "live") {
+            pendingLiveSessionId = uri.pathSegments.firstOrNull()
         }
         passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
             uri?.fragment?.contains("type=recovery") == true
@@ -141,6 +147,8 @@ private fun SephLoopApp(
     passwordRecoveryRequested: Boolean,
     authIntentVersion: Int,
     profileUsername: String?,
+    liveSessionId: String?,
+    onLiveLinkHandled: () -> Unit,
     onPasswordRecoveryComplete: () -> Unit
 ) {
     var authenticated by remember { mutableStateOf(false) }
@@ -164,7 +172,12 @@ private fun SephLoopApp(
     when {
         passwordRecoveryRequested -> PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
         checkingSession -> LoadingScreen()
-        authenticated -> HomeShell(profileUsername = profileUsername, onSignedOut = { authenticated = false })
+        authenticated -> HomeShell(
+            profileUsername = profileUsername,
+            liveSessionId = liveSessionId,
+            onLiveLinkHandled = onLiveLinkHandled,
+            onSignedOut = { authenticated = false }
+        )
         else -> AuthScreen(onAuthenticated = { authenticated = true })
     }
 }
@@ -183,9 +196,22 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
+private fun HomeShell(
+    profileUsername: String?,
+    liveSessionId: String?,
+    onLiveLinkHandled: () -> Unit,
+    onSignedOut: () -> Unit
+) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var showLiveExperience by remember { mutableStateOf(false) }
+    var pendingLiveId by remember { mutableStateOf<String?>(liveSessionId) }
+    LaunchedEffect(liveSessionId) {
+        if (!liveSessionId.isNullOrBlank()) {
+            pendingLiveId = liveSessionId
+            showLiveExperience = true
+            onLiveLinkHandled()
+        }
+    }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
@@ -199,7 +225,13 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     if (showLiveExperience) {
-        LiveHubScreen(onBack = { showLiveExperience = false })
+        LiveHubScreen(
+            initialSessionId = pendingLiveId,
+            onBack = {
+                showLiveExperience = false
+                pendingLiveId = null
+            }
+        )
         return
     }
     LaunchedEffect(profileUsername) {
@@ -387,7 +419,10 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             )
             AppDestination.DISCOVER -> DiscoverScreen(
                 onCreatorSelected = { selectedCreator = it },
-                onLiveSelected = { showLiveExperience = true }
+                onLiveSelected = {
+                    pendingLiveId = null
+                    showLiveExperience = true
+                }
             )
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> InboxScreen(onCreatorSelected = { selectedCreator = it })
