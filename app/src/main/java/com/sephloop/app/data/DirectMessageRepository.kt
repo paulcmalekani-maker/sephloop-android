@@ -52,8 +52,8 @@ class DirectMessageRepository {
         return result["conversations"]?.jsonArray?.mapNotNull { value ->
             val item = value.jsonObject
             val other = profile(item["other_profile"]?.jsonObject) ?: return@mapNotNull null
-            val latest = item["latest_message"]?.jsonObject
-            val settings = item["settings"]?.jsonObject
+            val latest = item["latest_message"]?.takeIf { it !is JsonNull }?.jsonObject
+            val settings = item["settings"]?.takeIf { it !is JsonNull }?.jsonObject
             DmConversation(
                 id = item.string("id") ?: return@mapNotNull null,
                 status = item.string("status") ?: "accepted",
