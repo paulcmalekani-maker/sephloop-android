@@ -179,7 +179,12 @@ Deno.serve(async (request) => {
       }
 
       if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
-        const cover = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }));
+        let cover: Awaited<ReturnType<typeof s3.send>>;
+        try {
+          cover = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }));
+        } catch {
+          return json(400, { error: "custom_cover_missing", message: "The custom cover image was not uploaded. Please retry the upload." });
+        }
         if (!Number.isSafeInteger(Number(cover.ContentLength)) || Number(cover.ContentLength) < 1 ||
             Number(cover.ContentLength) > 5 * 1024 * 1024 ||
             (cover.ContentType ?? "").toLowerCase() !== "image/jpeg") {
