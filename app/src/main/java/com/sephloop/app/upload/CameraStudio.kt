@@ -78,7 +78,7 @@ fun CameraStudioScreen(
     onBack: () -> Unit,
     selectedSoundTitle: String? = null,
     onBrowseSounds: () -> Unit = {},
-    onContinue: (SelectedVideo, String) -> Unit
+    onContinue: (List<SelectedVideo>, String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -105,6 +105,7 @@ fun CameraStudioScreen(
     var countdownChoice by remember { mutableIntStateOf(3) }
     var clipCount by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<SelectedVideo?>(null) }
+    var recordedClips by remember { mutableStateOf(listOf<SelectedVideo>()) }
     var caption by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var starting by remember { mutableStateOf(false) }
@@ -189,7 +190,7 @@ fun CameraStudioScreen(
                 context, videoCapture, hasAudioPermission,
                 onRecording = { recording = it; recordingNow = true; starting = false },
                 onError = { error = it; starting = false },
-                onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { selected = it; clipCount += 1 }.onFailure { error = it.message } }
+                onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { selected = it; recordedClips = recordedClips + it; clipCount = recordedClips.size }.onFailure { error = it.message } }
             )
             countdown -= 1
         }
@@ -223,7 +224,7 @@ fun CameraStudioScreen(
                 caption = caption,
                 onCaptionChange = { caption = it },
                 onBack = { editorMode = false },
-                onContinue = { onContinue(selected!!, caption.trim()) }
+                onContinue = { onContinue(recordedClips.ifEmpty { listOf(selected!!) }, caption.trim()) }
             )
         } else {
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
