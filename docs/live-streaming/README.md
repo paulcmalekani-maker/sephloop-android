@@ -26,7 +26,7 @@ No LiveKit Cloud account, Agora, ZEGOCLOUD or paid managed streaming SDK is requ
 
 ## Android configuration
 
-- LiveKit Android SDK 2.32.0 is pinned in Gradle.
+- LiveKit Android SDK 2.32.0 is pinned in Gradle. Participant JWTs have a 10-minute lifetime; LiveKit refreshes connected participants, while the backend refuses to issue new credentials to banned users.
 - Existing project dependencies and versions are preserved.
 - CAMERA and RECORD_AUDIO permissions are requested at runtime before broadcasting or requesting a guest seat.
 - Participant JWTs are requested from authenticated Supabase Edge Functions. The LiveKit API secret is never included in the APK.
@@ -67,9 +67,9 @@ The starter deployment is in deploy/livekit:
 
 Prerequisites:
 1. A Linux VPS or dedicated host with a public IPv4 address and adequate CPU/network throughput.
-2. DNS for live.example.com pointing to the host.
+2. DNS for live.example.com and turn.example.com pointing to the host.
 3. Docker Engine and Docker Compose.
-4. A firewall allowing TCP 80/443, TCP 7881, UDP 7882 and UDP 3478. Keep Redis bound to localhost and do not expose port 6379 publicly.
+4. A firewall allowing TCP 80/443, TCP 7881, UDP 7882 and UDP 3478. TURN uses the turn.example.com DNS name over UDP in this starter. Keep Redis bound to localhost and do not expose port 6379 publicly.
 5. Generate a random LiveKit API key and secret. Put the same pair in the host .env and the Supabase Edge Function secrets.
 
 On Ubuntu/Debian, install gettext-base for envsubst, copy .env.example to .env, fill the API key/secret and B2 values, change the sample hostname in Caddyfile, then run ./deploy.sh.
@@ -82,7 +82,7 @@ The Egress image is left on latest in this starter because its release cadence i
 
 ## Network and bandwidth
 
-The LiveKit API/WebSocket endpoint is behind TLS at wss://live.example.com. Media uses UDP 7882 with TCP 7881 fallback. Embedded TURN uses UDP 3478 in this first host template.
+The LiveKit API/WebSocket endpoint is behind TLS at wss://live.example.com. Media uses UDP 7882 with TCP 7881 fallback. Embedded TURN uses turn.example.com over UDP 3478 in this first host template.
 
 TURN/TLS is intentionally deferred: it needs TCP 443 and a dedicated Layer-4 load balancer or separate TURN endpoint; it cannot safely share the sample Caddy HTTPS listener without that routing. The default LiveKit port-range alternative is UDP 50000–60000; do not configure that range at the same time as the single UDP mux port.
 
