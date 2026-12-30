@@ -772,7 +772,22 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         style = MaterialTheme.typography.labelSmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { selectedStory = null }) { Text("Close") } }
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                creatorRepo.deleteStory(story.id)
+                                activeStories = creatorRepo.loadActiveStories(userId!!)
+                                highlights = creatorRepo.loadHighlights(userId!!)
+                                selectedStory = null
+                                notice = "Story deleted."
+                            }.onFailure { error = it.message ?: "Unable to delete story." }
+                        }
+                    }) { Text("Delete story") }
+                    TextButton(onClick = { selectedStory = null }) { Text("Close") }
+                }
+            }
         )
     }
     showStoryPreview?.let { highlight ->
