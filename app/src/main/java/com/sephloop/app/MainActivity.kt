@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,11 +33,11 @@ import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.auth.PasswordResetScreen
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.feed.VideoFeedScreen
+import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoSelectionScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class AppDestination(val label: String) {
@@ -237,38 +236,5 @@ private fun PlaceholderScreen(title: String, subtitle: String) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(10.dp))
         Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun ProfileScreen(onSignOut: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var signingOut by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("Your profile", style = MaterialTheme.typography.headlineMedium)
-        Text("Profile editing and creator statistics are next to connect.")
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(
-            enabled = !signingOut,
-            onClick = {
-                signingOut = true
-                scope.launch {
-                    try {
-                        SupabaseClientProvider.client.auth.signOut()
-                        onSignOut()
-                    } catch (exception: Exception) {
-                        error = exception.message ?: "Unable to sign out."
-                    } finally {
-                        signingOut = false
-                    }
-                }
-            }
-        ) { Text(if (signingOut) "Signing out…" else "Sign out") }
     }
 }
