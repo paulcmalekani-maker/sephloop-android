@@ -4,6 +4,7 @@ import com.sephloop.app.BuildConfig
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
+import io.github.jan.supabase.postgrest.Postgrest
 
 /**
  * Single application-wide Supabase client.
@@ -26,6 +27,7 @@ object SupabaseClientProvider {
         ) {
             install(Auth)
             install(Functions)
+            install(Postgrest)
         }
     }
 }
