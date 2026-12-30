@@ -147,10 +147,14 @@ fun AuthScreen(
                                             this.email = cleanEmail
                                             this.password = enteredPassword
                                         }
-                                        message = "Account created. Check your email if confirmation is required, then sign in."
-                                        isSignUp = false
-                                        confirmPassword = ""
-                                        password = ""
+                                        if (auth.currentSessionOrNull() != null) {
+                                            onAuthenticated()
+                                        } else {
+                                            message = "Account created. Check your email to confirm your address, then sign in."
+                                            isSignUp = false
+                                            confirmPassword = ""
+                                            password = ""
+                                        }
                                     } else {
                                         auth.signInWith(Email) {
                                             this.email = cleanEmail
