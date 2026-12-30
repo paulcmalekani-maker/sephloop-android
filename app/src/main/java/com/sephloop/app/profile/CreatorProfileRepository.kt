@@ -40,6 +40,21 @@ class CreatorProfileRepository {
         return all.distinctBy { it.id }
     }
 
+    suspend fun loadSavedVideos(): List<Video> {
+        val feed = com.sephloop.app.data.VideoFeedRepository()
+        var page = feed.getFeed(com.sephloop.app.data.FeedMode.SAVED, pageSize = 30)
+        val all = page.videos.toMutableList()
+        var cursor = page.nextCursor
+        var pageCount = 1
+        while (page.hasMore && cursor != null && pageCount < 20) {
+            page = feed.getFeed(com.sephloop.app.data.FeedMode.SAVED, cursor = cursor, pageSize = 30)
+            all += page.videos
+            cursor = page.nextCursor
+            pageCount += 1
+        }
+        return all.distinctBy { it.id }
+    }
+
     suspend fun loadLiked(userId: String): List<Video> {
         val ids = client.from("video_likes").select {
             filter { eq("user_id", userId) }
