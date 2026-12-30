@@ -143,7 +143,7 @@ fun AuthScreen(
                                     val auth = SupabaseClientProvider.client.auth
                                     if (isSignUp) {
                                         auth.signUpWith(Email) {
-                                            email = cleanEmail
+                                            this.this.email = cleanEmail
                                             this.password = password
                                         }
                                         message = "Account created. Check your email if confirmation is required, then sign in."
