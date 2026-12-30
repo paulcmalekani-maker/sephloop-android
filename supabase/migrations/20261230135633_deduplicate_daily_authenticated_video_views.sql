@@ -1,6 +1,3 @@
--- Count at most one authenticated view per video per UTC day.
--- The function checks video visibility under the caller's RLS context and
--- derives the user id from auth.uid(), never from client-supplied user data.
 create unique index if not exists video_views_daily_user_unique_idx
 on public.video_views (video_id, user_id, session_id)
 where user_id is not null and session_id is not null;
