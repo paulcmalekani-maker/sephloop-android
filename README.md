@@ -73,6 +73,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [x] Password reset email request and new-password screen.
 - [x] Authenticated profile retrieval.
 - [x] Profile display-name, bio, HTTPS avatar URL and private-account settings.
+- [x] Creator video library with owner-confirmed deletion and B2 source/processed-object cleanup.
 - [x] Creator username search, trending-video discovery and public creator profile preview.
 - [x] Follow/unfollow actions on creator profiles.
 - [x] Public published-video metadata query with loading, empty, error, retry and offset pagination.
@@ -89,6 +90,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 
 - [x] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
 - [x] Android upload signing, direct B2 transfer progress and upload completion.
+- [x] Owner-verified video deletion through the backend, including private B2 object cleanup.
 - [ ] Add real B2 secrets to Supabase Edge Functions and Render, then deploy the FFmpeg worker from `render.yaml`.
 - [x] Add social notification table, user-scoped RLS, and automatic follow/like/comment/reply event triggers.
 - [x] Add SQL security regression assertions for public-table RLS, worker RPC privileges and notification boundaries.
