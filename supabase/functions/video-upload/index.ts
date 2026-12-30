@@ -170,6 +170,38 @@ Deno.serve(async (request) => {
       return json(200, { video_id: videoId, status: "processing" });
     }
 
+    if (action === "delete_video") {
+      const videoId = String(body.video_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
+      const { data: video, error: selectError } = await supabase
+        .from("videos")
+        .select("id,user_id,storage_key,playback_storage_key,thumbnail_storage_key")
+        .eq("id", videoId)
+        .eq("user_id", userData.user.id)
+        .maybeSingle();
+      if (selectError || !video) return json(404, { error: "video_not_found" });
+
+      const keys = [...new Set([
+        video.storage_key,
+        video.playback_storage_key,
+        video.thumbnail_storage_key,
+      ].filter((key): key is string => typeof key === "string" && key.length > 0))];
+      await Promise.all(keys.map((key) =>
+        s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
+      ));
+
+      const { error: deleteError } = await admin
+        .from("videos")
+        .delete()
+        .eq("id", videoId)
+        .eq("user_id", userData.user.id);
+      if (deleteError) {
+        console.error("video delete failed", deleteError);
+        return json(500, { error: "video_delete_failed" });
+      }
+      return json(200, { video_id: videoId, deleted: true });
+    }
+
     if (action === "playback_url") {
       const videoId = String(body.video_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
