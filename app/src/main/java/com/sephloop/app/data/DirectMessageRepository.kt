@@ -37,6 +37,8 @@ data class InboxStory(
     val creator: Profile
 )
 
+data class DmReport(val id: String, val conversationId: String, val reporterId: String, val reportedUserId: String, val reason: String, val status: String, val createdAt: String)
+
 class DirectMessageRepository {
     private val gateway = EdgeFunctionGateway()
     private fun payload(action: String, extra: JsonObjectBuilder.() -> Unit = {}) =
@@ -177,6 +179,23 @@ class DirectMessageRepository {
         })
     }
 
+    suspend fun canModerate(): Boolean = gateway.invoke("direct-messages", payload("moderation_access"))["allowed"]?.jsonPrimitive?.booleanOrNull == true
+
+    suspend fun moderationReports(): List<DmReport> {
+        val result = gateway.invoke("direct-messages", payload("moderation_list"))
+        return result["reports"]?.jsonArray?.mapNotNull { value ->
+            val item = value.jsonObject
+            DmReport(item.string("id") ?: return@mapNotNull null, item.string("conversation_id") ?: "",
+                item.string("reporter_id") ?: "", item.string("reported_user_id") ?: "",
+                item.string("reason") ?: "", item.string("status") ?: "open", item.string("created_at") ?: "")
+        } ?: emptyList()
+    }
+
+    suspend fun decideReport(reportId: String, status: String, note: String = "") {
+        gateway.invoke("direct-messages", payload("moderation_decide") {
+            put("report_id", reportId); put("status", status); put("note", note)
+        })
+    }
     suspend fun report(conversationId: String, reportedUserId: String, reason: String) {
         gateway.invoke("direct-messages", payload("report") {
             put("conversation_id", conversationId)
