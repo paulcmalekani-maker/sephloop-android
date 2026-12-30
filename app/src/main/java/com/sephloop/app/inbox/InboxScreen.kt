@@ -426,26 +426,10 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
     }
 
     storySelected?.let { story ->
-        AlertDialog(
-            onDismissRequest = { storySelected = null },
-            title = { Text("@${story.creator.username}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (story.mediaType.startsWith("image")) {
-                        AsyncImage(model = story.mediaUrl, contentDescription = "Story",
-                            modifier = Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(14.dp)),
-                            contentScale = ContentScale.Crop)
-                    } else {
-                        Text("This story is a video. Open the creator profile to view their content.")
-                    }
-                    story.caption?.let { Text(it) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { onCreatorSelected(story.creator); storySelected = null }) { Text("View profile") }
-            },
-            dismissButton = { TextButton(onClick = { storySelected = null }) { Text("Close") } }
-        )
+        InboxStoryViewer(story = story, onDismiss = { storySelected = null }, onCreatorSelected = {
+            onCreatorSelected(story.creator)
+            storySelected = null
+        })
     }
     infoMessage?.let { message ->
         AlertDialog(onDismissRequest = { infoMessage = null }, confirmButton = {
