@@ -24,10 +24,21 @@ data class CreatorPerson(val profile: Profile, val followedByMe: Boolean = false
 class CreatorProfileRepository {
     private val client get() = SupabaseClientProvider.client
 
-    suspend fun loadVideos(userId: String): List<Video> =
-        com.sephloop.app.data.VideoFeedRepository().getFeed(
-            com.sephloop.app.data.FeedMode.PROFILE, profileId = userId, pageSize = 30
-        ).videos
+    suspend fun loadVideos(userId: String): List<Video> {
+        val feed = com.sephloop.app.data.VideoFeedRepository()
+        var page = feed.getFeed(com.sephloop.app.data.FeedMode.PROFILE, profileId = userId, pageSize = 30)
+        val all = page.videos.toMutableList()
+        var cursor = page.nextCursor
+        var pageCount = 1
+        while (page.hasMore && cursor != null && pageCount < 20) {
+            page = feed.getFeed(com.sephloop.app.data.FeedMode.PROFILE, cursor = cursor,
+                profileId = userId, pageSize = 30)
+            all += page.videos
+            cursor = page.nextCursor
+            pageCount += 1
+        }
+        return all.distinctBy { it.id }
+    }
 
     suspend fun loadLiked(userId: String): List<Video> {
         val ids = client.from("video_likes").select {
@@ -47,17 +58,10 @@ class CreatorProfileRepository {
 
     private suspend fun loadVideosByIds(ids: List<String>): List<Video> {
         if (ids.isEmpty()) return emptyList()
-        val all = mutableListOf<Video>()
-        ids.forEach { id ->
-            runCatching {
-                val video = client.from("videos").select {
-                    filter { eq("id", id); eq("status", "published") }
-                    limit(1)
-                }.decodeList<Video>().firstOrNull()
-                if (video != null) all += video
-            }
-        }
-        return all
+        return client.from("videos").select {
+            filter { isIn("id", ids); eq("status", "published") }
+            limit(60)
+        }.decodeList<Video>()
     }
 
     suspend fun loadPlaylists(userId: String): List<CreatorPlaylist> {
