@@ -59,7 +59,7 @@ The Android video picker currently validates MP4, MOV and WebM files, a maximum 
 
 The worker lives in `worker/`. It claims queue jobs through the restricted `claim_video_processing_job()` RPC, reads the source from B2, transcodes it, writes processed MP4/JPEG objects and updates the video/job records.
 
-See [worker/README.md](worker/README.md) for environment variables, local execution and Docker deployment. Worker secrets must be stored only in the worker host's secret manager.
+See [worker/README.md](worker/README.md) for environment variables, local execution and Docker deployment. Worker secrets must be stored only in the worker host's secret manager. Apply the tracked atomic processing migration before deploying the worker; it is committed in this repository but has not been applied to the hosted project from this session.
 
 ## Current implementation status
 
