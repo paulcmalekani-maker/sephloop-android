@@ -274,6 +274,46 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                             )
                             Text("Videos you bookmark are private to your account.", color = ProfileMuted,
                                 style = MaterialTheme.typography.bodySmall)
+                            if (savedHasMore) {
+                                TextButton(
+                                    enabled = !savedLoading,
+                                    onClick = {
+                                        savedLoading = true
+                                        scope.launch {
+                                            try {
+                                                val page = VideoFeedRepository().getFeed(
+                                                    FeedMode.SAVED, cursor = savedNextCursor, pageSize = 20
+                                                )
+                                                savedVideos = savedVideos + page.videos
+                                                savedNextCursor = page.nextCursor
+                                                savedHasMore = page.hasMore
+                                                savedLoadError = null
+                                            } catch (e: Exception) {
+                                                savedLoadError = e.message ?: "Unable to load more saved videos."
+                                            } finally { savedLoading = false }
+                                        }
+                                    }
+                                ) { Text("Load more", color = ProfileText) }
+                            } else if (savedLoadError != null) {
+                                TextButton(
+                                    enabled = !savedLoading,
+                                    onClick = {
+                                        savedLoading = true
+                                        scope.launch {
+                                            try {
+                                                val page = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
+                                                savedVideos = page.videos
+                                                savedNextCursor = page.nextCursor
+                                                savedHasMore = page.hasMore
+                                                savedLoaded = true
+                                                savedLoadError = null
+                                            } catch (e: Exception) {
+                                                savedLoadError = e.message ?: "Unable to load saved videos."
+                                            } finally { savedLoading = false }
+                                        }
+                                    }
+                                ) { Text("Retry", color = ProfileText) }
+                            }
                         }
                     }
                 } else {
