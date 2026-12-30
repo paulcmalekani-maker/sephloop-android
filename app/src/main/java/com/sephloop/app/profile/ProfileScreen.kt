@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,7 +71,7 @@ private enum class CreatorTab(val label: String) {
 }
 
 @Composable
-fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
+fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val creatorRepo = remember { CreatorProfileRepository() }
@@ -236,6 +237,9 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
             Text(profile?.username?.let { "@$it" } ?: "Profile",
                 color = ProfileText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Outlined.Settings, "Settings and privacy", tint = ProfileText)
+                }
                 IconButton(onClick = { showAnalytics = true }) {
                     Icon(Icons.Outlined.Analytics, "Creator analytics", tint = ProfileText)
                 }
