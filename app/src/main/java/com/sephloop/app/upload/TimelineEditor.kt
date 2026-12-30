@@ -108,6 +108,7 @@ fun TimelineEditorScreen(
                 error = null
                 scope.launch {
                     try {
+                        require(timelineDurationSeconds <= 600f) { "Combined video must be 10 minutes or shorter." }
                         val overlay = withContext(Dispatchers.IO) {
                             createTimelineOverlay(context, overlayText, fontChoice, textSize, sticker, strokes)
                         }
