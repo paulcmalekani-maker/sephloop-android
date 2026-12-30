@@ -133,18 +133,20 @@ Deno.serve(async (request) => {
 
       const object = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.storage_key }));
       if (Number(object.ContentLength) !== Number(video.file_size_bytes)) {
-        await supabase.from("videos")
+        const { error: rejectError } = await supabase.from("videos")
           .update({ status: "failed", processing_error: "Uploaded object size did not match the declared size." })
           .eq("id", videoId)
           .eq("user_id", userData.user.id);
+        if (rejectError) throw rejectError;
         await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
         return json(400, { error: "file_size_mismatch" });
       }
       if ((object.ContentType ?? "").toLowerCase() !== String(video.mime_type).toLowerCase()) {
-        await supabase.from("videos")
+        const { error: rejectError } = await supabase.from("videos")
           .update({ status: "failed", processing_error: "Uploaded object MIME type did not match the declared type." })
           .eq("id", videoId)
           .eq("user_id", userData.user.id);
+        if (rejectError) throw rejectError;
         await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
         return json(400, { error: "content_type_mismatch" });
       }
