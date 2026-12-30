@@ -1,0 +1,152 @@
+package com.sephloop.app.data
+
+import kotlinx.serialization.json.*
+
+data class DmConversation(
+    val id: String,
+    val status: String,
+    val requestedBy: String,
+    val otherProfile: Profile,
+    val latestBody: String?,
+    val latestSenderId: String?,
+    val latestAt: String?,
+    val unreadCount: Int,
+    val pinned: Boolean,
+    val muted: Boolean
+)
+
+data class DmMessage(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val body: String,
+    val createdAt: String,
+    val readAt: String?
+)
+
+data class InboxStory(
+    val id: String,
+    val userId: String,
+    val mediaUrl: String,
+    val caption: String?,
+    val mediaType: String,
+    val creator: Profile
+)
+
+class DirectMessageRepository {
+    private val gateway = EdgeFunctionGateway()
+    private fun payload(action: String, extra: JsonObjectBuilder.() -> Unit = {}) =
+        buildJsonObject { put("action", action); extra() }
+    private fun JsonObject.string(key: String) = this[key]?.jsonPrimitive?.contentOrNull
+    private fun JsonObject.bool(key: String) = this[key]?.jsonPrimitive?.booleanOrNull ?: false
+    private fun JsonObject.int(key: String) = this[key]?.jsonPrimitive?.intOrNull ?: 0
+    private fun profile(json: JsonObject?): Profile? {
+        if (json == null) return null
+        val id = json.string("id") ?: return null
+        val username = json.string("username") ?: return null
+        return Profile(id, username, json.string("display_name"), avatarUrl = json.string("avatar_url"))
+    }
+
+    suspend fun conversations(): List<DmConversation> {
+        val result = gateway.invoke("direct-messages", payload("list_conversations"))
+        return result["conversations"]?.jsonArray?.mapNotNull { value ->
+            val item = value.jsonObject
+            val other = profile(item["other_profile"]?.jsonObject) ?: return@mapNotNull null
+            val latest = item["latest_message"]?.jsonObject
+            val settings = item["settings"]?.jsonObject
+            DmConversation(
+                id = item.string("id") ?: return@mapNotNull null,
+                status = item.string("status") ?: "accepted",
+                requestedBy = item.string("requested_by") ?: "",
+                otherProfile = other,
+                latestBody = latest?.string("body"),
+                latestSenderId = latest?.string("sender_id"),
+                latestAt = latest?.string("created_at"),
+                unreadCount = item.int("unread_count"),
+                pinned = settings?.bool("is_pinned") ?: false,
+                muted = settings?.bool("is_muted") ?: false
+            )
+        } ?: emptyList()
+    }
+
+    suspend fun messages(conversationId: String): List<DmMessage> {
+        val result = gateway.invoke("direct-messages", payload("messages") { put("conversation_id", conversationId) })
+        return result["messages"]?.jsonArray?.mapNotNull { value ->
+            val item = value.jsonObject
+            DmMessage(
+                item.string("id") ?: return@mapNotNull null,
+                item.string("conversation_id") ?: conversationId,
+                item.string("sender_id") ?: "",
+                item.string("body") ?: "",
+                item.string("created_at") ?: "",
+                item.string("read_at")
+            )
+        } ?: emptyList()
+    }
+
+    suspend fun stories(): List<InboxStory> {
+        val result = gateway.invoke("direct-messages", payload("stories"))
+        return result["stories"]?.jsonArray?.mapNotNull { value ->
+            val item = value.jsonObject
+            val creator = profile(item["creator"]?.jsonObject) ?: return@mapNotNull null
+            InboxStory(
+                item.string("id") ?: return@mapNotNull null,
+                item.string("user_id") ?: creator.id,
+                item.string("media_url") ?: return@mapNotNull null,
+                item.string("caption"),
+                item.string("media_type") ?: "image",
+                creator
+            )
+        } ?: emptyList()
+    }
+
+    suspend fun searchCreators(query: String): List<Profile> {
+        val result = gateway.invoke("direct-messages", payload("search_creators") { put("query", query) })
+        return result["creators"]?.jsonArray?.mapNotNull { profile(it.jsonObject) } ?: emptyList()
+    }
+
+    suspend fun start(recipientId: String): String {
+        val result = gateway.invoke("direct-messages", payload("start") { put("recipient_id", recipientId) })
+        return result["conversation_id"]?.jsonPrimitive?.content ?: error("Could not start conversation.")
+    }
+
+    suspend fun send(conversationId: String, body: String): DmMessage {
+        val result = gateway.invoke("direct-messages", payload("send") {
+            put("conversation_id", conversationId); put("body", body)
+        })
+        val item = result["message"]?.jsonObject ?: error("Message was not returned.")
+        return DmMessage(
+            item.string("id") ?: error("Message ID missing."),
+            item.string("conversation_id") ?: conversationId,
+            item.string("sender_id") ?: "",
+            item.string("body") ?: body,
+            item.string("created_at") ?: "",
+            item.string("read_at")
+        )
+    }
+
+    suspend fun decide(conversationId: String, accepted: Boolean) {
+        gateway.invoke("direct-messages", payload("request_decision") {
+            put("conversation_id", conversationId); put("decision", if (accepted) "accepted" else "rejected")
+        })
+    }
+
+    suspend fun setSetting(conversationId: String, key: String, value: Boolean) {
+        require(key in setOf("is_pinned", "is_muted", "is_hidden"))
+        gateway.invoke("direct-messages", payload("settings") {
+            put("conversation_id", conversationId); put(key, value)
+        })
+    }
+
+    suspend fun report(conversationId: String, reportedUserId: String, reason: String) {
+        gateway.invoke("direct-messages", payload("report") {
+            put("conversation_id", conversationId)
+            put("reported_user_id", reportedUserId)
+            put("reason", reason)
+        })
+    }
+
+    suspend fun deleteMessage(messageId: String) {
+        gateway.invoke("direct-messages", payload("delete_message") { put("message_id", messageId) })
+    }
+}
