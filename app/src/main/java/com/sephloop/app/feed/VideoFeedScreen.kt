@@ -132,7 +132,7 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FeedMode.entries.forEach { mode ->
+            FeedMode.entries.filter { it != FeedMode.PROFILE }.forEach { mode ->
                 TextButton(onClick = { if (selectedMode != mode) selectedMode = mode }) {
                     Text(
                         mode.label,
