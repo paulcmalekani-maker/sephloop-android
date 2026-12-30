@@ -102,13 +102,13 @@ fun VideoSelectionScreen(
             Slider(
                 value = trimStartSeconds.coerceIn(0f, (durationSeconds - minimumClipSeconds).coerceAtLeast(0f)),
                 onValueChange = { trimStartSeconds = it.coerceAtMost(trimEndSeconds - minimumClipSeconds) },
-                valueRange = 0f..(durationSeconds - 1f).coerceAtLeast(0f),
+                valueRange = 0f..(durationSeconds - minimumClipSeconds).coerceAtLeast(0f),
                 enabled = !editing
             )
             Text("End · " + trimEndSeconds.toInt() + "s")
             Slider(
                 value = trimEndSeconds.coerceIn((trimStartSeconds + minimumClipSeconds).coerceAtMost(durationSeconds), durationSeconds),
-                onValueChange = { trimEndSeconds = it.coerceAtLeast(trimStartSeconds + 1f) },
+                onValueChange = { trimEndSeconds = it.coerceAtLeast(trimStartSeconds + minimumClipSeconds) },
                 valueRange = minimumClipSeconds..durationSeconds,
                 enabled = !editing
             )
