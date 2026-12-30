@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoSelectionScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class AppDestination(val label: String) {
@@ -147,6 +149,25 @@ private fun HomeShell(onSignedOut: () -> Unit) {
     var selectedCaption by remember { mutableStateOf("") }
     var selectedVisibility by remember { mutableStateOf("public") }
     var showUploadReview by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+    var signOutError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val requestSignOut: () -> Unit = {
+        if (!signingOut) {
+            signingOut = true
+            signOutError = null
+            scope.launch {
+                try {
+                    SupabaseClientProvider.client.auth.signOut()
+                    onSignedOut()
+                } catch (exception: Exception) {
+                    signOutError = exception.message ?: "Unable to sign out."
+                } finally {
+                    signingOut = false
+                }
+            }
+        }
+    }
 
     selectedCreator?.let { creator ->
         CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null })
@@ -196,7 +217,7 @@ private fun HomeShell(onSignedOut: () -> Unit) {
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         when (destination) {
-            AppDestination.HOME -> VideoFeedScreen(onSignOut = onSignedOut)
+            AppDestination.HOME -> VideoFeedScreen(onSignOut = requestSignOut)
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> PlaceholderScreen(
@@ -204,7 +225,14 @@ private fun HomeShell(onSignedOut: () -> Unit) {
                 subtitle = "Your notifications and conversations will appear here."
             )
             AppDestination.PROFILE -> ProfileScreen(
-                onSignOut = onSignedOut
+                onSignOut = requestSignOut
+            )
+        }
+        signOutError?.let {
+            Text(
+                it,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                color = MaterialTheme.colorScheme.error
             )
         }
         }
