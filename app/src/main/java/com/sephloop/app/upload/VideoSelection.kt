@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -94,20 +95,21 @@ fun VideoSelectionScreen(
             Text("Duration: ${video.durationMs / 1000} seconds")
         }
         selected?.let { video ->
-            val durationSeconds = (video.durationMs / 1000f).coerceAtLeast(1f)
+            val durationSeconds = (video.durationMs / 1000f).coerceAtLeast(0.1f)
+            val minimumClipSeconds = durationSeconds.coerceAtMost(1f)
             Text("Edit your clip", style = MaterialTheme.typography.titleMedium)
             Text("Start · " + trimStartSeconds.toInt() + "s")
             Slider(
-                value = trimStartSeconds.coerceIn(0f, (durationSeconds - 1f).coerceAtLeast(0f)),
-                onValueChange = { trimStartSeconds = it.coerceAtMost(trimEndSeconds - 1f) },
+                value = trimStartSeconds.coerceIn(0f, (durationSeconds - minimumClipSeconds).coerceAtLeast(0f)),
+                onValueChange = { trimStartSeconds = it.coerceAtMost(trimEndSeconds - minimumClipSeconds) },
                 valueRange = 0f..(durationSeconds - 1f).coerceAtLeast(0f),
                 enabled = !editing
             )
             Text("End · " + trimEndSeconds.toInt() + "s")
             Slider(
-                value = trimEndSeconds.coerceIn((trimStartSeconds + 1f).coerceAtMost(durationSeconds), durationSeconds),
+                value = trimEndSeconds.coerceIn((trimStartSeconds + minimumClipSeconds).coerceAtMost(durationSeconds), durationSeconds),
                 onValueChange = { trimEndSeconds = it.coerceAtLeast(trimStartSeconds + 1f) },
-                valueRange = 1f..durationSeconds,
+                valueRange = minimumClipSeconds..durationSeconds,
                 enabled = !editing
             )
             Row(
