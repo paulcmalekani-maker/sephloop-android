@@ -1,27 +1,31 @@
 # SephLoop feed contract
 
-## Current Android implementation
+## Android feeds
 
-The Android client reads public published videos from `public.videos` through Supabase PostgREST. It filters to `status = published` and `visibility = public`, orders newest first, and uses inclusive offset ranges with a page size of 30. The vertical pager requests the next range as the viewer approaches the end of the loaded list.
+The main vertical feed exposes four modes:
 
-Row-level security remains the authorization boundary. The client does not bypass RLS or use a service-role key.
+- **For You** — published public videos from the wider community, newest first.
+- **Following** — published videos from creators the signed-in viewer follows. Public and followers-only videos are eligible when Supabase RLS allows access.
+- **Friends** — videos from mutual follows (accounts the viewer follows that also follow the viewer).
+- **Trending** — public published videos from the last seven days, ordered by view count, then publication time and ID.
 
-The feed UI uses AndroidX Media3 and can play a video when a secure `playback_url` is present in the decoded model. The current PostgREST metadata query does not itself produce a signed B2 playback URL, so the app deliberately shows a preview placeholder rather than trying to read private B2 objects directly.
+The Android client calls the authenticated `video-feed` Edge Function through `EdgeFunctionGateway`. It requests ten videos per page. The server validates the user session, applies feed-mode filters, attaches creator metadata, and returns short-lived signed Backblaze B2 playback and thumbnail URLs.
 
-## Deployed Edge Function
+## Cursor pagination
 
-The deployed `video-feed` Edge Function supports the server-side feed modes:
+The function fetches one extra row to determine whether another page exists and returns `next_cursor` plus `has_more`. Cursors are bound to their feed mode and use stable ordering keys:
 
-- `for_you`
-- `following`
-- `friends`
-- `trending`
-- `profile`
+- For You / Following / Friends: `created_at` and `id`.
+- Trending: `view_count`, `created_at` and `id`.
 
-It is responsible for authorization, cursor pagination, creator profile metadata and short-lived B2 playback/thumbnail URLs. The Android gateway permits this public app function, but the Android repository has not yet been switched to it because the exact deployed request and response JSON contract has not been exported into this repository.
+The vertical pager preloads the next page when the viewer is within four videos of the end of the loaded list. Appended pages are de-duplicated by video ID. If a later page fails, Retry requests that same cursor instead of discarding the already loaded feed.
 
-Do not invent request keys or response fields. Once the deployed function source or its exact contract is available, replace the metadata-only PostgREST repository with the signed Edge Function response and preserve the current RLS-protected fallback only where appropriate.
+Changing feed tabs starts a fresh first-page request. Each tab has its own empty-state explanation. The server remains responsible for authorization; the Android app never uses a service-role key.
 
-## Interaction data
+## Other supported modes
 
-The client currently contains repository operations for likes, comments, bookmarks, follow relationships and view events. Those operations still require live verification against the hosted table definitions, unique constraints, triggers and RLS policies before they are considered production-verified.
+The same Edge Function also supports `profile` and `saved` modes for creator-profile and bookmarked-video lists. These are not shown as tabs in the main feed.
+
+## Recommendation scope
+
+For You is currently a public discovery feed sorted newest-first. It is not yet a personalized ranking model. Trending is a simple seven-day view-count ranking, not a full engagement-weighted or anti-spam recommendation system. Those ranking improvements should be treated as a separate recommendation-engine phase.
