@@ -103,6 +103,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var showHighlightDialog by remember { mutableStateOf(false) }
     var showStoryPreview by remember { mutableStateOf<CreatorHighlight?>(null) }
+    var selectedStory by remember { mutableStateOf<CreatorStory?>(null) }
     var playlistTitle by remember { mutableStateOf("") }
     var playlistDescription by remember { mutableStateOf("") }
     var highlightTitle by remember { mutableStateOf("") }
@@ -356,7 +357,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     StoryCircle("+", "Add story", true) { storyPicker.launch("image/*") }
                     activeStories.take(8).forEach { story ->
-                        StoryCircle("", "Your story", false, story.mediaUrl) { notice = "Your story is live for 24 hours." }
+                        StoryCircle("", "Your story", false, story.mediaUrl) { selectedStory = story }
                     }
                     highlights.forEach { highlight ->
                         StoryCircle("", highlight.title, false,
@@ -644,6 +645,23 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 }
             },
             confirmButton = { TextButton(onClick = { peopleDialog = null }) { Text("Close") } }
+        )
+    }
+    selectedStory?.let { story ->
+        AlertDialog(
+            onDismissRequest = { selectedStory = null },
+            title = { Text("Your story") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AsyncImage(story.mediaUrl, "Your story",
+                        Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop)
+                    story.caption?.let { Text(it) }
+                    Text("Stories expire after 24 hours.", color = ProfileMuted,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedStory = null }) { Text("Close") } }
         )
     }
     showStoryPreview?.let { highlight ->
