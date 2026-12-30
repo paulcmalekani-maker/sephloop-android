@@ -137,7 +137,7 @@ class CreatorProfileRepository {
                         .createSignedUrl(path = key, expiresIn = 86400.seconds)
                     else story.string("media_url")
                     CreatorStory(story.string("id"), media,
-                        story.nullString("caption"), story.string("created_at"))
+                        story.nullString("caption"), story.string("created_at"), story.nullString("media_type") ?: "image")
                 }
             }
             CreatorHighlight(id, row.string("title"), row.nullString("cover_url"), stories)
