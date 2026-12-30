@@ -291,16 +291,7 @@ Deno.serve(async (req: Request) => {
         .eq("live_session_id", session.id).eq("is_hidden", false)
         .order("created_at", { ascending: false }).limit(60);
       if (error) throw error;
-      const ids = [...new Set((data ?? []).map((c: Record<string, any>) => c.user_id))];
-      const { data: profiles } = ids.length
-        ? await admin.from("profiles").select("id,username,display_name,avatar_url").in("id", ids)
-        : { data: [] };
-      const profileMap = new Map((profiles ?? []).map((p: Record<string, any>) => [p.id, p]));
-      return reply(200, {
-        comments: (data ?? []).reverse().map((c: Record<string, any>) => ({
-          ...c, profile: profileMap.get(c.user_id) ?? null,
-        })),
-      });
+      return reply(200, { comments: (data ?? []).reverse() });
     }
 
     if (action === "live_stats") {
@@ -364,12 +355,14 @@ Deno.serve(async (req: Request) => {
       if (previous && Date.now() - new Date(previous.created_at).getTime() < 1500) {
         return reply(429, { error: "gift_rate_limited" });
       }
-      const { data, error } = await admin.from("live_gifts").insert({
-        live_session_id: session.id, sender_id: me, gift_code: giftCode,
-      }).select("id,sender_id,gift_code,created_at").single();
-      if (error) throw error;
       const { data: profile } = await admin.from("profiles")
         .select("username,display_name").eq("id", me).maybeSingle();
+      const { data, error } = await admin.from("live_gifts").insert({
+        live_session_id: session.id, sender_id: me, gift_code: giftCode,
+        sender_name: profile?.display_name ?? profile?.username ?? "Viewer",
+        sender_username: profile?.username ?? "",
+      }).select("id,sender_id,gift_code,created_at,sender_name,sender_username").single();
+      if (error) throw error;
       return reply(200, { gift: { ...data, profile } });
     }
 
@@ -381,14 +374,7 @@ Deno.serve(async (req: Request) => {
         .eq("live_session_id", session.id)
         .order("created_at", { ascending: false }).limit(20);
       if (error) throw error;
-      const ids = [...new Set((data ?? []).map((g: Record<string, any>) => g.sender_id))];
-      const { data: profiles } = ids.length
-        ? await admin.from("profiles").select("id,username,display_name").in("id", ids)
-        : { data: [] };
-      const profileMap = new Map((profiles ?? []).map((p: Record<string, any>) => [p.id, p]));
-      return reply(200, { gifts: (data ?? []).reverse().map((g: Record<string, any>) => ({
-        ...g, profile: profileMap.get(g.sender_id) ?? null,
-      })) });
+      return reply(200, { gifts: (data ?? []).reverse() });
     }
 
     if (action === "hide_comment") {
