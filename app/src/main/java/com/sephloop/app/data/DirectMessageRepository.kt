@@ -133,6 +133,16 @@ class DirectMessageRepository {
         )
     }
 
+    suspend fun sendSticker(conversationId: String, sticker: String): DmMessage {
+        val result = gateway.invoke("direct-messages", payload("send_sticker") {
+            put("conversation_id", conversationId); put("sticker", sticker)
+        })
+        val item = result["message"]?.jsonObject ?: error("Sticker was not sent.")
+        return DmMessage(item.string("id") ?: error("Message ID missing."),
+            item.string("conversation_id") ?: conversationId, item.string("sender_id") ?: "",
+            item.string("body") ?: sticker, item.string("created_at") ?: "", item.string("read_at"),
+            "sticker")
+    }
     suspend fun sendAttachment(conversationId: String, bytes: ByteArray, fileName: String, mimeType: String, messageType: String): DmMessage {
         require(bytes.isNotEmpty() && bytes.size <= 50 * 1024 * 1024) { "Attachment must be under 50 MB." }
         require(messageType in setOf("image", "video", "audio", "gif", "sticker"))
