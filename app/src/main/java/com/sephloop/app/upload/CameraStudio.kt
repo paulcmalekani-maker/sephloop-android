@@ -323,8 +323,6 @@ fun CameraStudioScreen(
                                     recording?.stop()
                                     recording = null
                                     recordingNow = false
-                                    clipCount += 1
-                                    error = "Clip saved. Multi-clip assembly is not yet connected; choose a clip from Gallery or record one final take."
                                 } else if (selected != null) {
                                     editorMode = true
                                 }
