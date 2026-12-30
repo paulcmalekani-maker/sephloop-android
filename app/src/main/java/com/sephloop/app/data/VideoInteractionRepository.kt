@@ -2,6 +2,7 @@ package com.sephloop.app.data
 
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -92,15 +93,11 @@ class VideoInteractionRepository {
         }
     }
 
-    suspend fun recordView(videoId: String, userId: String) {
-        SupabaseClientProvider.client
-            .from("video_views")
-            .insert(
-                buildJsonObject {
-                    put("video_id", videoId)
-                    put("user_id", userId)
-                }
-            )
+    suspend fun recordView(videoId: String) {
+        SupabaseClientProvider.client.postgrest.rpc(
+            "record_video_view",
+            buildJsonObject { put("p_video_id", videoId) }
+        )
     }
 
     suspend fun getComments(videoId: String, maxResults: Int = 50): List<VideoComment> =
