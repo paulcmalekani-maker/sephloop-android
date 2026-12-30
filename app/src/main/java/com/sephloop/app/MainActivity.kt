@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
 private fun SephLoopApp(
     passwordRecoveryRequested: Boolean,
     authIntentVersion: Int,
+    profileUsername: String?,
     onPasswordRecoveryComplete: () -> Unit
 ) {
     var authenticated by remember { mutableStateOf(false) }
@@ -193,6 +194,11 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(profileUsername) {
+        val username = profileUsername?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        runCatching { ProfileRepository().searchCreators(username, 1).firstOrNull() }
+            .getOrNull()?.let { selectedCreator = it }
+    }
     val requestSignOut: () -> Unit = {
         if (!signingOut) {
             signingOut = true
