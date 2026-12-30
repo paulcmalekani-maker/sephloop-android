@@ -13,14 +13,14 @@ class VideoFeedRepository {
                     eq("visibility", "public")
                 }
                 order(column = "created_at", order = Order.DESCENDING)
-                val pageSize = limit.coerceIn(1, 50)
+                val pageSize = maxResults.coerceIn(1, 50)
                 val start = offset.coerceAtLeast(0)
                 range(start.toLong()..(start + pageSize - 1).toLong())
             }
             .decodeList<Video>()
     }
 
-    suspend fun getPublicFeedByCreator(userId: String, limit: Int = 30): List<Video> {
+    suspend fun getPublicFeedByCreator(userId: String, maxResults: Int = 30): List<Video> {
         return SupabaseClientProvider.client
             .from("videos")
             .select {
@@ -30,7 +30,7 @@ class VideoFeedRepository {
                     eq("visibility", "public")
                 }
                 order(column = "created_at", order = Order.DESCENDING)
-                limit(count = limit.coerceIn(1, 50).toLong())
+                limit(count = maxResults.coerceIn(1, 50).toLong())
             }
             .decodeList<Video>()
     }
