@@ -68,6 +68,7 @@ class VideoEditor(private val context: Context) {
                     exportResult: ExportResult,
                     exportException: ExportException
                 ) {
+                    output.delete()
                     if (continuation.isActive) {
                         continuation.resumeWithException(exportException)
                     }
