@@ -43,8 +43,7 @@ data class LiveSessionSummary(
     val startedAt: String,
     val creatorName: String,
     val creatorUsername: String,
-    val avatarUrl: String?,
-    val isModerator: Boolean = false
+    val avatarUrl: String?
 )
 
 data class LiveComment(
@@ -61,7 +60,8 @@ data class LiveGuestRequest(
     val status: String,
     val displayName: String,
     val username: String,
-    val avatarUrl: String?
+    val avatarUrl: String?,
+    val isModerator: Boolean = false
 )
 
 data class LiveGift(
