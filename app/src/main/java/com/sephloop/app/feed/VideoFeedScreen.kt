@@ -296,7 +296,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         if (active && player != null && userId != null && !viewRecorded) {
             viewRecorded = true
             try {
-                repository.recordView(video.id)
+                repository.recordView(video.id, userId)
             } catch (_: Exception) {
                 viewRecorded = false
             }
@@ -371,6 +371,14 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                 .background(Color.Black.copy(alpha = 0.42f)).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            video.creator?.let { creator ->
+                Text(
+                    creator.displayName?.takeIf { it.isNotBlank() } ?: "@${creator.username}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
             Text(
                 video.caption?.takeIf { it.isNotBlank() } ?: "A new moment on SephLoop",
                 style = MaterialTheme.typography.titleMedium,
