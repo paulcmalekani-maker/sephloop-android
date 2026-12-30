@@ -1,0 +1,7 @@
+project_id = "kxodccihnrpokxncoifl"
+
+[functions.video-upload]
+verify_jwt = true
+
+[functions.video-feed]
+verify_jwt = true
