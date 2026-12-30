@@ -14,6 +14,7 @@ data class VideoComment(
     val id: String,
     @SerialName("video_id") val videoId: String,
     @SerialName("user_id") val userId: String,
+    @SerialName("parent_id") val parentId: String? = null,
     val body: String,
     @SerialName("created_at") val createdAt: String
 )
@@ -113,7 +114,7 @@ class VideoInteractionRepository {
             }
             .decodeList<VideoComment>()
 
-    suspend fun addComment(videoId: String, userId: String, content: String) {
+    suspend fun addComment(videoId: String, userId: String, content: String, parentId: String? = null) {
         val clean = content.trim()
         require(clean.isNotBlank()) { "Write a comment first." }
         require(clean.length <= 2000) { "Comments must be 2,000 characters or fewer." }
@@ -123,6 +124,7 @@ class VideoInteractionRepository {
                 buildJsonObject {
                     put("video_id", videoId)
                     put("user_id", userId)
+                    if (parentId != null) put("parent_id", parentId)
                     put("body", clean)
                 }
             )
