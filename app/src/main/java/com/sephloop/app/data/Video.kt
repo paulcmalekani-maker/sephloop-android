@@ -20,6 +20,7 @@ data class Video(
     @SerialName("playback_url") val playbackUrl: String? = null,
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
     @SerialName("thumbnail_key") val thumbnailKey: String? = null,
+    @SerialName("sound_id") val soundId: String? = null,
     @SerialName("duration_seconds") val durationSeconds: Double,
     val visibility: String = "public",
     val status: String = "processing",
