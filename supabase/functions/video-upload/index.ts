@@ -72,7 +72,7 @@ Deno.serve(async (request) => {
       const soundId = body.sound_id == null || body.sound_id === "" ? null : String(body.sound_id);
       if (soundId && !/^[0-9a-f-]{36}$/i.test(soundId)) return json(400, { error: "invalid_sound_id" });
       if (soundId) {
-        const { data: sound, error: soundError } = await admin.from("sounds").select("id,source_video_id").eq("id", soundId).maybeSingle();
+        const { data: sound, error: soundError } = await admin.from("sounds").select("id,source_video_id,creator_id").eq("id", soundId).maybeSingle();
         if (soundError || !sound) return json(404, { error: "sound_not_found" });
         const { data: source, error: sourceError } = await admin.from("videos").select("id,status,visibility").eq("id", sound.source_video_id).maybeSingle();
         if (sourceError || !source || source.status !== "published" || (source.visibility !== "public" && sound.creator_id !== userData.user.id)) return json(403, { error: "sound_not_available" });
@@ -113,6 +113,7 @@ Deno.serve(async (request) => {
         file_size_bytes: fileSize,
         mime_type: mime,
         upload_expires_at: expiresAt,
+        sound_id: soundId,
       });
       if (insertError) {
         console.error("video row insert failed", insertError);
