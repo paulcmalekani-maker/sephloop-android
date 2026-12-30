@@ -663,7 +663,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
             title = { Text("Your story") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AsyncImage(story.mediaUrl, "Your story",
+                    if (story.mediaType == "video") CreatorStoryVideo(story.mediaUrl)
+                    else AsyncImage(story.mediaUrl, "Your story",
                         Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(12.dp)),
                         contentScale = ContentScale.Crop)
                     story.caption?.let { Text(it) }
@@ -681,7 +682,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     highlight.stories.forEach { story ->
-                        AsyncImage(story.mediaUrl, "Story", Modifier.fillMaxWidth().height(180.dp)
+                        if (story.mediaType == "video") CreatorStoryVideo(story.mediaUrl, Modifier.height(220.dp))
+                        else AsyncImage(story.mediaUrl, "Story", Modifier.fillMaxWidth().height(180.dp)
                             .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                         story.caption?.let { Text(it) }
                     }
