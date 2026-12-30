@@ -43,7 +43,8 @@ data class LiveSessionSummary(
     val startedAt: String,
     val creatorName: String,
     val creatorUsername: String,
-    val avatarUrl: String?
+    val avatarUrl: String?,
+    val isModerator: Boolean = false
 )
 
 data class LiveComment(
@@ -177,7 +178,8 @@ class LiveSessionRepository(
                 displayName = profile.nullableString("display_name")?.takeIf { it.isNotBlank() }
                     ?: profile.string("username", "Viewer"),
                 username = profile.string("username"),
-                avatarUrl = profile.nullableString("avatar_url")
+                avatarUrl = profile.nullableString("avatar_url"),
+                isModerator = row["is_moderator"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
             )
         }
     }
