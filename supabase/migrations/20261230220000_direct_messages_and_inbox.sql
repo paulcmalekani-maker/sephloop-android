@@ -201,3 +201,41 @@ $$;
 revoke all on function private.guard_pending_dm_message() from public,anon,authenticated;
 create trigger dm_pending_request_message_guard before insert on public.dm_messages
 for each row execute function private.guard_pending_dm_message();
+
+create index if not exists dm_conversation_settings_user_idx on public.dm_conversation_settings(user_id);
+create index if not exists dm_conversations_requested_by_idx on public.dm_conversations(requested_by);
+create index if not exists dm_messages_sender_idx on public.dm_messages(sender_id);
+create index if not exists dm_reports_reporter_idx on public.dm_reports(reporter_id);
+create index if not exists dm_reports_reported_user_idx on public.dm_reports(reported_user_id);
+
+drop policy if exists "Request recipient can decide" on public.dm_conversations;
+drop policy if exists "Participants can restart rejected conversations" on public.dm_conversations;
+create policy "Participants can update direct request state" on public.dm_conversations
+for update to authenticated
+using ((select auth.uid()) in (participant_low,participant_high)
+  and ((status='pending' and requested_by <> (select auth.uid())) or status='rejected'))
+with check ((select auth.uid()) in (participant_low,participant_high)
+  and ((requested_by <> (select auth.uid()) and status in ('accepted','rejected'))
+    or (requested_by=(select auth.uid()) and status in ('pending','accepted'))));
+
+create or replace function private.guard_dm_conversation_update()
+returns trigger language plpgsql set search_path=''
+as $$
+begin
+  if old.status='pending' and old.requested_by <> auth.uid() then
+    if new.requested_by <> old.requested_by or new.status not in ('accepted','rejected') then
+      raise exception 'Only the recipient can accept or reject this request';
+    end if;
+  elsif old.status='rejected' then
+    if new.requested_by <> auth.uid() or new.status not in ('pending','accepted') then
+      raise exception 'Only a participant can restart a rejected conversation';
+    end if;
+  else
+    raise exception 'This conversation cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.guard_dm_conversation_update() from public,anon,authenticated;
+create trigger dm_conversation_update_guard before update on public.dm_conversations
+for each row execute function private.guard_dm_conversation_update();
