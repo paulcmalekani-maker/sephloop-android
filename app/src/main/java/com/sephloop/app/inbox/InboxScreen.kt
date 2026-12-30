@@ -174,7 +174,14 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                         .onFailure { error = it.message ?: "Could not delete conversation." }
                 }
             },
-            onReport = { reportTarget = conversation }
+            onReport = { reportTarget = conversation },
+            onDeleteMessage = { message ->
+                scope.launch {
+                    runCatching { repository.deleteMessage(message.id) }
+                        .onSuccess { messages = messages.filterNot { it.id == message.id } }
+                        .onFailure { error = it.message ?: "Could not delete message." }
+                }
+            }
         )
         if (reportTarget != null) {
             AlertDialog(
@@ -452,9 +459,11 @@ private fun DirectChatScreen(
     onPin: () -> Unit,
     onMute: () -> Unit,
     onDeleteConversation: () -> Unit,
-    onReport: () -> Unit
+    onReport: () -> Unit,
+    onDeleteMessage: (DmMessage) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
+    var messageMenuId by remember { mutableStateOf<String?>(null) }
     val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
     val waiting = conversation.status == "pending" && conversation.requestedBy == currentUserId
     Column(Modifier.fillMaxSize().background(InboxBg)) {
@@ -506,10 +515,11 @@ private fun DirectChatScreen(
             items(messages, key = { it.id }) { message ->
                 val mine = message.senderId == currentUserId
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Box {
                     Surface(
                         color = if (mine) Color(0xFF49305B) else Color(0xFF202521),
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.widthIn(max = 300.dp)
+                        modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { if (mine) messageMenuId = message.id })
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Text(message.body, color = Color.White)
@@ -517,6 +527,10 @@ private fun DirectChatScreen(
                                 color = Color(0xFFCAC3D0), style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
                         }
+                    }
+                    DropdownMenu(expanded = messageMenuId == message.id, onDismissRequest = { messageMenuId = null }) {
+                        DropdownMenuItem(text = { Text("Delete message") }, onClick = { messageMenuId = null; onDeleteMessage(message) })
+                    }
                     }
                 }
             }
