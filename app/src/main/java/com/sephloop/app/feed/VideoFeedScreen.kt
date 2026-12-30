@@ -46,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -58,6 +59,7 @@ import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
+import com.sephloop.app.data.VideoPlaybackRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -228,7 +230,29 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val repository = remember { VideoInteractionRepository() }
-    val playbackUrl = video.playbackUrl
+    var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var playbackRefreshInProgress by remember(video.id) { mutableStateOf(false) }
+    var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
+    var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
+
+    fun refreshPlaybackUrl() {
+        if (playbackRefreshInProgress) return
+        playbackRefreshInProgress = true
+        playbackRefreshAttempted = true
+        scope.launch {
+            try {
+                playbackUrl = withContext(Dispatchers.IO) {
+                    VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+                }
+                playbackError = null
+            } catch (_: Exception) {
+                playbackError = "Secure playback is unavailable. Try refreshing the feed."
+            } finally {
+                playbackRefreshInProgress = false
+            }
+        }
+    }
+
     val player = remember(video.id, playbackUrl) {
         playbackUrl?.let {
             ExoPlayer.Builder(context).build().apply {
@@ -279,8 +303,24 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         }
     }
 
+    LaunchedEffect(video.id) {
+        if (playbackUrl.isNullOrBlank()) refreshPlaybackUrl()
+    }
     DisposableEffect(player) {
-        onDispose { player?.release() }
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                if (!playbackRefreshAttempted) {
+                    refreshPlaybackUrl()
+                } else {
+                    playbackError = "This video could not be played."
+                }
+            }
+        }
+        player?.addListener(listener)
+        onDispose {
+            player?.removeListener(listener)
+            player?.release()
+        }
     }
     DisposableEffect(lifecycleOwner, player, active) {
         val observer = LifecycleEventObserver { _, event ->
@@ -342,6 +382,12 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.LightGray
             )
+            if (playbackRefreshInProgress) {
+                Text("Preparing secure playback…", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+            }
+            playbackError?.let {
+                Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(
                     enabled = !actionBusy && currentUserId != null,
