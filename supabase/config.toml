@@ -5,3 +5,6 @@ verify_jwt = true
 
 [functions.video-feed]
 verify_jwt = true
+
+[functions.sound-library]
+verify_jwt = true
