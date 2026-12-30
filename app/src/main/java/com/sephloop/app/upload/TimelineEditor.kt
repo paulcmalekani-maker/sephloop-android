@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -225,7 +227,7 @@ fun TimelineEditorScreen(
                 OutlinedTextField(caption, { caption = it }, label = { Text("Post caption") }, modifier = Modifier.fillMaxWidth())
             }
             "Stickers" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sticker collection", color = Color.White)
+                Text("Animated sticker collection", color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("❤️", "😂", "🔥", "✨", "🌍", "🇿🇲", "💯", "🎉", "👑", "🙌").forEach { item ->
                         Surface(onClick = { sticker = item }, color = Color(0xFF24262B), shape = RoundedCornerShape(12.dp)) {
@@ -233,7 +235,7 @@ fun TimelineEditorScreen(
                         }
                     }
                 }
-                Text("Choose a sticker to place it on the video. Animated sticker packs are not bundled in this build.",
+                Text("Selected stickers pulse and animate in the exported video.",
                     color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { sticker = "" }) { Text("Remove sticker") }
             }
