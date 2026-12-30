@@ -84,6 +84,8 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var likedVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var savedVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var playlists by remember { mutableStateOf<List<CreatorPlaylist>>(emptyList()) }
+    var selectedPlaylist by remember { mutableStateOf<CreatorPlaylist?>(null) }
+    var playlistVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var highlights by remember { mutableStateOf<List<CreatorHighlight>>(emptyList()) }
     var activeStories by remember { mutableStateOf<List<CreatorStory>>(emptyList()) }
     var analytics by remember { mutableStateOf(CreatorAnalytics()) }
@@ -197,7 +199,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
         }
     }
 
-    val visibleVideos = when (selectedTab) {
+    val visibleVideos = selectedPlaylist?.let { playlistVideos } ?: when (selectedTab) {
         CreatorTab.VIDEOS -> videos
         CreatorTab.REPOSTS -> reposts
         CreatorTab.LIKED -> likedVideos
@@ -422,7 +424,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                         playlists.forEach { playlist ->
                             Surface(color = ProfileSurface, shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.width(150.dp).clickable {
-                                    notice = "${playlist.title} · ${playlist.videoCount} videos"
+                                    scope.launch { playlistVideos = creatorRepo.loadPlaylistVideos(playlist.id); selectedPlaylist = playlist }
                                 }) {
                                 Column(Modifier.padding(12.dp)) {
                                     Icon(Icons.Outlined.VideoLibrary, null, tint = ProfileAccent)
@@ -441,6 +443,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     }
                 }
 
+                selectedPlaylist?.let { playlist -> TextButton(onClick = { selectedPlaylist = null; playlistVideos = emptyList() }) { Text("‹ All videos · ${playlist.title}") } }
                 Divider(color = Color(0xFF292D2A), modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
