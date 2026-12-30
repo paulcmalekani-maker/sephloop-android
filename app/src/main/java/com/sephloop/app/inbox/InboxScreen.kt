@@ -138,6 +138,13 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                 composer = ""
                 scope.launch { reload() }
             },
+            onSendSticker = { sticker ->
+                scope.launch {
+                    runCatching { repository.sendSticker(conversation.id, sticker) }
+                        .onSuccess { messages = messages + it; conversations = repository.conversations() }
+                        .onFailure { error = it.message ?: "Sticker could not be sent." }
+                }
+            },
             onSendAttachment = { uri ->
                 if (!busy && !waitingForReply) {
                     busy = true
@@ -497,6 +504,7 @@ private fun DirectChatScreen(
     onBack: () -> Unit,
     onSend: () -> Unit,
     onSendAttachment: (Uri) -> Unit,
+    onSendSticker: (String) -> Unit,
     onAccept: () -> Unit,
     onDeleteRequest: () -> Unit,
     onPin: () -> Unit,
@@ -590,14 +598,23 @@ private fun DirectChatScreen(
             }
         }
         if (!pendingRequest && !waiting) {
+            var showStickers by remember { mutableStateOf(false) }
             val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 if (uri != null) onSendAttachment(uri)
+            }
+            if (showStickers) {
+                LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(listOf("😂","❤️","🔥","👏","🥹","😍","🎉","🙏","💯","🤝","👀","🤣")) { sticker ->
+                        TextButton(onClick = { onSendSticker(sticker); showStickers = false }) { Text(sticker, style = MaterialTheme.typography.headlineMedium) }
+                    }
+                }
             }
             Row(
                 Modifier.fillMaxWidth().padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { attachmentPicker.launch("*/*") }) { Text("＋", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
+                IconButton(onClick = { showStickers = !showStickers }) { Text("☺", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
                 OutlinedTextField(
                     value = composer, onValueChange = onComposerChange,
                     modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
