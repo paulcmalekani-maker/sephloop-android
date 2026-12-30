@@ -1,0 +1,52 @@
+package com.sephloop.app.upload
+
+import com.sephloop.app.data.EdgeFunctionGateway
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+data class VideoUploadTicket(
+    val videoId: String,
+    val uploadUrl: String,
+    val contentType: String
+)
+
+class VideoUploadRepository {
+    private val gateway = EdgeFunctionGateway()
+
+    suspend fun createUpload(
+        video: SelectedVideo,
+        caption: String,
+        visibility: String
+    ): VideoUploadTicket {
+        val payload = buildJsonObject {
+            put("action", "create_upload")
+            put("file_size_bytes", video.sizeBytes)
+            put("mime_type", video.mimeType)
+            put("duration_seconds", video.durationMs / 1000.0)
+            put("visibility", visibility)
+            put("caption", caption)
+        }
+        val response = gateway.invoke("video-upload", payload)
+        val videoId = response["video_id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service did not return a video ID.")
+        val uploadUrl = response["upload_url"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service did not return an upload URL.")
+        return VideoUploadTicket(videoId, uploadUrl, video.mimeType)
+    }
+
+    suspend fun completeUpload(videoId: String) {
+        val response = gateway.invoke(
+            "video-upload",
+            buildJsonObject {
+                put("action", "complete_upload")
+                put("video_id", videoId)
+            }
+        )
+        val status = response["status"]?.jsonPrimitive?.contentOrNull
+        if (status != "processing") {
+            throw IllegalStateException("The server did not accept the uploaded video for processing.")
+        }
+    }
+}
