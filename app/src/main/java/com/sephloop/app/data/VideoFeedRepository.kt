@@ -1,9 +1,50 @@
 package com.sephloop.app.data
 
+import com.sephloop.app.data.EdgeFunctionGateway
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.decodeFromJsonElement
+
+enum class FeedMode(val key: String, val label: String) {
+    FOR_YOU("for_you", "For You"),
+    FOLLOWING("following", "Following"),
+    FRIENDS("friends", "Friends"),
+    TRENDING("trending", "Trending")
+}
 
 class VideoFeedRepository {
+    private val decoder = Json { ignoreUnknownKeys = true }
+
+    suspend fun getFeed(
+        mode: FeedMode,
+        cursor: String? = null,
+        profileId: String? = null,
+        pageSize: Int = 10
+    ): VideoFeedPage {
+        val payload = buildJsonObject {
+            put("mode", mode.key)
+            put("limit", pageSize.coerceIn(1, 20))
+            if (cursor != null) put("cursor", cursor)
+            if (profileId != null) put("profile_id", profileId)
+        }
+        val response = EdgeFunctionGateway().invoke("video-feed", payload)
+        val videosJson = response["videos"] as? JsonArray ?: JsonArray(emptyList())
+        val videos = decoder.decodeFromJsonElement<List<Video>>(videosJson)
+        return VideoFeedPage(
+            mode = response["mode"]?.jsonPrimitive?.contentOrNull ?: mode.key,
+            videos = videos,
+            nextCursor = response["next_cursor"]?.jsonPrimitive?.contentOrNull,
+            hasMore = response["has_more"]?.jsonPrimitive?.booleanOrNull ?: false
+        )
+    }
+
     suspend fun getPublicFeed(pageSize: Int = 30, offset: Int = 0): List<Video> {
         return SupabaseClientProvider.client
             .from("videos")
@@ -35,4 +76,3 @@ class VideoFeedRepository {
             .decodeList<Video>()
     }
 }
-
