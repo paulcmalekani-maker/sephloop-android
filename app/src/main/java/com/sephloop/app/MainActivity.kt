@@ -46,7 +46,9 @@ import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.profile.ProfileScreen
+import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
+import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.VideoSelectionScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
@@ -256,9 +258,14 @@ private fun UploadReviewScreen(
     onCaptionChange: (String) -> Unit,
     onVisibilityChange: (String) -> Unit,
     onBack: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onPublished: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uploading by remember(video?.uri) { mutableStateOf(false) }
+    var uploadProgress by remember(video?.uri) { mutableStateOf(0f) }
+    var uploadError by remember(video?.uri) { mutableStateOf<String?>(null) }
     val player = remember(video?.uri) {
         video?.uri?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
@@ -313,12 +320,55 @@ private fun UploadReviewScreen(
             }
         }
         Text(
-            "The preview is ready. Publishing will be enabled when the secure upload signing and completion service is connected.",
+            "Your video will be uploaded privately, checked by the server and processed before it appears in feeds.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to video") }
-        Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        if (uploading) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { uploadProgress },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("Uploading ${(uploadProgress * 100).toInt()}%")
+        }
+        uploadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(
+            enabled = !uploading && video != null,
+            onClick = {
+                val selected = video ?: return@Button
+                uploading = true
+                uploadProgress = 0f
+                uploadError = null
+                scope.launch {
+                    try {
+                        val repository = VideoUploadRepository()
+                        val ticket = repository.createUpload(selected, caption, visibility)
+                        B2PresignedUploadClient().upload(
+                            context = context,
+                            uri = selected.uri,
+                            signedPutUrl = ticket.uploadUrl,
+                            contentType = ticket.contentType,
+                            expectedSizeBytes = selected.sizeBytes
+                        ) { sent, total ->
+                            scope.launch(Dispatchers.Main) {
+                                uploadProgress = (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            }
+                        }
+                        repository.completeUpload(ticket.videoId)
+                        onPublished()
+                    } catch (exception: Exception) {
+                        uploadError = exception.message ?: "The video upload failed. Please try again."
+                    } finally {
+                        uploading = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (uploading) "Publishing…" else "Publish video")
+        }
+        Button(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) { Text("Back to video") }
+        Button(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
     }
 }
 
