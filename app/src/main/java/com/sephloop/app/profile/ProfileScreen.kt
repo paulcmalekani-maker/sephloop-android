@@ -309,7 +309,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     scope.launch {
                         try {
                             VideoUploadRepository().deleteVideo(video.id)
-                            myVideos = myVideos.filterNot { it.id != video.id }
+                            myVideos = myVideos.filterNot { it.id == video.id }
                             pendingDeletion = null
                             notice = "Video deleted."
                         } catch (e: Exception) { error = e.message ?: "Unable to delete this video." }
