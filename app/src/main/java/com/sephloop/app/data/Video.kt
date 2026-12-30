@@ -1,23 +1,24 @@
 package com.sephloop.app.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class Video(
     val id: String,
-    val userId: String,
+    @SerialName("user_id") val userId: String,
     val caption: String? = null,
-    val storageKey: String,
-    val playbackUrl: String? = null,
-    val thumbnailKey: String? = null,
-    val durationSeconds: Double,
+    @SerialName("storage_key") val storageKey: String,
+    @SerialName("playback_url") val playbackUrl: String? = null,
+    @SerialName("thumbnail_key") val thumbnailKey: String? = null,
+    @SerialName("duration_seconds") val durationSeconds: Double,
     val visibility: String = "public",
     val status: String = "processing",
-    val countryCode: String = "ZM",
-    val languageCode: String? = null,
-    val likeCount: Long = 0,
-    val commentCount: Long = 0,
-    val viewCount: Long = 0,
-    val shareCount: Long = 0,
-    val createdAt: String
+    @SerialName("country_code") val countryCode: String = "ZM",
+    @SerialName("language_code") val languageCode: String? = null,
+    @SerialName("like_count") val likeCount: Long = 0,
+    @SerialName("comment_count") val commentCount: Long = 0,
+    @SerialName("view_count") val viewCount: Long = 0,
+    @SerialName("share_count") val shareCount: Long = 0,
+    @SerialName("created_at") val createdAt: String
 )
