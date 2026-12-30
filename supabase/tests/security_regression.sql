@@ -25,6 +25,11 @@ begin
     raise exception 'Service role must be able to claim video processing jobs.';
   end if;
 
+  if has_table_privilege('authenticated', 'public.videos', 'insert')
+     or has_table_privilege('authenticated', 'public.videos', 'update') then
+    raise exception 'Video rows and lifecycle fields must be written only by trusted backend services.';
+  end if;
+
   if has_function_privilege('anon', 'public.complete_video_processing_job(uuid,text,text)', 'execute')
      or has_function_privilege('authenticated', 'public.complete_video_processing_job(uuid,text,text)', 'execute')
      or has_function_privilege('anon', 'public.fail_video_processing_job(uuid,text,boolean)', 'execute')
