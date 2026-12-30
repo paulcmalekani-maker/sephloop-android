@@ -63,6 +63,9 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
     var creatorQuery by remember { mutableStateOf("") }
     var creatorResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var showNewMessage by remember { mutableStateOf(false) }
+    var groupMode by remember { mutableStateOf(false) }
+    var groupName by remember { mutableStateOf("") }
+    var selectedGroupMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var storySelected by remember { mutableStateOf<InboxStory?>(null) }
     var reportTarget by remember { mutableStateOf<DmConversation?>(null) }
     var reportReason by remember { mutableStateOf("") }
@@ -286,8 +289,27 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { showNewMessage = false; creatorQuery = "" }) { Text("Cancel") }
+                TextButton(onClick = { showNewMessage = false; creatorQuery = ""; groupMode = false; selectedGroupMembers = emptySet() }) { Text("Cancel") }
                 Text("New message", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { groupMode = !groupMode; selectedGroupMembers = emptySet() }) { Text(if (groupMode) "Direct" else "Group") }
+            }
+            if (groupMode) {
+                OutlinedTextField(value = groupName, onValueChange = { groupName = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Group name") })
+                Text(selectedGroupMembers.size.toString() + " members selected", color = InboxMuted)
+                Button(enabled = groupName.isNotBlank() && selectedGroupMembers.isNotEmpty() && !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        runCatching { repository.createGroup(groupName, selectedGroupMembers.toList()) }
+                            .onSuccess { id ->
+                                reload()
+                                val group = conversations.firstOrNull { it.id == id }
+                                if (group != null) openConversation(group)
+                                showNewMessage = false; groupMode = false; groupName = ""; selectedGroupMembers = emptySet()
+                            }
+                            .onFailure { error = it.message ?: "Could not create group." }
+                        busy = false
+                    }
+                }) { Text("Create group") }
             }
             OutlinedTextField(
                 value = creatorQuery, onValueChange = { creatorQuery = it },
@@ -297,8 +319,10 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
             )
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(creatorResults, key = { it.id }) { profile ->
-                    CreatorRow(profile = profile, subtitle = "@${profile.username}", action = "Message") {
-                        scope.launch {
+                    CreatorRow(profile = profile, subtitle = if (groupMode && profile.id in selectedGroupMembers) "Selected · @" + profile.username else "@" + profile.username, action = if (groupMode) if (profile.id in selectedGroupMembers) "Remove" else "Add" else "Message") {
+                        if (groupMode) {
+                            selectedGroupMembers = if (profile.id in selectedGroupMembers) selectedGroupMembers - profile.id else selectedGroupMembers + profile.id
+                        } else scope.launch {
                             busy = true
                             runCatching { repository.start(profile.id) }
                                 .onSuccess { id ->
