@@ -111,6 +111,21 @@ begin
   end if;
 
   if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'video_views'
+      and policyname = 'Users can update their own view progress'
+      and cmd = 'UPDATE'
+  ) then
+    raise exception 'Watch progress updates must be restricted to the viewer own rows.';
+  end if;
+
+  if not has_function_privilege('authenticated', 'public.record_video_watch(uuid,numeric,boolean)', 'execute')
+     or has_function_privilege('anon', 'public.record_video_watch(uuid,numeric,boolean)', 'execute') then
+    raise exception 'Watch progress recording must be authenticated only.';
+  end if;
+
+  if not exists (
     select 1
     from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
