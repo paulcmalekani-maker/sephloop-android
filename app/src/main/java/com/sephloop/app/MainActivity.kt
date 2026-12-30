@@ -207,6 +207,11 @@ private fun HomeShell(onSignedOut: () -> Unit) {
                 showUploadReview = false
                 selectedVideo = null
                 destination = AppDestination.HOME
+            },
+            onPublished = {
+                showUploadReview = false
+                selectedVideo = null
+                destination = AppDestination.HOME
             }
         )
         return
