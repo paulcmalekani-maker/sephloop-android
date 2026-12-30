@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF080A09)
@@ -103,7 +104,7 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
             }
             SettingsPage.ACCOUNT -> SettingsDetail {
                 SettingsInfo("Your account", "Manage the account currently signed in to SephLoop.")
-                SettingsValueRow("Signed-in email", SupabaseClientProvider.client.auth.currentUserOrNull()?.email ?: "Not available")
+                SettingsValueRow("Account ID", SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id?.take(8)?.plus("…") ?: "Not available")
                 SettingsRow(Icons.Outlined.LockReset, "Password and sign-in", "Use the sign-in recovery flow if you need to reset your password") {
                     feedback = "Sign out and use Forgot password on the sign-in screen to reset your password."
                 }
@@ -116,8 +117,10 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
                         savingPrivacy = true; error = null
                         runCatching {
                             val id = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
-                                ?: error("Your session has expired.")
-                            ProfileRepository().updateProfile(id, null, null, null, value)
+                                ?: throw IllegalStateException("Your session has expired.")
+                            SupabaseClientProvider.client.from("profiles").update({ set("is_private", value) }) {
+                                filter { eq("id", id) }
+                            }
                             privateAccount = value
                         }.onFailure { error = it.message ?: "Could not update privacy." }
                         savingPrivacy = false
@@ -238,7 +241,7 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
             Text(title, color = Ink, fontWeight = FontWeight.Medium)
             Text(subtitle, color = Muted, style = MaterialTheme.typography.labelSmall)
         }
-        Icon(Icons.AutoMirrored.Outlined.ChevronRight, null, tint = Muted)
+        Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
     }
 }
 @Composable
