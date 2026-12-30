@@ -404,3 +404,49 @@ begin
   alter publication supabase_realtime add table public.dm_messages;
  end if;
 end $$;
+
+
+
+-- Group membership must remain the authorization source; a creator removed from a group must lose access.
+drop policy if exists "Group creator can add members" on public.dm_conversation_members;
+create policy "Group owners can add members" on public.dm_conversation_members for insert to authenticated
+with check (user_id=(select auth.uid()) or exists(
+ select 1 from public.dm_conversation_members mine where mine.conversation_id=dm_conversation_members.conversation_id
+ and mine.user_id=(select auth.uid()) and mine.role in ('owner','admin')
+));
+drop policy if exists "Conversation participants can view conversations" on public.dm_conversations;
+create policy "Conversation participants can view conversations" on public.dm_conversations for select to authenticated
+using ((conversation_type='direct' and (select auth.uid()) in (participant_low,participant_high))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=id and m.user_id=(select auth.uid())));
+create or replace function public.create_group_conversation(p_name text,p_member_ids uuid[])
+returns uuid language plpgsql security invoker set search_path=''
+as $$
+declare me uuid:=auth.uid(); group_id uuid; member_id uuid;
+begin
+ if me is null then raise exception 'Authentication required'; end if;
+ if char_length(trim(p_name)) not between 1 and 60 then raise exception 'Group name must be 1 to 60 characters'; end if;
+ if p_member_ids is null or cardinality(p_member_ids)<2 or cardinality(p_member_ids)>50 then raise exception 'A group needs 2 to 50 members'; end if;
+ if not me=any(p_member_ids) then raise exception 'Include yourself in the group'; end if;
+ insert into public.dm_conversations(conversation_type,group_name,requested_by,status)
+ values('group',trim(p_name),me,'accepted') returning id into group_id;
+ insert into public.dm_conversation_members(conversation_id,user_id,role) values(group_id,me,'owner');
+ foreach member_id in array (select array_agg(distinct x) from unnest(p_member_ids) x where x<>me) loop
+  if not exists(select 1 from public.profiles where id=member_id) then raise exception 'A selected member does not exist'; end if;
+  insert into public.dm_conversation_members(conversation_id,user_id,role) values(group_id,member_id,'member');
+ end loop;
+ return group_id;
+end $$;
+
+-- Private media access is limited to direct participants or current group members.
+create policy "DM participants upload private attachments" on storage.objects for insert to authenticated
+with check (bucket_id='dm-media' and (
+ (storage.foldername(name))[1] in (select c.id::text from public.dm_conversations c where c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high) and c.status='accepted')
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=(storage.foldername(name))[1]::uuid and m.user_id=(select auth.uid()))
+) and (storage.foldername(name))[2]=(select auth.uid())::text);
+create policy "DM participants read private attachments" on storage.objects for select to authenticated
+using (bucket_id='dm-media' and (
+ (storage.foldername(name))[1] in (select c.id::text from public.dm_conversations c where c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=(storage.foldername(name))[1]::uuid and m.user_id=(select auth.uid()))
+));
+create policy "DM owners delete private attachments" on storage.objects for delete to authenticated
+using (bucket_id='dm-media' and (storage.foldername(name))[2]=(select auth.uid())::text);
