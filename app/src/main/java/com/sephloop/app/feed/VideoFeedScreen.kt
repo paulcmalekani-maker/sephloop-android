@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun VideoFeedScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
+fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var selectedMode by remember { mutableStateOf(FeedMode.FOR_YOU) }
@@ -196,7 +196,6 @@ fun VideoFeedScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { refreshKey++ }) { Text("Refresh", color = Color.White) }
-                                TextButton(onClick = onSignOut) { Text("Sign out", color = Color.White) }
                             }
                         }
                         Row(
