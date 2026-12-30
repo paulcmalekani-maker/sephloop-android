@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -114,6 +115,10 @@ async function uploadFile(
     ContentLength: info.size,
     ContentType: contentType,
   }));
+  const stored = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  if (stored.ContentLength !== info.size || stored.ContentType !== contentType) {
+    throw new Error(`B2 verification failed for processed object: ${key}`);
+  }
 }
 
 async function complete(videoId: string, playbackKey: string, thumbnailKey: string): Promise<void> {
