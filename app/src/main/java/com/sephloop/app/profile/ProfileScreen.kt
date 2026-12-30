@@ -61,6 +61,8 @@ import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 private val ProfileBackground = Color(0xFF080A09)
 private val ProfileSurface = Color(0xFF171A18)
@@ -77,6 +79,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var avatarUrl by remember { mutableStateOf("") }
     var isPrivate by remember { mutableStateOf(false) }
     var myVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var savedVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var followerCount by remember { mutableStateOf(0) }
     var followingCount by remember { mutableStateOf(0) }
     var selectedTab by remember { mutableStateOf("videos") }
@@ -101,14 +104,25 @@ fun ProfileScreen(onSignOut: () -> Unit) {
         avatarUrl = loaded?.avatarUrl.orEmpty()
         isPrivate = loaded?.isPrivate ?: false
         myVideos = VideoFeedRepository().getFeed(FeedMode.PROFILE, pageSize = 30).videos
-        val follows = SupabaseClientProvider.client.from("follows")
-            .select { filter { eq("following_id", id) } }
-            .decodeList<JsonObject>()
-        val following = SupabaseClientProvider.client.from("follows")
-            .select { filter { eq("follower_id", id) } }
-            .decodeList<JsonObject>()
-        followerCount = follows.size
-        followingCount = following.size
+        followerCount = runCatching {
+            SupabaseClientProvider.client.from("follows")
+                .select { filter { eq("following_id", id) } }
+                .decodeList<JsonObject>().size
+        }.getOrDefault(0)
+        followingCount = runCatching {
+            SupabaseClientProvider.client.from("follows")
+                .select { filter { eq("follower_id", id) } }
+                .decodeList<JsonObject>().size
+        }.getOrDefault(0)
+        savedVideos = runCatching {
+            val savedIds = SupabaseClientProvider.client.from("bookmarks")
+                .select { filter { eq("user_id", id) } }
+                .decodeList<JsonObject>()
+                .mapNotNull { it["video_id"]?.jsonPrimitive?.contentOrNull }
+                .toSet()
+            if (savedIds.isEmpty()) emptyList()
+            else VideoFeedRepository().getPublicFeed(pageSize = 50).filter { it.id in savedIds }
+        }.getOrDefault(emptyList())
     }
 
     LaunchedEffect(Unit) {
@@ -243,13 +257,38 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                             }
                         }
                     }
-                } else {
+                } else if (savedVideos.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Outlined.BookmarkBorder, null, tint = ProfileMuted, modifier = Modifier.size(34.dp))
-                            Text("Your saved videos will appear here.", color = ProfileMuted)
-                            Text("Saved videos are private to your account.", color = ProfileMuted,
+                            Text("No saved videos yet.", color = ProfileMuted)
+                            Text("Videos you bookmark will appear here.", color = ProfileMuted,
                                 style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } else {
+                    savedVideos.chunked(3).forEach { rowVideos ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            rowVideos.forEach { video ->
+                                Box(
+                                    Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.72f)
+                                        .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)
+                                ) {
+                                    if (!video.thumbnailUrl.isNullOrBlank()) {
+                                        AsyncImage(video.thumbnailUrl, contentDescription = "Saved video thumbnail",
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Outlined.BookmarkBorder, null, tint = ProfileMuted)
+                                        }
+                                    }
+                                    Text("▶ ${video.viewCount}", color = Color.White,
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                            .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            repeat(3 - rowVideos.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
