@@ -124,3 +124,10 @@ npm run build
 
 See [B2 and worker deployment](docs/b2-worker-deployment.md). Production
 credentials are intentionally not stored in this repository.
+
+
+### Playback and engagement reliability
+
+- [x] Refresh expired/failed 15-minute B2 playback URLs through the authenticated upload Edge Function.
+- [x] Count at most one authenticated view per video per UTC day through a server-side RPC.
+- [x] Keep comment counters accurate when comments are soft-deleted or restored.
