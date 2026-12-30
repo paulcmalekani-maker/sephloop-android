@@ -78,8 +78,10 @@ data class LiveGift(
 @Serializable
 private data class LiveCommentRealtimeRow(
     val id: String,
+    val live_session_id: String,
     val user_id: String,
     val body: String,
+    val is_hidden: Boolean,
     val created_at: String,
     val sender_name: String,
     val sender_username: String
@@ -90,8 +92,10 @@ private data class LiveCommentRealtimeRow(
 @Serializable
 private data class LiveGiftRealtimeRow(
     val id: String,
+    val live_session_id: String,
     val sender_id: String,
     val gift_code: String,
+    val created_at: String,
     val sender_name: String,
     val sender_username: String
 ) {
