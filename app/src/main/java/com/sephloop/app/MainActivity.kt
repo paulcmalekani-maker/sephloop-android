@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.data.SupabaseClientProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -48,16 +50,14 @@ class MainActivity : ComponentActivity() {
 private fun SephLoopApp() {
     var authenticated by remember { mutableStateOf(false) }
     var checkingSession by remember { mutableStateOf(true) }
-    var setupError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
             authenticated = withContext(Dispatchers.IO) {
                 SupabaseClientProvider.client.auth.currentSessionOrNull() != null
             }
-        } catch (exception: Exception) {
-            setupError = exception.message?.takeIf { it.isNotBlank() }
-                ?: "Unable to initialize the Supabase connection."
+        } catch (_: Exception) {
+            authenticated = false
         } finally {
             checkingSession = false
         }
@@ -65,23 +65,8 @@ private fun SephLoopApp() {
 
     when {
         checkingSession -> LoadingScreen()
-        authenticated -> SignedInScreen(
-            onSignOut = {
-                // The sign-out operation is handled in the screen coroutine.
-                authenticated = false
-            }
-        )
-        else -> AuthScreen(
-            onAuthenticated = { authenticated = true }
-        )
-    }
-
-    setupError?.let {
-        // Keep the authentication form usable; the setup message is shown above it
-        // only when Supabase configuration is unavailable.
-        if (!authenticated && !checkingSession) {
-            ConfigurationNotice(it)
-        }
+        authenticated -> SignedInScreen(onSignedOut = { authenticated = false })
+        else -> AuthScreen(onAuthenticated = { authenticated = true })
     }
 }
 
@@ -99,7 +84,11 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun SignedInScreen(onSignOut: () -> Unit) {
+private fun SignedInScreen(onSignedOut: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var signingOut by remember { mutableStateOf(false) }
+    var signOutError by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -113,21 +102,29 @@ private fun SignedInScreen(onSignOut: () -> Unit) {
             "Your account is ready. The video feed is the next feature being connected.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(28.dp))
-        Button(onClick = onSignOut) {
-            Text("Sign out")
+        Spacer(Modifier.height(20.dp))
+        signOutError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(8.dp))
+        }
+        Button(
+            enabled = !signingOut,
+            onClick = {
+                signingOut = true
+                signOutError = null
+                scope.launch {
+                    try {
+                        SupabaseClientProvider.client.auth.signOut()
+                        onSignedOut()
+                    } catch (exception: Exception) {
+                        signOutError = exception.message ?: "Unable to sign out."
+                    } finally {
+                        signingOut = false
+                    }
+                }
+            }
+        ) {
+            Text(if (signingOut) "Signing out…" else "Sign out")
         }
     }
-}
-
-@Composable
-private fun ConfigurationNotice(message: String) {
-    // This small notice is intentionally isolated from the auth form.
-    // Missing local.properties values are explained in the repository README.
-    Text(
-        text = "Connection setup: $message",
-        modifier = Modifier.padding(12.dp),
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall
-    )
 }
