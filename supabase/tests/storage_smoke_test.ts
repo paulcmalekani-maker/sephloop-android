@@ -132,10 +132,19 @@ if (!(thumbnailResponse.status === 206 || thumbnailResponse.status === 200)) {
 }
 await thumbnailResponse.body?.cancel();
 
+const deleteResponse = await api("video-upload", accessToken, {
+  action: "delete_video",
+  video_id: videoId,
+});
+if (!deleteResponse.ok) {
+  throw new Error(`Test video cleanup failed (${deleteResponse.status}): ${await deleteResponse.text()}`);
+}
+
 console.log(JSON.stringify({
   result: "PASS",
   video_id: videoId,
   source_bytes: videoBytes.length,
   playback_status: mediaResponse.status,
   thumbnail_status: thumbnailResponse.status,
+  cleaned_up: true,
 }, null, 2));
