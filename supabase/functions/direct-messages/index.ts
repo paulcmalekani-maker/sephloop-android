@@ -1,0 +1,155 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const reply = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply(405, { error: "method_not_allowed" });
+  const authorization = req.headers.get("Authorization");
+  if (!authorization) return reply(401, { error: "missing_authorization" });
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!url || !anon) return reply(500, { error: "server_not_configured" });
+  const client = createClient(url, anon, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
+  const { data: authData, error: authError } = await client.auth.getUser();
+  const user = authData.user;
+  if (authError || !user) return reply(401, { error: "invalid_session" });
+  try {
+    const body = await req.json();
+    const action = String(body.action ?? "");
+    const me = user.id;
+
+    if (action === "start") {
+      const recipient = String(body.recipient_id ?? "");
+      const { data, error } = await client.rpc("start_direct_conversation", { p_recipient_id: recipient });
+      if (error) throw error;
+      return reply(200, { conversation_id: data });
+    }
+
+    if (action === "search_creators") {
+      const query = String(body.query ?? "").trim().slice(0, 50);
+      if (!query) return reply(200, { creators: [] });
+      const { data, error } = await client.from("profiles")
+        .select("id,username,display_name,avatar_url,is_private")
+        .neq("id", me).ilike("username", "%" + query + "%").limit(25);
+      if (error) throw error;
+      return reply(200, { creators: data ?? [] });
+    }
+
+    if (action === "stories") {
+      const { data: follows, error: followError } = await client.from("follows").select("following_id").eq("follower_id", me);
+      if (followError) throw followError;
+      const ids = [...new Set([me, ...(follows ?? []).map((f: { following_id: string }) => f.following_id)])];
+      const { data, error } = await client.from("creator_stories")
+        .select("id,user_id,media_url,caption,media_type,created_at,expires_at")
+        .in("user_id", ids).gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false }).limit(60);
+      if (error) throw error;
+      const profileIds = [...new Set((data ?? []).map((s: { user_id: string }) => s.user_id))];
+      const { data: profiles, error: profileError } = profileIds.length
+        ? await client.from("profiles").select("id,username,display_name,avatar_url").in("id", profileIds)
+        : { data: [], error: null };
+      if (profileError) throw profileError;
+      const byId = new Map((profiles ?? []).map((p: Record<string, unknown>) => [String(p.id), p]));
+      return reply(200, { stories: (data ?? []).map((s: Record<string, unknown>) => ({ ...s, creator: byId.get(String(s.user_id)) ?? null })) });
+    }
+
+    if (action === "list_conversations") {
+      const { data: conversations, error } = await client.from("dm_conversations").select("*")
+        .or("participant_low.eq." + me + ",participant_high.eq." + me)
+        .neq("status", "rejected").order("last_message_at", { ascending: false, nullsFirst: false }).limit(100);
+      if (error) throw error;
+      const visible = [];
+      for (const conversation of conversations ?? []) {
+        const { data: setting } = await client.from("dm_conversation_settings").select("*")
+          .eq("conversation_id", conversation.id).eq("user_id", me).maybeSingle();
+        if (setting?.is_hidden) continue;
+        const otherId = conversation.participant_low === me ? conversation.participant_high : conversation.participant_low;
+        const { data: profile } = await client.from("profiles").select("id,username,display_name,avatar_url")
+          .eq("id", otherId).maybeSingle();
+        const { data: latest } = await client.from("dm_messages").select("id,body,sender_id,created_at,read_at")
+          .eq("conversation_id", conversation.id).order("created_at", { ascending: false }).limit(1);
+        const { count } = await client.from("dm_messages").select("id", { count: "exact", head: true })
+          .eq("conversation_id", conversation.id).neq("sender_id", me).is("read_at", null);
+        visible.push({ ...conversation, other_profile: profile, latest_message: latest?.[0] ?? null,
+          unread_count: count ?? 0, settings: setting ?? { is_pinned: false, is_muted: false, is_hidden: false } });
+      }
+      visible.sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
+        Number(Boolean((b.settings as Record<string, unknown>)?.is_pinned)) - Number(Boolean((a.settings as Record<string, unknown>)?.is_pinned)));
+      return reply(200, { conversations: visible });
+    }
+
+    if (action === "messages") {
+      const conversationId = String(body.conversation_id ?? "");
+      const { data, error } = await client.from("dm_messages").select("id,conversation_id,sender_id,body,created_at,read_at")
+        .eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(300);
+      if (error) throw error;
+      await client.from("dm_messages").update({ read_at: new Date().toISOString() })
+        .eq("conversation_id", conversationId).neq("sender_id", me).is("read_at", null);
+      await client.from("dm_conversation_settings").upsert({
+        conversation_id: conversationId, user_id: me, last_read_at: new Date().toISOString()
+      }, { onConflict: "conversation_id,user_id", ignoreDuplicates: false });
+      return reply(200, { messages: data ?? [] });
+    }
+
+    if (action === "send") {
+      const conversationId = String(body.conversation_id ?? "");
+      const text = String(body.body ?? "").trim();
+      if (!text || text.length > 4000) return reply(400, { error: "message_must_be_1_to_4000_characters" });
+      const { data, error } = await client.from("dm_messages").insert({
+        conversation_id: conversationId, sender_id: me, body: text
+      }).select("id,conversation_id,sender_id,body,created_at,read_at").single();
+      if (error) throw error;
+      return reply(200, { message: data });
+    }
+
+    if (action === "request_decision") {
+      const conversationId = String(body.conversation_id ?? "");
+      const decision = String(body.decision ?? "");
+      if (!["accepted", "rejected"].includes(decision)) return reply(400, { error: "invalid_decision" });
+      const { data, error } = await client.from("dm_conversations").update({ status: decision })
+        .eq("id", conversationId).eq("status", "pending").neq("requested_by", me)
+        .select("id,status").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(403, { error: "request_not_available" });
+      return reply(200, { conversation: data });
+    }
+
+    if (action === "settings") {
+      const conversationId = String(body.conversation_id ?? "");
+      const patch: Record<string, unknown> = {};
+      for (const key of ["is_pinned", "is_muted", "is_hidden"]) {
+        if (typeof body[key] === "boolean") patch[key] = body[key];
+      }
+      const { data, error } = await client.from("dm_conversation_settings")
+        .upsert({ conversation_id: conversationId, user_id: me, ...patch }, { onConflict: "conversation_id,user_id" })
+        .select("*").single();
+      if (error) throw error;
+      return reply(200, { settings: data });
+    }
+
+    if (action === "report") {
+      const conversationId = String(body.conversation_id ?? "");
+      const reportedUser = String(body.reported_user_id ?? "");
+      const reason = String(body.reason ?? "").trim().slice(0, 500);
+      if (reason.length < 3) return reply(400, { error: "please_provide_a_reason" });
+      const { error } = await client.from("dm_reports").insert({
+        conversation_id: conversationId, reporter_id: me, reported_user_id: reportedUser, reason
+      });
+      if (error) throw error;
+      return reply(200, { reported: true });
+    }
+
+    return reply(400, { error: "unknown_action" });
+  } catch (error) {
+    console.error("direct-messages", error);
+    return reply(400, { error: error instanceof Error ? error.message : "request_failed" });
+  }
+});
