@@ -26,7 +26,8 @@ begin
   end if;
 
   if has_table_privilege('authenticated', 'public.videos', 'insert')
-     or has_table_privilege('authenticated', 'public.videos', 'update') then
+     or has_table_privilege('authenticated', 'public.videos', 'update')
+     or has_table_privilege('authenticated', 'public.videos', 'delete') then
     raise exception 'Video rows and lifecycle fields must be written only by trusted backend services.';
   end if;
 
