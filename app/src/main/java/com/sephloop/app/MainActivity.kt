@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
             if (intent != null) {
                 SupabaseClientProvider.client.handleDeeplinks(intent, onSessionSuccess = {
                     runOnUiThread { authIntentVersion += 1 }
-                }
+                })
             }
         } catch (_: Exception) {
             // A missing local Supabase configuration should not prevent the app opening.
