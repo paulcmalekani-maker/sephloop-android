@@ -241,7 +241,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
 fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
-    var following by remember(profile.id) { mutableStateOf(false) }
+    var followStatus by remember(profile.id) { mutableStateOf(com.sephloop.app.data.FollowStatus.NONE) }
+    var creatorIsPrivate by remember(profile.id) { mutableStateOf(profile.isPrivate) }
     var loadingFollow by remember(profile.id) { mutableStateOf(true) }
     var followError by remember(profile.id) { mutableStateOf<String?>(null) }
     var creatorVideos by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
@@ -251,9 +252,11 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
         try {
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
+            val latestProfile = ProfileRepository().getProfile(profile.id)
+            creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
             creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
             if (userId != null && userId != profile.id) {
-                following = FollowRepository().isFollowing(userId, profile.id)
+                followStatus = FollowRepository().getStatus(userId, profile.id)
             }
         } catch (exception: Exception) {
             followError = exception.message ?: "Unable to load creator profile."
@@ -324,6 +327,11 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (creatorIsPrivate) {
+                    Text("Private account · approval required",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall)
+                }
                 if (currentUserId != null && currentUserId != profile.id) {
                     androidx.compose.material3.Button(
                         enabled = !loadingFollow,
@@ -333,7 +341,22 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                             followError = null
                             scope.launch {
                                 try {
-                                    following = FollowRepository().toggleFollow(userId, profile.id)
+                                    followStatus = when (followStatus) {
+                                        com.sephloop.app.data.FollowStatus.FOLLOWING -> {
+                                            FollowRepository().unfollow(userId, profile.id)
+                                            com.sephloop.app.data.FollowStatus.NONE
+                                        }
+                                        com.sephloop.app.data.FollowStatus.REQUESTED -> {
+                                            FollowRepository().cancelRequest(userId, profile.id)
+                                            com.sephloop.app.data.FollowStatus.NONE
+                                        }
+                                        com.sephloop.app.data.FollowStatus.NONE -> {
+                                            FollowRepository().followOrRequest(userId, profile.id)
+                                        }
+                                    }
+                                    if (followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING) {
+                                        creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
+                                    }
                                 } catch (exception: Exception) {
                                     followError = exception.message ?: "Unable to update follow status."
                                 } finally {
@@ -343,7 +366,15 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (loadingFollow) "Please wait…" else if (following) "Following" else "Follow creator")
+                        Text(
+                            if (loadingFollow) "Please wait…"
+                            else when (followStatus) {
+                                com.sephloop.app.data.FollowStatus.FOLLOWING -> "Following"
+                                com.sephloop.app.data.FollowStatus.REQUESTED -> "Requested · Cancel"
+                                com.sephloop.app.data.FollowStatus.NONE ->
+                                    if (creatorIsPrivate) "Request to follow" else "Follow creator"
+                            }
+                        )
                     }
                 }
             }
