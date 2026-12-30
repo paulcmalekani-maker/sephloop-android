@@ -78,7 +78,7 @@ Caddy automatically obtains the trusted TLS certificate for the WebSocket/API en
 
 The starter uses host networking so LiveKit can advertise and receive the host's real UDP/TCP media ports. Redis remains localhost-only. Review all firewall settings before exposing the host.
 
-The Egress image is left on latest in this starter because its release cadence is separate from the LiveKit server. Before production, pin and test a specific Egress release compatible with the selected server version.
+The Egress image is left on latest in this starter because its release cadence is separate from the LiveKit server. Before production, pin and test a specific Egress release compatible with the selected server version. Room-composite recording is resource-intensive; LiveKit recommends at least 4 CPUs and 4 GB RAM for each Egress worker. Keep recording disabled on small hosts until resources are measured.
 
 ## Network and bandwidth
 
