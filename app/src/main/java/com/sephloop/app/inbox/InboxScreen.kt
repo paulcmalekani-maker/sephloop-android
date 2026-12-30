@@ -1,6 +1,11 @@
 package com.sephloop.app.inbox
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
 import android.net.Uri
+import java.io.File
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -140,6 +145,15 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                 selected = null
                 composer = ""
                 scope.launch { reload() }
+            },
+            onSendVoiceNote = { file ->
+                scope.launch {
+                    busy = true
+                    runCatching { repository.sendAttachment(conversation.id, file.readBytes(), file.name, "audio/mp4", "audio") }
+                        .onSuccess { messages = messages + it; conversations = repository.conversations() }
+                        .onFailure { error = it.message ?: "Voice note could not be sent." }
+                    busy = false
+                }
             },
             onSendSticker = { sticker ->
                 scope.launch {
@@ -531,6 +545,7 @@ private fun DirectChatScreen(
     onSend: () -> Unit,
     onSendAttachment: (Uri) -> Unit,
     onSendSticker: (String) -> Unit,
+    onSendVoiceNote: (File) -> Unit,
     onAccept: () -> Unit,
     onDeleteRequest: () -> Unit,
     onPin: () -> Unit,
@@ -539,6 +554,27 @@ private fun DirectChatScreen(
     onReport: () -> Unit,
     onDeleteMessage: (DmMessage) -> Unit
 ) {
+    var audioRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<File?>(null) }
+    var recordingVoice by remember { mutableStateOf(false) }
+    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceRecording()
+    }
+    fun startVoiceRecording() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            runCatching {
+                val file = File(context.cacheDir, "voice-" + System.currentTimeMillis() + ".m4a")
+                val recorder = MediaRecorder().apply { setAudioSource(MediaRecorder.AudioSource.MIC); setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); setAudioEncoder(MediaRecorder.AudioEncoder.AAC); setOutputFile(file.absolutePath); prepare(); start() }
+                voiceFile = file; audioRecorder = recorder; recordingVoice = true
+            }
+        } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    fun stopVoiceRecording() {
+        val file = voiceFile
+        runCatching { audioRecorder?.stop() }
+        audioRecorder?.release(); audioRecorder = null; recordingVoice = false
+        if (file != null && file.exists() && file.length() > 0) onSendVoiceNote(file)
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<String?>(null) }
@@ -628,6 +664,7 @@ private fun DirectChatScreen(
             val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 if (uri != null) onSendAttachment(uri)
             }
+            if (recordingVoice) Text("Recording voice note… tap ■ to send", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
             if (showStickers) {
                 LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(listOf("😂","❤️","🔥","👏","🥹","😍","🎉","🙏","💯","🤝","👀","🤣")) { sticker ->
@@ -640,6 +677,7 @@ private fun DirectChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { attachmentPicker.launch("*/*") }) { Text("＋", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
+                IconButton(onClick = { if (recordingVoice) stopVoiceRecording() else startVoiceRecording() }) { Text(if (recordingVoice) "■" else "🎙", color = if (recordingVoice) MaterialTheme.colorScheme.error else InboxAccent) }
                 IconButton(onClick = { showStickers = !showStickers }) { Text("☺", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
                 OutlinedTextField(
                     value = composer, onValueChange = onComposerChange,
