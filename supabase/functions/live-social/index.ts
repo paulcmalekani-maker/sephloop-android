@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
     };
 
     const assertCanView = async (session: Record<string, any>) => {
-      if (session.creator_id === me) return;
+      if (session.creator_id === me || await isModerator(session.id)) return;
       if (session.visibility === "private") throw new Error("live_session_private");
       if (session.visibility === "followers") {
         const { data: follow, error } = await admin.from("follows").select("follower_id")
@@ -260,6 +260,9 @@ Deno.serve(async (req: Request) => {
           live_session_id: session.id, user_id: targetId, granted_by: me,
         });
         if (error) throw error;
+        await admin.from("live_notifications").upsert({
+          user_id: targetId, actor_id: me, live_session_id: session.id, kind: "moderator_added",
+        }, { onConflict: "user_id,live_session_id,kind", ignoreDuplicates: true });
       }
       return reply(200, { updated: true });
     }
