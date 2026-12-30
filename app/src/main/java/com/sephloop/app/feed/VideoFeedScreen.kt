@@ -378,7 +378,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         }
 
         Column(
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)
                 .background(Color.Black.copy(alpha = 0.42f)).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -422,59 +422,6 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                         Text("Retry", color = Color.White)
                     }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    enabled = !actionBusy && currentUserId != null,
-                    onClick = {
-                        val userId = currentUserId ?: return@TextButton
-                        actionBusy = true
-                        scope.launch {
-                            try {
-                                liked = repository.toggleLike(video.id, userId)
-                                likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
-                            } catch (_: Exception) {
-                                // Keep the last confirmed state if the request fails.
-                            } finally {
-                                actionBusy = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(if (liked) "♥ $likeCount" else "♡ $likeCount", color = Color.White)
-                }
-                TextButton(
-                    onClick = {
-                        showComments = true
-                        commentsLoading = true
-                        commentError = null
-                        scope.launch {
-                            try {
-                                comments = repository.getComments(video.id)
-                            } catch (exception: Exception) {
-                                commentError = exception.message ?: "Unable to load comments."
-                            } finally {
-                                commentsLoading = false
-                            }
-                        }
-                    }
-                ) { Text("Comments $commentCount", color = Color.White) }
-                TextButton(
-                    enabled = !actionBusy && currentUserId != null,
-                    onClick = {
-                        val userId = currentUserId ?: return@TextButton
-                        actionBusy = true
-                        scope.launch {
-                            try {
-                                bookmarked = repository.toggleBookmark(video.id, userId)
-                            } catch (_: Exception) {
-                                // Preserve the last confirmed bookmark state.
-                            } finally {
-                                actionBusy = false
-                            }
-                        }
-                    }
-                ) { Text(if (bookmarked) "Saved" else "Save", color = Color.White) }
             }
             Text(
                 "Views ${video.viewCount}",
