@@ -463,3 +463,14 @@ using (((select auth.jwt())->'app_metadata'->>'role') in ('moderator','admin'))
 with check (((select auth.jwt())->'app_metadata'->>'role') in ('moderator','admin'));
 create index if not exists dm_conversation_members_user_idx on public.dm_conversation_members(user_id);
 create index if not exists dm_reports_reviewed_by_idx on public.dm_reports(reviewed_by);
+
+drop policy if exists "Recipients can mark incoming messages read" on public.dm_messages;
+create policy "Recipients can mark incoming messages read" on public.dm_messages for update to authenticated
+using (sender_id<>(select auth.uid()) and exists(select 1 from public.dm_conversations c where c.id=conversation_id and (
+ (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid()))
+)))
+with check (sender_id<>(select auth.uid()) and exists(select 1 from public.dm_conversations c where c.id=conversation_id and (
+ (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid()))
+)));
