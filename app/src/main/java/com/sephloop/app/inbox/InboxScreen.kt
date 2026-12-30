@@ -1,142 +1,392 @@
 package com.sephloop.app.inbox
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.sephloop.app.data.NotificationRepository
-import com.sephloop.app.data.SocialNotification
+import coil.compose.AsyncImage
+import com.sephloop.app.data.*
 import kotlinx.coroutines.launch
+import java.time.Instant
+
+private val InboxBg = Color(0xFF080A09)
+private val InboxCard = Color(0xFF151916)
+private val InboxAccent = Color(0xFFB65CFF)
+private val InboxMuted = Color(0xFF9A9F9B)
 
 @Composable
-fun InboxScreen() {
+fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
+    val repository = remember { DirectMessageRepository() }
+    val notificationRepository = remember { NotificationRepository() }
+    val scope = rememberCoroutineScope()
+    var currentUserId by remember { mutableStateOf<String?>(null) }
+    var conversations by remember { mutableStateOf<List<DmConversation>>(emptyList()) }
+    var stories by remember { mutableStateOf<List<InboxStory>>(emptyList()) }
     var notifications by remember { mutableStateOf<List<SocialNotification>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    var section by remember { mutableStateOf("Messages") }
+    var activityFilter by remember { mutableStateOf("All") }
+    var search by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<DmConversation?>(null) }
+    var messages by remember { mutableStateOf<List<DmMessage>>(emptyList()) }
+    var composer by remember { mutableStateOf("") }
+    var creatorQuery by remember { mutableStateOf("") }
+    var creatorResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var showNewMessage by remember { mutableStateOf(false) }
+    var storySelected by remember { mutableStateOf<InboxStory?>(null) }
+    var reportTarget by remember { mutableStateOf<DmConversation?>(null) }
+    var reportReason by remember { mutableStateOf("") }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
         loading = true
         error = null
         try {
-            notifications = NotificationRepository().getNotifications()
+            conversations = repository.conversations()
+            stories = repository.stories()
+            notifications = notificationRepository.getNotifications(80)
         } catch (exception: Exception) {
-            error = exception.message ?: "Unable to load notifications."
+            error = exception.message ?: "Unable to load your inbox."
         } finally {
             loading = false
         }
     }
 
-    LaunchedEffect(Unit) { reload() }
+    suspend fun openConversation(conversation: DmConversation) {
+        selected = conversation
+        messages = emptyList()
+        try {
+            messages = repository.messages(conversation.id)
+            conversations = repository.conversations()
+        } catch (exception: Exception) {
+            error = exception.message ?: "Unable to open this conversation."
+        }
+    }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
-            .padding(horizontal = 18.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "${notifications.count { it.readAt == null }} unread updates",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            TextButton(
-                enabled = !busy && notifications.any { it.readAt == null },
-                onClick = {
+    LaunchedEffect(Unit) {
+        currentUserId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
+        reload()
+    }
+    LaunchedEffect(creatorQuery, showNewMessage) {
+        val term = creatorQuery.trim()
+        if (!showNewMessage || term.isBlank()) {
+            creatorResults = emptyList()
+        } else {
+            kotlinx.coroutines.delay(300)
+            runCatching { repository.searchCreators(term) }.onSuccess { creatorResults = it }
+                .onFailure { error = it.message ?: "Creator search failed." }
+        }
+    }
+
+    if (selected != null) {
+        val conversation = selected!!
+        val me = currentUserId ?: ""
+        val isRequest = conversation.status == "pending" && conversation.requestedBy != me
+        val waitingForReply = conversation.status == "pending" && conversation.requestedBy == me
+        DirectChatScreen(
+            conversation = conversation,
+            messages = messages,
+            currentUserId = me,
+            composer = composer,
+            onComposerChange = { composer = it },
+            onBack = {
+                selected = null
+                composer = ""
+                scope.launch { reload() }
+            },
+            onSend = {
+                val text = composer.trim()
+                if (text.isNotEmpty() && !busy && !waitingForReply) {
                     busy = true
                     scope.launch {
                         try {
-                            NotificationRepository().markAllRead()
-                            notifications = notifications.map {
-                                if (it.readAt == null) it.copy(readAt = java.time.Instant.now().toString()) else it
-                            }
+                            val sent = repository.send(conversation.id, text)
+                            messages = messages + sent
+                            composer = ""
+                            conversations = repository.conversations()
                         } catch (exception: Exception) {
-                            error = exception.message ?: "Unable to mark notifications as read."
-                        } finally {
+                            error = exception.message ?: "Message could not be sent."
+                        } finally { busy = false }
+                    }
+                }
+            },
+            onAccept = {
+                scope.launch {
+                    busy = true
+                    runCatching { repository.decide(conversation.id, true) }
+                        .onSuccess {
+                            selected = conversation.copy(status = "accepted")
+                            infoMessage = "Request accepted."
+                            messages = repository.messages(conversation.id)
+                            conversations = repository.conversations()
+                        }
+                        .onFailure { error = it.message ?: "Could not accept request." }
+                    busy = false
+                }
+            },
+            onDeleteRequest = {
+                scope.launch {
+                    busy = true
+                    runCatching { repository.decide(conversation.id, false) }
+                        .onSuccess { selected = null; reload() }
+                        .onFailure { error = it.message ?: "Could not delete request." }
+                    busy = false
+                }
+            },
+            onPin = {
+                scope.launch {
+                    runCatching { repository.setSetting(conversation.id, "is_pinned", !conversation.pinned) }
+                        .onSuccess { selected = conversation.copy(pinned = !conversation.pinned); reload() }
+                        .onFailure { error = it.message ?: "Could not update pin." }
+                }
+            },
+            onMute = {
+                scope.launch {
+                    runCatching { repository.setSetting(conversation.id, "is_muted", !conversation.muted) }
+                        .onSuccess { selected = conversation.copy(muted = !conversation.muted); reload() }
+                        .onFailure { error = it.message ?: "Could not update mute setting." }
+                }
+            },
+            onDeleteConversation = {
+                scope.launch {
+                    runCatching { repository.setSetting(conversation.id, "is_hidden", true) }
+                        .onSuccess { selected = null; reload() }
+                        .onFailure { error = it.message ?: "Could not delete conversation." }
+                }
+            },
+            onReport = { reportTarget = conversation }
+        )
+        if (reportTarget != null) {
+            AlertDialog(
+                onDismissRequest = { reportTarget = null; reportReason = "" },
+                title = { Text("Report conversation") },
+                text = {
+                    OutlinedTextField(
+                        value = reportReason, onValueChange = { reportReason = it },
+                        label = { Text("Why are you reporting this account?") },
+                        minLines = 2
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = reportReason.trim().length >= 3, onClick = {
+                        val target = reportTarget!!
+                        scope.launch {
+                            runCatching { repository.report(target.id, target.otherProfile.id, reportReason) }
+                                .onSuccess { infoMessage = "Report submitted."; reportTarget = null; reportReason = "" }
+                                .onFailure { error = it.message ?: "Report failed." }
+                        }
+                    }) { Text("Submit report") }
+                },
+                dismissButton = { TextButton(onClick = { reportTarget = null }) { Text("Cancel") } }
+            )
+        }
+        infoMessage?.let { message ->
+            AlertDialog(onDismissRequest = { infoMessage = null }, confirmButton = {
+                TextButton(onClick = { infoMessage = null }) { Text("OK") }
+            }, text = { Text(message) })
+        }
+        return
+    }
+
+    if (showNewMessage) {
+        Column(
+            Modifier.fillMaxSize().background(InboxBg).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { showNewMessage = false; creatorQuery = "" }) { Text("Cancel") }
+                Text("New message", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            OutlinedTextField(
+                value = creatorQuery, onValueChange = { creatorQuery = it },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Search creators") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+            )
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(creatorResults, key = { it.id }) { profile ->
+                    CreatorRow(profile = profile, subtitle = "@${profile.username}", action = "Message") {
+                        scope.launch {
+                            busy = true
+                            runCatching { repository.start(profile.id) }
+                                .onSuccess { id ->
+                                    val conversation = repository.conversations().firstOrNull { it.id == id }
+                                    if (conversation != null) openConversation(conversation)
+                                    else {
+                                        showNewMessage = false
+                                        creatorQuery = ""
+                                        reload()
+                                    }
+                                    showNewMessage = false
+                                }
+                                .onFailure { error = it.message ?: "Could not start conversation." }
                             busy = false
                         }
                     }
                 }
-            ) { Text("Mark all read", color = MaterialTheme.colorScheme.primary) }
+            }
+            if (busy) CircularProgressIndicator()
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+        return
+    }
 
+    Column(Modifier.fillMaxSize().background(InboxBg).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Text("⌕", style = MaterialTheme.typography.headlineMedium) }
+                IconButton(onClick = { showNewMessage = true }) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = InboxAccent) }
+            }
+        }
+        if (showSearch) {
+            OutlinedTextField(
+                value = search, onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Search conversations") }
+            )
+        }
+        if (stories.isNotEmpty()) {
+            Text("Stories", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(stories.distinctBy { it.userId }, key = { it.userId }) { story ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(66.dp).clickable { storySelected = story }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Surface(
+                                modifier = Modifier.size(58.dp),
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                                border = androidx.compose.foundation.BorderStroke(2.dp, InboxAccent)
+                            ) {
+                                Box(Modifier.padding(3.dp)) {
+                                    Avatar(story.creator.avatarUrl, story.creator.username, 52)
+                                }
+                            }
+                        }
+                        Text(story.creator.username, maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                            color = Color.White)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            listOf("Messages", "Activity").forEach { item ->
+                Column(Modifier.clickable { section = item }.padding(vertical = 10.dp)) {
+                    Text(item, color = if (section == item) Color.White else InboxMuted,
+                        fontWeight = if (section == item) FontWeight.Bold else FontWeight.Normal)
+                    if (section == item) Spacer(Modifier.padding(top = 5.dp).fillMaxWidth(0.6f).height(2.dp).background(InboxAccent))
+                }
+            }
+        }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
-            Button(onClick = { scope.launch { reload() } }) { Text("Try again") }
+            TextButton(onClick = { scope.launch { reload() } }) { Text("Try again") }
         }
-
-        when {
-            loading -> Box(
-                modifier = Modifier.fillMaxWidth().height(220.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-            notifications.isEmpty() -> {
-                Spacer(Modifier.height(30.dp))
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF171A18),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(26.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("✦", color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.headlineLarge)
-                        Text("You're all caught up", style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold)
-                        Text(
-                            "New followers, likes and comments will appear here.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+        if (loading) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (section == "Messages") {
+            val requests = conversations.filter { it.status == "pending" && it.requestedBy != currentUserId }
+            val chats = conversations.filter { it.status == "accepted" || (it.status == "pending" && it.requestedBy == currentUserId) }
+                .filter { search.isBlank() || it.otherProfile.username.contains(search, true) ||
+                    (it.otherProfile.displayName ?: "").contains(search, true) }
+                .sortedWith(compareByDescending<DmConversation> { it.pinned }.thenByDescending { it.latestAt ?: "" })
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (requests.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(InboxCard).clickable { scope.launch { openConversation(requests.first()) } }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("✉", color = InboxAccent, style = MaterialTheme.typography.titleLarge)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("Message requests", fontWeight = FontWeight.SemiBold)
+                                Text("${requests.size} waiting for your response", color = InboxMuted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("›", color = InboxMuted, style = MaterialTheme.typography.headlineSmall)
+                        }
+                    }
+                }
+                items(chats, key = { it.id }) { conversation ->
+                    ConversationRow(
+                        conversation = conversation,
+                        currentUserId = currentUserId ?: "",
+                        onClick = { scope.launch { openConversation(conversation) } }
+                    )
+                }
+                if (chats.isEmpty() && requests.isEmpty()) {
+                    item {
+                        EmptyInbox(
+                            title = "Your messages will appear here",
+                            subtitle = "Start a conversation with a creator you follow or send a message request."
                         )
                     }
                 }
             }
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(notifications, key = { it.id }) { item ->
+        } else {
+            val filtered = notifications.filter { notification ->
+                when (activityFilter) {
+                    "Likes" -> notification.kind == "like"
+                    "Comments" -> notification.kind == "comment" || notification.kind == "reply"
+                    "Followers" -> notification.kind == "follow"
+                    "Replies" -> notification.kind == "reply"
+                    else -> true
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All", "Likes", "Comments", "Followers", "Replies").forEach { filter ->
+                    FilterChip(
+                        selected = activityFilter == filter,
+                        onClick = { activityFilter = filter },
+                        label = { Text(filter, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    enabled = notifications.any { it.readAt == null },
+                    onClick = {
+                        scope.launch {
+                            runCatching { notificationRepository.markAllRead() }
+                                .onSuccess { notifications = notifications.map { if (it.readAt == null) it.copy(readAt = Instant.now().toString()) else it } }
+                                .onFailure { error = it.message ?: "Could not mark activity read." }
+                        }
+                    }
+                ) { Text("Mark all read") }
+            }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filtered, key = { it.id }) { item ->
                     val actor = item.actorDisplayName?.takeIf { it.isNotBlank() }
-                        ?: item.actorUsername?.let { "@$it" }
-                        ?: "Someone"
+                        ?: item.actorUsername?.let { "@$it" } ?: "Someone"
                     val action = when (item.kind) {
                         "follow" -> "started following you"
                         "like" -> "liked your video"
@@ -145,81 +395,240 @@ fun InboxScreen() {
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (item.readAt == null) Color(0xFF21182A) else Color(0xFF151916)
-                        )
+                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFF21182A) else InboxCard),
+                        shape = RoundedCornerShape(15.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(42.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (item.readAt == null) Color(0xFF492B61) else Color(0xFF252B27)
-                            ) {
-                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        when (item.kind) {
-                                            "follow" -> "+"
-                                            "like" -> "♥"
-                                            "reply", "comment" -> "▤"
-                                            else -> "•"
-                                        },
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(when (item.kind) { "follow" -> "+"; "like" -> "♥"; else -> "▤" },
+                                color = InboxAccent, style = MaterialTheme.typography.titleLarge)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text("$actor $action", fontWeight = if (item.readAt == null) FontWeight.SemiBold else FontWeight.Normal)
+                                Text(item.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (item.readAt == null) TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { notificationRepository.markRead(item.id) }
+                                        .onSuccess { notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n } }
+                                        .onFailure { error = it.message ?: "Could not mark read." }
                                 }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    "$actor $action",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (item.readAt == null) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                                Text(
-                                    item.createdAt.replace("T", " ").take(16),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (item.readAt == null) {
-                                    Text(
-                                        "NEW",
-                                        color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            if (item.readAt == null) {
-                                TextButton(
-                                    enabled = !busy,
-                                    onClick = {
-                                        busy = true
-                                        scope.launch {
-                                            try {
-                                                NotificationRepository().markRead(item.id)
-                                                notifications = notifications.map {
-                                                    if (it.id == item.id) it.copy(readAt = java.time.Instant.now().toString()) else it
-                                                }
-                                            } catch (exception: Exception) {
-                                                error = exception.message ?: "Unable to mark as read."
-                                            } finally {
-                                                busy = false
-                                            }
-                                        }
-                                    }
-                                ) { Text("Read", color = MaterialTheme.colorScheme.primary) }
-                            }
+                            }) { Text("Read") }
+                        }
+                    }
+                }
+                if (filtered.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies and new followers will show here.") }
+            }
+        }
+    }
+
+    storySelected?.let { story ->
+        AlertDialog(
+            onDismissRequest = { storySelected = null },
+            title = { Text("@${story.creator.username}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (story.mediaType.startsWith("image")) {
+                        AsyncImage(model = story.mediaUrl, contentDescription = "Story",
+                            modifier = Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Crop)
+                    } else {
+                        Text("This story is a video. Open the creator profile to view their content.")
+                    }
+                    story.caption?.let { Text(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onCreatorSelected(story.creator); storySelected = null }) { Text("View profile") }
+            },
+            dismissButton = { TextButton(onClick = { storySelected = null }) { Text("Close") } }
+        )
+    }
+    infoMessage?.let { message ->
+        AlertDialog(onDismissRequest = { infoMessage = null }, confirmButton = {
+            TextButton(onClick = { infoMessage = null }) { Text("OK") }
+        }, text = { Text(message) })
+    }
+}
+
+@Composable
+private fun DirectChatScreen(
+    conversation: DmConversation,
+    messages: List<DmMessage>,
+    currentUserId: String,
+    composer: String,
+    onComposerChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onSend: () -> Unit,
+    onAccept: () -> Unit,
+    onDeleteRequest: () -> Unit,
+    onPin: () -> Unit,
+    onMute: () -> Unit,
+    onDeleteConversation: () -> Unit,
+    onReport: () -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
+    val waiting = conversation.status == "pending" && conversation.requestedBy == currentUserId
+    Column(Modifier.fillMaxSize().background(InboxBg)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+            Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 42)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username, fontWeight = FontWeight.SemiBold)
+                Text("@${conversation.otherProfile.username}", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.headlineMedium) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (conversation.pinned) "Unpin conversation" else "Pin conversation") }, onClick = { menu = false; onPin() })
+                    DropdownMenuItem(text = { Text(if (conversation.muted) "Unmute notifications" else "Mute notifications") }, onClick = { menu = false; onMute() })
+                    DropdownMenuItem(text = { Text("Report account") }, onClick = { menu = false; onReport() })
+                    DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { menu = false; onDeleteConversation() })
+                }
+            }
+        }
+        HorizontalDivider(color = Color(0xFF252A26))
+        if (pendingRequest) {
+            Surface(color = Color(0xFF21182A), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Message request", fontWeight = FontWeight.Bold)
+                    Text("Accept this request to continue chatting. If you don't know this person, you can delete or report it.",
+                        color = InboxMuted, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onAccept) { Text("Accept") }
+                        OutlinedButton(onClick = onDeleteRequest) { Text("Delete") }
+                        TextButton(onClick = onReport) { Text("Report") }
+                    }
+                }
+            }
+        } else if (waiting) {
+            Text("Message request sent. You can continue when they accept.",
+                color = InboxMuted, modifier = Modifier.fillMaxWidth().padding(14.dp),
+                style = MaterialTheme.typography.bodySmall)
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
+            reverseLayout = false,
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(vertical = 16.dp)
+        ) {
+            items(messages, key = { it.id }) { message ->
+                val mine = message.senderId == currentUserId
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Surface(
+                        color = if (mine) Color(0xFF49305B) else Color(0xFF202521),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.widthIn(max = 300.dp)
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(message.body, color = Color.White)
+                            Text(message.createdAt.replace("T", " ").take(16),
+                                color = Color(0xFFCAC3D0), style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
                         }
                     }
                 }
             }
         }
+        if (!pendingRequest && !waiting) {
+            Row(
+                Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = composer, onValueChange = onComposerChange,
+                    modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
+                    maxLines = 4, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { onSend() })
+                )
+                IconButton(onClick = onSend, enabled = composer.isNotBlank()) {
+                    Text("➤", color = InboxAccent, style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationRow(
+    conversation: DmConversation,
+    currentUserId: String,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 52)
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username,
+                    fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium)
+                if (conversation.pinned) Text("  •  Pinned", color = InboxAccent, style = MaterialTheme.typography.labelSmall)
+                if (conversation.muted) Text("  ◌", color = InboxMuted)
+            }
+            Text(
+                conversation.latestBody?.let { if (conversation.latestSenderId == currentUserId) "You: $it" else it }
+                    ?: "Start a conversation",
+                color = if (conversation.unreadCount > 0) Color.White else InboxMuted,
+                maxLines = 1, style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(conversation.latestAt?.replace("T", " ")?.take(10) ?: "",
+                color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+            if (conversation.unreadCount > 0) {
+                Surface(shape = CircleShape, color = InboxAccent) {
+                    Text(conversation.unreadCount.toString(), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorRow(profile: Profile, subtitle: String, action: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InboxCard)
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(profile.avatarUrl, profile.username, 46)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(profile.displayName ?: profile.username, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = InboxMuted, style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(onClick = onClick) { Text(action) }
+    }
+}
+
+@Composable
+private fun Avatar(url: String?, label: String, size: Int) {
+    if (!url.isNullOrBlank()) {
+        AsyncImage(model = url, contentDescription = label,
+            modifier = Modifier.size(size.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+    } else {
+        Surface(modifier = Modifier.size(size.dp), shape = CircleShape, color = Color(0xFF30223C)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(label.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyInbox(title: String, subtitle: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 42.dp, horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("✉", color = InboxAccent, style = MaterialTheme.typography.headlineLarge)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = InboxMuted, style = MaterialTheme.typography.bodySmall)
     }
 }
