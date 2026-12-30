@@ -9,7 +9,7 @@ The main vertical feed exposes four modes:
 - **Friends** — videos from mutual follows (accounts the viewer follows that also follow the viewer).
 - **Trending** — public published videos from the last seven days, ordered by view count, then publication time and ID.
 
-The Android client calls the authenticated `video-feed` Edge Function through `EdgeFunctionGateway`. It requests ten videos per page. The server validates the user session, applies feed-mode filters, attaches creator metadata, and returns short-lived signed Backblaze B2 playback and thumbnail URLs.
+The Android client calls the authenticated `video-feed` Edge Function through `EdgeFunctionGateway`. It requests ten videos per page. The server validates the user session, applies feed-mode filters, attaches creator metadata, and returns short-lived signed Backblaze B2 playback and thumbnail URLs. During playback, Android records watch progress in roughly five-second batches and marks a completed viewing cycle when the looping player restarts. These events feed the viewer's creator-affinity score; the database caps accumulated daily watch time at the video's duration.
 
 ## Cursor pagination
 
