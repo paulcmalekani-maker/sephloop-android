@@ -185,6 +185,7 @@ private fun LoadingScreen() {
 private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
+    var selectedClips by remember { mutableStateOf<List<SelectedVideo>>(emptyList()) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
     var selectedSoundId by remember { mutableStateOf<String?>(null) }
@@ -238,10 +239,11 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     if (destination == AppDestination.CREATE && showLegacyEditor && !showUploadReview) {
         selectedVideo?.let { source ->
             TimelineEditorScreen(
-                initialVideo = source,
+                initialVideos = selectedClips.ifEmpty { listOf(source) },
                 onBack = { showLegacyEditor = false },
                 onContinue = { video, caption ->
                     selectedVideo = video
+                    selectedClips = listOf(video)
                     selectedCaption = caption
                     showLegacyEditor = false
                     showUploadReview = true
@@ -260,8 +262,9 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             },
             selectedSoundTitle = selectedSoundTitle,
             onBrowseSounds = { showSoundLibrary = true },
-            onContinue = { video, caption ->
-                selectedVideo = video
+            onContinue = { videos, caption ->
+                selectedClips = videos
+                selectedVideo = videos.firstOrNull()
                 selectedCaption = caption
                 showLegacyEditor = true
             }
@@ -282,6 +285,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             onCancel = {
                 showUploadReview = false
                 selectedVideo = null
+                selectedClips = emptyList()
                 selectedSoundId = null
                 selectedSoundTitle = null
                 destination = AppDestination.HOME
