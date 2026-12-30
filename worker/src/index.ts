@@ -228,17 +228,21 @@ async function processVideoJob(job: Job): Promise<void> {
     }
 
     let outputAudioKey: string | null = null;
+    let selectedSoundForMix = false;
     if (video.sound_id) {
-      const sounds = await supabase<Array<{ id: string; audio_storage_key: string }>>(
-        "sounds?id=eq." + encodeURIComponent(video.sound_id) + "&select=id,audio_storage_key",
+      const sounds = await supabase<Array<{ id: string; source_video_id: string; audio_storage_key: string }>>(
+        "sounds?id=eq." + encodeURIComponent(video.sound_id) + "&select=id,source_video_id,audio_storage_key",
       );
       const sound = sounds[0];
       if (!sound) throw new Error("Selected sound is unavailable.");
+      outputAudioKey = sound.audio_storage_key;
+      if (sound.source_video_id !== video.id) {
       const soundObject = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: sound.audio_storage_key }));
       if (!soundObject.Body) throw new Error("Selected sound audio is empty.");
       await pipeline(soundObject.Body as NodeJS.ReadableStream, createWriteStream(selectedSound));
       if ((await stat(selectedSound)).size <= 0) throw new Error("Selected sound audio is empty.");
-      outputAudioKey = sound.audio_storage_key;
+      selectedSoundForMix = true;
+      }
     } else if (metadata.hasAudio) {
       const existing = await supabase<Array<{ id: string; audio_storage_key: string }>>(
         "sounds?source_video_id=eq." + encodeURIComponent(video.id) + "&select=id,audio_storage_key",
@@ -272,8 +276,8 @@ async function processVideoJob(job: Job): Promise<void> {
     }
 
     const args = ["-y", "-i", source];
-    if (video.sound_id) args.push("-i", selectedSound);
-    if (video.sound_id) {
+    if (selectedSoundForMix) args.push("-i", selectedSound);
+    if (selectedSoundForMix) {
       if (metadata.hasAudio) {
         args.push("-filter_complex", "[0:a]volume=0.25[original];[1:a]volume=1.0[music];[original][music]amix=inputs=2:duration=longest:dropout_transition=2[aout]", "-map", "0:v:0", "-map", "[aout]");
       } else {
