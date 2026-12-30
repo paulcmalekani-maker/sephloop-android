@@ -315,9 +315,8 @@ fun CameraStudioScreen(
                             Modifier.size(78.dp).background(if (recordingNow) StudioAccent else Color.White, CircleShape)
                                 .padding(7.dp).background(StudioBlack, CircleShape).padding(5.dp)
                                 .background(if (recordingNow) StudioAccent else Color.White, CircleShape)
-                        ) {
-                            androidx.compose.foundation.clickable(enabled = cameraReady || recordingNow, onClick = { requestRecord() })
-                        }
+                                .clickable(enabled = cameraReady || recordingNow, onClick = { requestRecord() })
+                        ) {}
                         OutlinedButton(
                             onClick = {
                                 if (recordingNow) {
