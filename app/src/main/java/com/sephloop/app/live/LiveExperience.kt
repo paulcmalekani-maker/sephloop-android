@@ -451,6 +451,8 @@ private fun LiveRoomScreen(
     var micOn by remember { mutableStateOf(credentials.canPublish) }
     var recording by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf<List<LiveComment>>(emptyList()) }
+    var gifts by remember { mutableStateOf<List<LiveGift>>(emptyList()) }
+    var showGiftPicker by remember { mutableStateOf(false) }
     var guestRequests by remember { mutableStateOf<List<LiveGuestRequest>>(emptyList()) }
     var viewerCount by remember { mutableStateOf(0) }
     var reactionCount by remember { mutableStateOf(0) }
@@ -544,13 +546,21 @@ private fun LiveRoomScreen(
             runCatching { repository.listGuestRequests(credentials.sessionId) }
                 .onSuccess { guestRequests = it }
         }
+        suspend fun refreshGifts() {
+            runCatching { repository.loadGifts(credentials.sessionId) }
+                .onSuccess { gifts = it }
+        }
         val commentsJob = launch {
             repository.observeLiveComments(credentials.sessionId).collect { refreshChat() }
         }
         val guestsJob = if (credentials.canModerate) launch {
             repository.observeGuestRequests(credentials.sessionId).collect { refreshGuests() }
         } else null
+        val giftsJob = launch {
+            repository.observeLiveGifts(credentials.sessionId).collect { refreshGifts() }
+        }
         refreshChat()
+        refreshGifts()
         if (credentials.canModerate) refreshGuests()
         while (isActive) {
             delay(10_000)
@@ -566,6 +576,7 @@ private fun LiveRoomScreen(
         }
         commentsJob.cancel()
         guestsJob?.cancel()
+        giftsJob.cancel()
     }
 
     LaunchedEffect(pendingGuestRefresh) {
@@ -741,6 +752,7 @@ private fun LiveRoomScreen(
                         Icon(Icons.Default.Favorite, contentDescription = "Send heart", tint = LiveRed)
                     }
                     Text(reactionCount.toString(), color = LiveMuted, style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = { showGiftPicker = true }) { Text("Gift") }
                     if (credentials.canModerate) {
                         TextButton(onClick = { showGuests = true }) {
                             Text("Guests ${guestRequests.count { it.status == "pending" }}")
@@ -775,6 +787,23 @@ private fun LiveRoomScreen(
                         style = MaterialTheme.typography.labelSmall)
                 }
 
+                if (gifts.isNotEmpty()) {
+                    Text(
+                        gifts.takeLast(3).joinToString("   ") { gift ->
+                            val emoji = when (gift.giftCode) {
+                                "heart" -> "❤️"
+                                "flower" -> "🌹"
+                                "star" -> "⭐"
+                                "fire" -> "🔥"
+                                else -> "👑"
+                            }
+                            "${gift.displayName} sent $emoji"
+                        },
+                        color = LiveAccent, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Divider(color = Color(0xFF292E2A))
                 Text("LIVE CHAT", color = LiveMuted, fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall,
@@ -830,6 +859,38 @@ private fun LiveRoomScreen(
                 }
             }
         }
+    }
+
+
+    if (showGiftPicker) {
+        AlertDialog(
+            onDismissRequest = { showGiftPicker = false },
+            title = { Text("Send a free gift") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("These are free reactions. No coins, purchases or payment provider are connected.",
+                        color = LiveMuted, style = MaterialTheme.typography.bodySmall)
+                    listOf("heart", "flower", "star", "fire", "crown").forEach { giftCode ->
+                        val label = when (giftCode) {
+                            "heart" -> "❤️  Heart"
+                            "flower" -> "🌹  Rose"
+                            "star" -> "⭐  Star"
+                            "fire" -> "🔥  Fire"
+                            else -> "👑  Crown"
+                        }
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching { repository.sendGift(credentials.sessionId, giftCode) }
+                                    .onSuccess { runCatching { repository.loadGifts(credentials.sessionId) }.onSuccess { gifts = it } }
+                                    .onFailure { actionError = it.message }
+                                showGiftPicker = false
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGiftPicker = false }) { Text("Close") } }
+        )
     }
 
     if (showGuests) {
