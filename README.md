@@ -14,7 +14,8 @@ SephLoop is a separate product and repository from SephChat.
 
 ## Supabase project
 
-- Project: `sephloop`
+- Project: `sephloop` (`kxodccihnrpokxncoifl`)
+- URL: `https://kxodccihnrpokxncoifl.supabase.co`
 - Region: `us-east-1`
 - Database: PostgreSQL 17.
 - Core tables: profiles, videos, follows, video_likes, comments, video_views, video_bookmarks, hashtags and video_hashtags.
@@ -51,9 +52,9 @@ The intended upload lifecycle is:
 5. The separate FFmpeg worker downloads the source, transcodes H.264/AAC MP4, creates a JPEG thumbnail, and writes the processed objects to B2.
 6. Published videos are returned through the authenticated video-feed service with short-lived playback and thumbnail URLs.
 
-The Android app must never call the private processing worker endpoint or contain its shared secret. B2 credentials and signing operations stay server-side.
+The authenticated `video-upload` and `video-feed` Edge Functions are deployed. They use the server-side B2 credentials to sign upload, playback and thumbnail URLs. The Android app never receives B2 application credentials or the Supabase service-role key.
 
-The Android video picker currently validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. The upload review UI is present; the Android-to-Edge-Function signing/completion flow still needs the exact deployed request/response contract. Social interaction code is present but still needs live testing against the hosted RLS policies.
+The Android video picker validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. Upload signing, direct B2 transfer and completion are connected to the deployed function contract. Social interaction code is present but still needs live testing with authenticated accounts.
 
 ## FFmpeg worker
 
@@ -86,9 +87,9 @@ See [worker/README.md](worker/README.md) for environment variables, local execut
 
 ### Still requiring backend integration or deployment
 
-- [ ] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
-- [ ] Android upload signing, direct B2 transfer progress and upload completion.
-- [ ] Deploy and configure the FFmpeg worker with real Supabase and B2 secrets.
+- [x] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
+- [x] Android upload signing, direct B2 transfer progress and upload completion.
+- [ ] Configure B2 secrets and deploy the FFmpeg worker to a persistent worker host.
 - [ ] Live verification of social interaction RLS policies and server-side count aggregation.
 - [ ] Creator profile pagination, avatar upload and richer creator analytics.
 - [ ] Inbox, notifications, moderation, reporting and safety controls.
