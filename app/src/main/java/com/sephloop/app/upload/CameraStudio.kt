@@ -183,13 +183,13 @@ fun CameraStudioScreen(
     LaunchedEffect(countdown) {
         if (countdown > 0) {
             delay(1000)
-            countdown -= 1
-            if (countdown == 0) beginStudioRecording(
+            if (countdown == 1) beginStudioRecording(
                 context, videoCapture, hasAudioPermission,
                 onRecording = { recording = it; recordingNow = true; starting = false },
                 onError = { error = it; starting = false },
                 onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { selected = it; clipCount += 1 }.onFailure { error = it.message } }
             )
+            countdown -= 1
         }
     }
 
