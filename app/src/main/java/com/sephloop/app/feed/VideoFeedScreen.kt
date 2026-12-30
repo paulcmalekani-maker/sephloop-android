@@ -242,7 +242,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
     LaunchedEffect(active, currentUserId) {
         if (active) player?.play() else player?.pause()
         val userId = currentUserId
-        if (active && userId != null && !viewRecorded) {
+        if (active && player != null && userId != null && !viewRecorded) {
             viewRecorded = true
             try {
                 repository.recordView(video.id, userId)
