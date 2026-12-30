@@ -15,7 +15,7 @@ Set these only in the worker host's secret manager:
 - `B2_APPLICATION_KEY`
 - Optional `POLL_INTERVAL_MS` (default 5000).
 
-The B2 application key should be restricted to the dedicated private bucket and have only the read/write capabilities needed by the worker.
+The B2 application key should be restricted to the dedicated private bucket and have the read, write and delete capabilities needed for upload, output verification and expired-source cleanup.
 
 ## Run locally
 
