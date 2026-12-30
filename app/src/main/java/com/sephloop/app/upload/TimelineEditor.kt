@@ -51,13 +51,13 @@ private data class DrawStroke(val points: List<Pair<Float, Float>>, val color: C
 /** TikTok-inspired multi-track editor. All timeline edits are exported into the final MP4. */
 @Composable
 fun TimelineEditorScreen(
-    initialVideo: SelectedVideo,
+    initialVideos: List<SelectedVideo>,
     onBack: () -> Unit,
     onContinue: (SelectedVideo, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var clips by remember(initialVideo.uri) { mutableStateOf(listOf(TimelineClip(initialVideo))) }
+    var clips by remember(initialVideos.map { it.uri }) { mutableStateOf(initialVideos.map { TimelineClip(it) }) }
     var selectedIndex by remember { mutableIntStateOf(0) }
     var caption by remember { mutableStateOf("") }
     var overlayText by remember { mutableStateOf("") }
@@ -84,7 +84,8 @@ fun TimelineEditorScreen(
             }
         }
     }
-    val active = clips.getOrNull(selectedIndex) ?: clips.first()
+    if (clips.isEmpty()) return@Column
+    val active = clips.getOrNull(selectedIndex.coerceIn(0, clips.lastIndex)) ?: clips.first()
     val player = remember(active.video.uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(active.video.uri))
