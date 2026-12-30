@@ -111,6 +111,7 @@ private fun SephLoopApp(
         checkingSession = true
         try {
             authenticated = withContext(Dispatchers.IO) {
+                SupabaseClientProvider.client.auth.awaitInitialization()
                 SupabaseClientProvider.client.auth.currentSessionOrNull() != null
             }
         } catch (_: Exception) {
