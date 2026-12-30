@@ -88,15 +88,22 @@ Deno.serve(async (req: Request) => {
 
     if (action === "messages") {
       const conversationId = String(body.conversation_id ?? "");
-      const { data, error } = await client.from("dm_messages").select("id,conversation_id,sender_id,body,created_at,read_at")
+      const { data, error } = await client.from("dm_messages")
+        .select("id,conversation_id,sender_id,body,created_at,read_at,message_type,media_path,media_mime,media_name,media_duration_ms")
         .eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(300);
       if (error) throw error;
+      const withMedia = await Promise.all((data ?? []).map(async (message) => {
+        if (!message.media_path) return message;
+        const { data: signed, error: signError } = await client.storage.from("dm-media").createSignedUrl(message.media_path, 3600);
+        if (signError) throw signError;
+        return { ...message, media_url: signed.signedUrl };
+      }));
       await client.from("dm_messages").update({ read_at: new Date().toISOString() })
         .eq("conversation_id", conversationId).neq("sender_id", me).is("read_at", null);
       await client.from("dm_conversation_settings").upsert({
         conversation_id: conversationId, user_id: me, last_read_at: new Date().toISOString()
       }, { onConflict: "conversation_id,user_id", ignoreDuplicates: false });
-      return reply(200, { messages: data ?? [] });
+      return reply(200, { messages: withMedia });
     }
 
     if (action === "send") {
@@ -110,6 +117,24 @@ Deno.serve(async (req: Request) => {
       return reply(200, { message: data });
     }
 
+    if (action === "send_media") {
+      const conversationId = String(body.conversation_id ?? "");
+      const mediaPath = String(body.media_path ?? "");
+      const mediaMime = String(body.media_mime ?? "");
+      const mediaName = String(body.media_name ?? "").slice(0, 180);
+      const mediaType = String(body.message_type ?? "");
+      const allowed = new Set(["image", "video", "audio", "gif", "sticker"]);
+      if (!allowed.has(mediaType) || !mediaPath.startsWith(conversationId + "/" + me + "/")) return reply(400, { error: "invalid_attachment" });
+      if (!["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/quicktime","audio/mp4","audio/mpeg","audio/ogg","audio/webm"].includes(mediaMime)) return reply(400, { error: "unsupported_media_type" });
+      const { data, error } = await client.from("dm_messages").insert({
+        conversation_id: conversationId, sender_id: me, body: null, message_type: mediaType,
+        media_path: mediaPath, media_mime: mediaMime, media_name: mediaName
+      }).select("id,conversation_id,sender_id,body,created_at,read_at,message_type,media_path,media_mime,media_name,media_duration_ms").single();
+      if (error) throw error;
+      const { data: signed, error: signError } = await client.storage.from("dm-media").createSignedUrl(mediaPath, 3600);
+      if (signError) throw signError;
+      return reply(200, { message: { ...data, media_url: signed.signedUrl } });
+    }
     if (action === "delete_message") {
       const messageId = String(body.message_id ?? "");
       const { data, error } = await client.from("dm_messages").delete()
