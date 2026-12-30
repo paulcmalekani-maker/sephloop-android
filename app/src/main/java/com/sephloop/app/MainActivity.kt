@@ -55,6 +55,7 @@ private enum class AppDestination(val label: String) {
 
 class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
+    private var authIntentVersion by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     SephLoopApp(
                         passwordRecoveryRequested = passwordRecoveryRequested,
+                        authIntentVersion = authIntentVersion,
                         onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
                     )
                 }
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleAuthIntent(intent: Intent?) {
+        authIntentVersion += 1
         val uri = intent?.data
         passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
             uri?.fragment?.contains("type=recovery") == true
@@ -95,12 +98,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SephLoopApp(
     passwordRecoveryRequested: Boolean,
+    authIntentVersion: Int,
     onPasswordRecoveryComplete: () -> Unit
 ) {
     var authenticated by remember { mutableStateOf(false) }
     var checkingSession by remember { mutableStateOf(!passwordRecoveryRequested) }
 
-    LaunchedEffect(passwordRecoveryRequested) {
+    LaunchedEffect(passwordRecoveryRequested, authIntentVersion) {
         if (passwordRecoveryRequested) return@LaunchedEffect
         checkingSession = true
         try {
