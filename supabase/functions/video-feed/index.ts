@@ -91,7 +91,7 @@ Deno.serve(async (request) => {
       }
     }
 
-    const videoColumns = "id,user_id,caption,storage_key,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at";
+    const videoColumns = "id,user_id,caption,storage_key,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at,sound_id";
     let page: Record<string, unknown>[] = [];
     let hasMore = false;
     let nextCursor: string | null = null;
