@@ -222,3 +222,6 @@ begin
   alter publication supabase_realtime add table public.live_gifts;
 exception when duplicate_object then null;
 end $$;
+
+alter table public.live_guest_requests
+  add column if not exists is_muted boolean not null default false;
