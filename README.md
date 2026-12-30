@@ -18,7 +18,7 @@ SephLoop is a separate product and repository from SephChat.
 - URL: `https://kxodccihnrpokxncoifl.supabase.co`
 - Region: `us-east-1`
 - Database: PostgreSQL 17.
-- Core tables: profiles, videos, follows, video_likes, comments, video_views, bookmarks, hashtags, video_hashtags and notifications.
+- Core tables: profiles, videos, follows, follow_requests, video_likes, comments, video_views, bookmarks, hashtags, video_hashtags and notifications.
 - Public tables have row-level security enabled.
 - New Auth users receive a profile row through the auth bootstrap trigger.
 
@@ -76,7 +76,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [x] Database-enforced creator privacy: public videos from private profiles are hidden from non-followers by video-table RLS.
 - [x] Creator video library with owner-confirmed deletion and B2 source/processed-object cleanup.
 - [x] Creator username search, trending-video discovery and public creator profile preview.
-- [x] Follow/unfollow actions on creator profiles.
+- [x] Follow/unfollow actions on creator profiles, including private-account follow requests and owner approval/rejection.
 - [x] Public published-video metadata query with loading, empty, error, retry and offset pagination.
 - [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
 - [x] Like/unlike, threaded comment replies, bookmark toggles, notifications and idempotent view-event client operations.
@@ -138,7 +138,7 @@ See [B2 and worker deployment](docs/storage-setup.md). Production credentials ar
 
 ### Account privacy
 
-The `is_private` profile setting is enforced by the `videos` table's row-level security policy. A private creator's videos are visible to that creator and existing followers, even if an individual video is marked public. The current follow model still allows immediate follows; follow-request approval for private accounts is not yet implemented.
+The `is_private` profile setting is enforced by the `videos` table's row-level security policy. A private creator's videos are visible to that creator and existing followers, even if an individual video is marked public. Following a private account creates a pending request. The creator can accept or decline requests from their own Profile screen; acceptance creates the follow relationship in the database, while rejection leaves the requester unfollowed. Direct follow inserts are restricted to public accounts.
 
 ### Playback and engagement reliability
 
