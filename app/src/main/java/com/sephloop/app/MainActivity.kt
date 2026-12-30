@@ -365,7 +365,8 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> InboxScreen()
             AppDestination.PROFILE -> ProfileScreen(
-                onSignOut = requestSignOut
+                onSignOut = requestSignOut,
+                onCreatorSelected = { selectedCreator = it }
             )
         }
         signOutError?.let {
