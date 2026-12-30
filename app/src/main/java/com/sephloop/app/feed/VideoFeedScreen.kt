@@ -250,6 +250,9 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         }
     }
 
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
     DisposableEffect(lifecycleOwner, player, active) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -259,10 +262,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            player?.release()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
