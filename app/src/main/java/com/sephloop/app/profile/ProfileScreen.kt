@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PersonAddAlt1
@@ -183,7 +184,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
             uploading = true
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("Could not read the selected story.")
+                    ?: throw IllegalStateException("Could not read the selected story.")
                 require(bytes.size <= 10 * 1024 * 1024) { "Choose an image smaller than 10 MB." }
                 val path = "$id/story-${UUID.randomUUID()}.jpg"
                 val bucket = SupabaseClientProvider.client.storage.from("profile-media")
@@ -449,7 +450,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                             val icon = when (tab) {
                                 CreatorTab.VIDEOS -> Icons.Outlined.GridOn
                                 CreatorTab.REPOSTS -> Icons.Outlined.Repeat
-                                CreatorTab.LIKED -> Icons.Outlined.PersonAddAlt1
+                                CreatorTab.LIKED -> Icons.Outlined.FavoriteBorder
                                 CreatorTab.SAVED -> Icons.Outlined.BookmarkBorder
                             }
                             Icon(icon, tab.label, tint = if (selectedTab == tab) ProfileAccent else ProfileMuted)
