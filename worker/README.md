@@ -44,3 +44,6 @@ Deploy one or more replicas on a persistent worker service. The database claim f
 - Failed jobs are returned to pending until the queue's three-attempt limit is reached.
 - Monitor container logs and Supabase Edge/Postgres logs. Configure restart-on-failure at the hosting provider.
 - This worker expects `claim_video_processing_job()`, `complete_video_processing_job()` and `fail_video_processing_job()` RPCs, plus the `video_processing_jobs` / `videos` columns documented in the repository's backend migrations. Apply the tracked migrations to the hosted project before deploying this worker. The completion and failure RPCs update the video and queue state atomically.
+
+
+- Expired uploads are cleaned up from B2 before their database rows are marked failed. If B2 is temporarily unavailable, the worker leaves the row eligible for another cleanup attempt.
