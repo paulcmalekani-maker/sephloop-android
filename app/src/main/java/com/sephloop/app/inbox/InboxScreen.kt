@@ -604,6 +604,7 @@ private fun DirectChatScreen(
         audioRecorder?.release(); audioRecorder = null; recordingVoice = false
         if (file != null && file.exists() && file.length() > 0) onSendVoiceNote(file)
     }
+    DisposableEffect(Unit) { onDispose { runCatching { audioRecorder?.stop() }; audioRecorder?.release() } }
     var menu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<String?>(null) }
     val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
@@ -617,7 +618,7 @@ private fun DirectChatScreen(
             Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 42)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username, fontWeight = FontWeight.SemiBold)
-                Text("@${conversation.otherProfile.username}", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                Text(if (conversation.isGroup) "Group chat" else "@${conversation.otherProfile.username}", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
             }
             Box {
                 IconButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.headlineMedium) }
