@@ -110,19 +110,10 @@ Deno.serve(async (req: Request) => {
         ? await admin.from("profiles").select("id,username,display_name,avatar_url").in("id", ids)
         : { data: [] };
       const profileMap = new Map((profiles ?? []).map((p: Record<string, any>) => [p.id, p]));
-      const sessions = await Promise.all(visible.map(async (row: Record<string, any>) => {
-        let viewerCount = Number(row.viewer_count ?? 0);
-        if (roomService) {
-          try {
-            const participants = await roomService.listParticipants(row.room_name);
-            const { count: guests } = await admin.from("live_guest_requests")
-              .select("id", { count: "exact", head: true })
-              .eq("live_session_id", row.id).eq("status", "approved");
-            viewerCount = Math.max(0, participants.length - 1 - (guests ?? 0));
-            await admin.from("live_sessions").update({ viewer_count: viewerCount }).eq("id", row.id);
-          } catch { /* A room may be between creation and first publisher join. */ }
-        }
-        return { ...row, viewer_count: viewerCount, creator: profileMap.get(row.creator_id) ?? null };
+      const sessions = visible.map((row: Record<string, any>) => ({
+        ...row,
+        viewer_count: Number(row.viewer_count ?? 0),
+        creator: profileMap.get(row.creator_id) ?? null,
       }));
       return reply(200, { live_sessions: sessions });
     }
@@ -302,23 +293,36 @@ Deno.serve(async (req: Request) => {
         ? await admin.from("profiles").select("id,username,display_name,avatar_url").in("id", ids)
         : { data: [] };
       const profileMap = new Map((profiles ?? []).map((p: Record<string, any>) => [p.id, p]));
+      return reply(200, {
+        comments: (data ?? []).reverse().map((c: Record<string, any>) => ({
+          ...c, profile: profileMap.get(c.user_id) ?? null,
+        })),
+      });
+    }
+
+    if (action === "live_stats") {
+      const session = await getSession(String(body.live_session_id ?? ""));
+      await assertCanView(session);
       let viewerCount = Number(session.viewer_count ?? 0);
-      if (roomService) {
+      let reactionCount = Number(session.reaction_count ?? 0);
+      if (session.creator_id === me && roomService) {
         try {
           const participants = await roomService.listParticipants(session.room_name);
           const { count: guests } = await admin.from("live_guest_requests")
             .select("id", { count: "exact", head: true })
             .eq("live_session_id", session.id).eq("status", "approved");
           viewerCount = Math.max(0, participants.length - 1 - (guests ?? 0));
-          await admin.from("live_sessions").update({ viewer_count: viewerCount }).eq("id", session.id);
-        } catch { /* Room may have just ended. */ }
+          const { count: reactions } = await admin.from("live_reactions")
+            .select("id", { count: "exact", head: true }).eq("live_session_id", session.id);
+          reactionCount = reactions ?? reactionCount;
+          await admin.from("live_sessions").update({
+            viewer_count: viewerCount, reaction_count: reactionCount,
+          }).eq("id", session.id);
+        } catch (statsError) {
+          console.warn("Could not refresh Live audience stats", statsError);
+        }
       }
-      const { count: reactionCount } = await admin.from("live_reactions")
-        .select("id", { count: "exact", head: true }).eq("live_session_id", session.id);
-      return reply(200, {
-        comments: (data ?? []).reverse().map((c: Record<string, any>) => ({ ...c, profile: profileMap.get(c.user_id) ?? null })),
-        viewer_count: viewerCount, reaction_count: reactionCount ?? 0,
-      });
+      return reply(200, { viewer_count: viewerCount, reaction_count: reactionCount });
     }
 
     if (action === "react") {
