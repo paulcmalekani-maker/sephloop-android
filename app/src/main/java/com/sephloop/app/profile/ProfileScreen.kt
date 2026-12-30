@@ -54,6 +54,7 @@ import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.from
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
