@@ -62,6 +62,9 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
+    var hasMore by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var loadMoreError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refreshKey) {
         loading = true
@@ -76,6 +79,8 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
             }
             profile = result.first
             videos = result.second
+            hasMore = result.second.size == 30
+            loadMoreError = null
         } catch (exception: Exception) {
             error = exception.message?.takeIf { it.isNotBlank() }
                 ?: "Unable to load the video feed."
@@ -126,12 +131,49 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
             }
             else -> {
                 val pagerState = rememberPagerState(pageCount = { videos.size })
-                VerticalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                    key = { page -> videos[page].id }
-                ) { page ->
-                    VideoFeedItem(video = videos[page], active = pagerState.currentPage == page)
+                LaunchedEffect(pagerState.currentPage, videos.size) {
+                    if (
+                        hasMore &&
+                        !loadingMore &&
+                        videos.size >= 30 &&
+                        pagerState.currentPage >= videos.size - 5
+                    ) {
+                        loadingMore = true
+                        loadMoreError = null
+                        try {
+                            val nextPage = withContext(Dispatchers.IO) {
+                                VideoFeedRepository().getPublicFeed(offset = videos.size)
+                            }
+                            videos = videos + nextPage
+                            hasMore = nextPage.size == 30
+                        } catch (exception: Exception) {
+                            loadMoreError = exception.message ?: "Unable to load more videos."
+                        } finally {
+                            loadingMore = false
+                        }
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VerticalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        key = { page -> videos[page].id }
+                    ) { page ->
+                        VideoFeedItem(video = videos[page], active = pagerState.currentPage == page)
+                    }
+                    if (loadingMore) {
+                        Text(
+                            "Loading more videos…",
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                            color = Color.White
+                        )
+                    }
+                    loadMoreError?.let {
+                        TextButton(
+                            onClick = { refreshKey++ },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                        ) { Text("Couldn't load more · Refresh", color = Color.White) }
+                    }
                 }
             }
         }
