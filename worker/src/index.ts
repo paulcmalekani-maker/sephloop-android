@@ -36,7 +36,10 @@ const required = (name: string): string => {
 const supabaseUrl = required("SUPABASE_URL").replace(/\/$/, "");
 const serviceKey = required("SUPABASE_SERVICE_ROLE_KEY");
 const bucket = required("B2_BUCKET");
-const pollMs = Number(process.env.POLL_INTERVAL_MS ?? 5000);
+const configuredPollMs = Number(process.env.POLL_INTERVAL_MS ?? 5000);
+const pollMs = Number.isFinite(configuredPollMs)
+  ? Math.max(1000, Math.min(60000, configuredPollMs))
+  : 5000;
 const maxInputBytes = 500 * 1024 * 1024;
 
 const s3 = new S3Client({
