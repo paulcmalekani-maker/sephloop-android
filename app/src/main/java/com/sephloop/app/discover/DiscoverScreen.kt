@@ -29,6 +29,8 @@ import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.SupabaseClientProvider
+import com.sephloop.app.data.Video
+import com.sephloop.app.data.VideoFeedRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -124,11 +126,13 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
     var following by remember(profile.id) { mutableStateOf(false) }
     var loadingFollow by remember(profile.id) { mutableStateOf(true) }
     var followError by remember(profile.id) { mutableStateOf<String?>(null) }
+    var creatorVideos by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
 
     LaunchedEffect(profile.id) {
         try {
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
+            creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
             if (userId != null && userId != profile.id) {
                 following = FollowRepository().isFollowing(userId, profile.id)
             }
@@ -172,10 +176,18 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
             }
         }
         followError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Text("Creator profile", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Public videos will appear here as the creator publishes them.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Videos · ${creatorVideos.size}", style = MaterialTheme.typography.titleMedium)
+        if (creatorVideos.isEmpty()) {
+            Text("No public videos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            creatorVideos.take(10).forEach { video ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(video.caption?.takeIf { it.isNotBlank() } ?: "Video", style = MaterialTheme.typography.titleSmall)
+                        Text("${video.durationSeconds.toInt()} seconds", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
     }
 }
