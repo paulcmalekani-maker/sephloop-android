@@ -11,7 +11,8 @@ import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.seconds
 
 data class CreatorPlaylist(val id: String, val title: String, val description: String?, val isPublic: Boolean, val videoCount: Int)
-data class CreatorStory(val id: String, val mediaUrl: String, val caption: String?, val createdAt: String)
+data class CreatorStory(val id: String, val mediaUrl: String, val caption: String?, val createdAt: String, val mediaType: String = "image")
+data class CreatorDailyAnalytics(val day: String, val videoViews: Long, val videoLikes: Long, val profileViews: Long, val newFollowers: Long)
 data class CreatorHighlight(val id: String, val title: String, val coverUrl: String?, val stories: List<CreatorStory>)
 data class CreatorAnalytics(
     val videoViews: Long = 0,
@@ -163,10 +164,10 @@ class CreatorProfileRepository {
             val media = if (key != null) client.storage.from("story-media")
                 .createSignedUrl(path = key, expiresIn = 86400.seconds)
             else it.string("media_url")
-            CreatorStory(it.string("id"), media, it.nullString("caption"), it.string("created_at"))
+            CreatorStory(it.string("id"), media, it.nullString("caption"), it.string("created_at"), it.nullString("media_type") ?: "image")
         }
 
-    suspend fun addStory(userId: String, storageKey: String, caption: String?) {
+    suspend fun addStory(userId: String, storageKey: String, caption: String?, mediaType: String = "image") {
         client.from("creator_stories").insert(buildJsonObject {
             put("user_id", userId); put("media_url", "private://story-media/$storageKey")
             put("storage_key", storageKey)
@@ -213,6 +214,68 @@ class CreatorProfileRepository {
             put("user_id", userId); put("video_id", videoId)
         })
     }
+
+    suspend fun updatePlaylist(playlistId: String, title: String, description: String?, isPublic: Boolean) {
+        require(title.trim().length in 1..60) { "Playlist name must be 1–60 characters." }
+        client.from("creator_playlists").update({
+            set("title", title.trim()); set("description", description?.trim()?.ifBlank { null })
+            set("is_public", isPublic); set("updated_at", java.time.Instant.now().toString())
+        }) { filter { eq("id", playlistId) } }
+    }
+
+    suspend fun deletePlaylist(playlistId: String) {
+        client.from("creator_playlists").delete { filter { eq("id", playlistId) } }
+    }
+
+    suspend fun removeVideoFromPlaylist(playlistId: String, videoId: String) {
+        client.from("creator_playlist_videos").delete {
+            filter { eq("playlist_id", playlistId); eq("video_id", videoId) }
+        }
+    }
+
+    suspend fun reorderPlaylist(playlistId: String, videoIds: List<String>) {
+        videoIds.distinct().forEachIndexed { index, videoId ->
+            client.from("creator_playlist_videos").update({ set("position", index) }) {
+                filter { eq("playlist_id", playlistId); eq("video_id", videoId) }
+            }
+        }
+    }
+
+    suspend fun renameHighlight(highlightId: String, title: String) {
+        require(title.trim().length in 1..40) { "Highlight name must be 1–40 characters." }
+        client.from("creator_story_highlights").update({ set("title", title.trim()) }) {
+            filter { eq("id", highlightId) }
+        }
+    }
+
+    suspend fun deleteHighlight(highlightId: String) {
+        client.from("creator_story_highlights").delete { filter { eq("id", highlightId) } }
+    }
+
+    suspend fun removeStoryFromHighlight(highlightId: String, storyId: String) {
+        client.from("creator_story_highlight_items").delete {
+            filter { eq("highlight_id", highlightId); eq("story_id", storyId) }
+        }
+    }
+
+    suspend fun deleteStory(storyId: String) {
+        client.from("creator_stories").delete { filter { eq("id", storyId) } }
+    }
+
+    suspend fun loadDailyAnalytics(userId: String, startDate: String, endDate: String): List<CreatorDailyAnalytics> {
+        return client.from("creator_analytics_daily").select {
+            filter { eq("user_id", userId); gte("day", startDate); lte("day", endDate) }
+        }.decodeList<JsonObject>().map { row ->
+            CreatorDailyAnalytics(
+                row.string("day"),
+                row["video_views"]?.toString()?.toLongOrNull() ?: 0L,
+                row["video_likes"]?.toString()?.toLongOrNull() ?: 0L,
+                row["profile_views"]?.toString()?.toLongOrNull() ?: 0L,
+                row["new_followers"]?.toString()?.toLongOrNull() ?: 0L
+            )
+        }.sortedBy { it.day }
+    }
+
 }
 
 private fun JsonObject.string(key: String): String =
