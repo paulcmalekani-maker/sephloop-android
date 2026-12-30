@@ -317,14 +317,12 @@ class LiveSessionRepository(
                 senderId = row.string("sender_id"),
                 giftCode = row.string("gift_code"),
                 displayName = profile.nullableString("display_name")?.takeIf { it.isNotBlank() }
-                    ?: profile.string("username", "Viewer"),
-                username = profile.string("username")
+                    ?: row.string("sender_name", profile.string("username", "Viewer")),
+                username = profile.nullableString("username")?.takeIf { it.isNotBlank() }
+                    ?: row.string("sender_username")
             )
         }
     }
-
-    fun observeLiveGifts(sessionId: String): Flow<Unit> =
-        observeLiveTable("live-gifts:$sessionId", "live_gifts", sessionId)
 
     suspend fun hideComment(sessionId: String, commentId: String) {
         social("hide_comment", sessionId) { put("comment_id", commentId) }
