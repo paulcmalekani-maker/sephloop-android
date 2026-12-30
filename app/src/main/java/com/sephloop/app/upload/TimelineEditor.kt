@@ -143,7 +143,7 @@ fun TimelineEditorScreen(
             }
             Canvas(Modifier.fillMaxSize().pointerInput(drawingEnabled, eraseMode) {
                 if (drawingEnabled) detectDragGestures(
-                    onDragStart = { currentPoints = listOf(it.x / size.width, it.y / size.height) },
+                    onDragStart = { currentPoints = listOf(it.x / size.width to it.y / size.height) },
                     onDrag = { change, _ ->
                         currentPoints = currentPoints + (change.position.x / size.width to change.position.y / size.height)
                     },
