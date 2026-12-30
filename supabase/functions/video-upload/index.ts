@@ -101,6 +101,16 @@ Deno.serve(async (request) => {
         ContentType: mime,
       });
       const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 600 });
+      let coverStorageKey: string | null = null;
+      let coverUploadUrl: string | null = null;
+      if (body.has_custom_cover === true) {
+        coverStorageKey = `videos/${userData.user.id}/${videoId}/custom-cover.jpg`;
+        coverUploadUrl = await getSignedUrl(
+          s3,
+          new PutObjectCommand({ Bucket: bucket, Key: coverStorageKey, ContentType: "image/jpeg" }),
+          { expiresIn: 600 },
+        );
+      }
 
       const { error: insertError } = await admin.from("videos").insert({
         id: videoId,
@@ -114,6 +124,7 @@ Deno.serve(async (request) => {
         mime_type: mime,
         upload_expires_at: expiresAt,
         sound_id: soundId,
+        thumbnail_storage_key: coverStorageKey,
       });
       if (insertError) {
         console.error("video row insert failed", insertError);
@@ -124,6 +135,7 @@ Deno.serve(async (request) => {
         video_id: videoId,
         storage_key: storageKey,
         upload_url: uploadUrl,
+        cover_upload_url: coverUploadUrl,
         required_headers: { "Content-Type": mime },
         expires_in: 600,
         upload_expires_at: expiresAt,
@@ -136,7 +148,7 @@ Deno.serve(async (request) => {
 
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
+        .select("id,user_id,storage_key,thumbnail_storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
@@ -164,6 +176,16 @@ Deno.serve(async (request) => {
         if (rejectError) throw rejectError;
         await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
         return json(400, { error: "content_type_mismatch" });
+      }
+
+      if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
+        const cover = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }));
+        if (!Number.isSafeInteger(Number(cover.ContentLength)) || Number(cover.ContentLength) < 1 ||
+            Number(cover.ContentLength) > 5 * 1024 * 1024 ||
+            (cover.ContentType ?? "").toLowerCase() !== "image/jpeg") {
+          await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }));
+          return json(400, { error: "invalid_custom_cover" });
+        }
       }
 
       const completedAt = new Date().toISOString();
