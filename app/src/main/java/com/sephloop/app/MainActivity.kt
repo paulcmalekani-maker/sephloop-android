@@ -45,6 +45,7 @@ import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
 import com.sephloop.app.feed.VideoFeedScreen
+import com.sephloop.app.inbox.InboxScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
@@ -236,10 +237,7 @@ private fun HomeShell(onSignedOut: () -> Unit) {
             AppDestination.HOME -> VideoFeedScreen(onSignOut = requestSignOut)
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.CREATE -> Unit
-            AppDestination.INBOX -> PlaceholderScreen(
-                title = "Inbox",
-                subtitle = "Your notifications and conversations will appear here."
-            )
+            AppDestination.INBOX -> InboxScreen()
             AppDestination.PROFILE -> ProfileScreen(
                 onSignOut = requestSignOut
             )
