@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.FollowRepository
+import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
@@ -43,6 +44,19 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
     var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var trendingVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var trendingLoading by remember { mutableStateOf(true) }
+    var trendingError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            trendingVideos = VideoFeedRepository().getFeed(FeedMode.TRENDING, pageSize = 8).videos
+        } catch (exception: Exception) {
+            trendingError = exception.message ?: "Trending videos are unavailable."
+        } finally {
+            trendingLoading = false
+        }
+    }
 
     LaunchedEffect(query) {
         val term = query.trim()
@@ -81,10 +95,55 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
         when {
             loading -> CircularProgressIndicator()
             error != null -> Text(error ?: "Search failed.", color = MaterialTheme.colorScheme.error)
-            query.isBlank() -> Text(
-                "Search for creators by username.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            query.isBlank() -> {
+                Text("Trending videos", style = MaterialTheme.typography.titleLarge)
+                when {
+                    trendingLoading -> CircularProgressIndicator()
+                    trendingError != null -> Text(
+                        trendingError ?: "Trending videos are unavailable.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    trendingVideos.isEmpty() -> Text(
+                        "Popular videos will appear here as creators publish.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> trendingVideos.forEach { video ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text(
+                                    video.caption?.takeIf { it.isNotBlank() } ?: "A new video",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    (video.creator?.displayName?.takeIf { it.isNotBlank() }
+                                        ?: video.creator?.username?.let { "@$it" }
+                                        ?: "SephLoop creator") +
+                                        " · " + video.viewCount + " views",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                video.creator?.let { creator ->
+                                    TextButton(onClick = {
+                                        onCreatorSelected(
+                                            Profile(
+                                                id = creator.id,
+                                                username = creator.username,
+                                                displayName = creator.displayName,
+                                                avatarUrl = creator.avatarUrl
+                                            )
+                                        )
+                                    }) { Text("View creator") }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Or search for creators by username.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             results.isEmpty() -> Text(
                 "No creators found.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
