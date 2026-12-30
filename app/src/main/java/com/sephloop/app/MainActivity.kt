@@ -196,7 +196,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(profileUsername) {
         val username = profileUsername?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        runCatching { ProfileRepository().searchCreators(username, 1).firstOrNull() }
+        runCatching { ProfileRepository().searchCreators(username, 20).firstOrNull { it.username.equals(username, ignoreCase = true) } }
             .getOrNull()?.let { selectedCreator = it }
     }
     val requestSignOut: () -> Unit = {
