@@ -266,3 +266,10 @@ for select to authenticated using (
     where m.live_session_id = live_gifts.live_session_id and m.user_id = (select auth.uid())
   )
 );
+
+alter table public.live_comments
+  add column if not exists sender_name text not null default 'Viewer',
+  add column if not exists sender_username text not null default '';
+alter table public.live_gifts
+  add column if not exists sender_name text not null default 'Viewer',
+  add column if not exists sender_username text not null default '';
