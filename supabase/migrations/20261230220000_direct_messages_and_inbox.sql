@@ -410,10 +410,10 @@ end $$;
 -- Group membership must remain the authorization source; a creator removed from a group must lose access.
 drop policy if exists "Group creator can add members" on public.dm_conversation_members;
 create policy "Group owners can add members" on public.dm_conversation_members for insert to authenticated
-with check (user_id=(select auth.uid()) or exists(
- select 1 from public.dm_conversation_members mine where mine.conversation_id=dm_conversation_members.conversation_id
- and mine.user_id=(select auth.uid()) and mine.role in ('owner','admin')
-));
+with check (
+ (user_id=(select auth.uid()) and exists(select 1 from public.dm_conversations c where c.id=conversation_id and c.conversation_type='group' and c.requested_by=(select auth.uid())))
+ or (user_id<>(select auth.uid()) and exists(select 1 from public.dm_conversation_members mine where mine.conversation_id=dm_conversation_members.conversation_id and mine.user_id=(select auth.uid()) and mine.role in ('owner','admin')))
+);
 drop policy if exists "Conversation participants can view conversations" on public.dm_conversations;
 create policy "Conversation participants can view conversations" on public.dm_conversations for select to authenticated
 using ((conversation_type='direct' and (select auth.uid()) in (participant_low,participant_high))
