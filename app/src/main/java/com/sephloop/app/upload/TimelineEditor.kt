@@ -1,0 +1,320 @@
+package com.sephloop.app.upload
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+private data class TimelineClip(
+    val video: SelectedVideo,
+    val start: Float = 0f,
+    val end: Float = video.durationMs / 1000f,
+    val speed: Float = 1f,
+    val muted: Boolean = false
+)
+
+private data class DrawStroke(val points: List<Pair<Float, Float>>, val color: Color, val width: Float)
+
+/** TikTok-inspired multi-track editor. All timeline edits are exported into the final MP4. */
+@Composable
+fun TimelineEditorScreen(
+    initialVideo: SelectedVideo,
+    onBack: () -> Unit,
+    onContinue: (SelectedVideo, String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var clips by remember(initialVideo.uri) { mutableStateOf(listOf(TimelineClip(initialVideo))) }
+    var selectedIndex by remember { mutableIntStateOf(0) }
+    var caption by remember { mutableStateOf("") }
+    var overlayText by remember { mutableStateOf("") }
+    var fontChoice by remember { mutableStateOf(0) }
+    var textSize by remember { mutableFloatStateOf(42f) }
+    var sticker by remember { mutableStateOf("") }
+    var drawingEnabled by remember { mutableStateOf(false) }
+    var eraseMode by remember { mutableStateOf(false) }
+    var strokes by remember { mutableStateOf(listOf<DrawStroke>()) }
+    var currentPoints by remember { mutableStateOf(listOf<Pair<Float, Float>>()) }
+    var coverSecond by remember { mutableFloatStateOf(0f) }
+    var exporting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var toolTab by remember { mutableStateOf("Clips") }
+
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        scope.launch {
+            val added = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri -> runCatching { inspectTimelineVideo(context, uri) }.getOrNull() }
+            }
+            if (added.isNotEmpty()) {
+                clips = clips + added.map { TimelineClip(it) }
+                selectedIndex = clips.size - added.size
+            }
+        }
+    }
+    val active = clips.getOrNull(selectedIndex) ?: clips.first()
+    val player = remember(active.video.uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(active.video.uri))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            prepare()
+            playWhenReady = false
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF08090B)).padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("Cancel", color = Color.White) }
+            Spacer(Modifier.weight(1f))
+            Text("Edit video", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.weight(1f))
+            TextButton(enabled = !exporting, onClick = {
+                exporting = true
+                error = null
+                scope.launch {
+                    try {
+                        val overlay = withContext(Dispatchers.IO) {
+                            createTimelineOverlay(context, overlayText, fontChoice, textSize, sticker, strokes)
+                        }
+                        val edits = clips.map { c ->
+                            ClipEdit(c.video.uri, (c.start * 1000).toLong(), (c.end * 1000).toLong(), c.speed, c.muted)
+                        }
+                        val result = VideoEditor(context).exportSequence(edits, overlay)
+                        val cover = withContext(Dispatchers.IO) { saveCoverFrame(context, result.uri, coverSecond) }
+                        onContinue(result.copy(coverUri = cover), caption)
+                    } catch (e: Exception) {
+                        error = e.message ?: "Unable to export this edit."
+                    } finally { exporting = false }
+                }
+            }) { Text(if (exporting) "Exporting…" else "Next", color = Color(0xFFFF3158)) }
+        }
+
+        Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx -> PlayerView(ctx).apply { useController = true; this.player = player } },
+                update = { it.player = player }
+            )
+            if (overlayText.isNotBlank() || sticker.isNotBlank()) {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (sticker.isNotBlank()) Text(sticker, style = MaterialTheme.typography.displayMedium)
+                    if (overlayText.isNotBlank()) Text(
+                        overlayText,
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = when(fontChoice) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif }
+                    )
+                }
+            }
+            Canvas(Modifier.fillMaxSize().pointerInput(drawingEnabled, eraseMode) {
+                if (drawingEnabled) detectDragGestures(
+                    onDragStart = { currentPoints = listOf(it.x / size.width, it.y / size.height) },
+                    onDrag = { change, _ ->
+                        currentPoints = currentPoints + (change.position.x / size.width to change.position.y / size.height)
+                    },
+                    onDragEnd = {
+                        if (eraseMode) strokes = strokes.dropLast(1)
+                        else if (currentPoints.size > 1) strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f)
+                        currentPoints = emptyList()
+                    }
+                )
+            }) {
+                (strokes + listOfNotNull(if (currentPoints.isNotEmpty()) DrawStroke(currentPoints, Color(0xFFFF3158), 7f) else null)).forEach { stroke ->
+                    val p = Path()
+                    stroke.points.forEachIndexed { i, point ->
+                        val x = point.first * size.width
+                        val y = point.second * size.height
+                        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                    }
+                    drawPath(p, stroke.color, style = Stroke(stroke.width, cap = StrokeCap.Round))
+                }
+            }
+        }
+
+        Text("TIMELINE · ${clips.size} clips", color = Color.White, style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            itemsIndexed(clips) { index, clip ->
+                Surface(
+                    color = if (selectedIndex == index) Color(0xFF46202B) else Color(0xFF1B1D22),
+                    shape = RoundedCornerShape(10.dp),
+                    onClick = { selectedIndex = index }
+                ) {
+                    Column(Modifier.width(104.dp).padding(9.dp)) {
+                        Text("Clip ${index + 1}", color = Color.White)
+                        Text("${clip.start.toInt()}–${clip.end.toInt()}s · ${clip.speed}x",
+                            color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            item {
+                OutlinedButton(onClick = { gallery.launch("video/*") }) { Text("+ Add clips") }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            listOf("Clips", "Text", "Stickers", "Draw", "Cover").forEach { tab ->
+                FilterChip(selected = toolTab == tab, onClick = { toolTab = tab }, label = { Text(tab) })
+            }
+        }
+        when (toolTab) {
+            "Clips" -> Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
+                Text("Trim start · ${active.start.toInt()}s", color = Color.White)
+                Slider(value = active.start.coerceIn(0f, (active.end - 0.2f).coerceAtLeast(0f)),
+                    onValueChange = { v -> clips = clips.toMutableList().also { it[selectedIndex] = active.copy(start = v) } },
+                    valueRange = 0f..(active.video.durationMs / 1000f).coerceAtLeast(0.2f))
+                Text("Trim end · ${active.end.toInt()}s", color = Color.White)
+                Slider(value = active.end.coerceIn((active.start + 0.2f), active.video.durationMs / 1000f),
+                    onValueChange = { v -> clips = clips.toMutableList().also { it[selectedIndex] = active.copy(end = v) } },
+                    valueRange = 0f..(active.video.durationMs / 1000f).coerceAtLeast(0.2f))
+                Text("Playback speed · ${active.speed}x", color = Color.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f).forEach { speed ->
+                        FilterChip(selected = active.speed == speed, onClick = {
+                            clips = clips.toMutableList().also { it[selectedIndex] = active.copy(speed = speed) }
+                        }, label = { Text("${speed}x") })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mute clip audio", color = Color.White, modifier = Modifier.weight(1f))
+                    Switch(active.muted, onCheckedChange = { v ->
+                        clips = clips.toMutableList().also { it[selectedIndex] = active.copy(muted = v) }
+                    })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { if (clips.size > 1) { clips = clips.filterIndexed { i, _ -> i != selectedIndex }; selectedIndex = (selectedIndex - 1).coerceAtLeast(0) } }) { Text("Remove clip") }
+                    OutlinedButton(onClick = { if (selectedIndex > 0) { val list = clips.toMutableList(); val a = list[selectedIndex - 1]; list[selectedIndex - 1] = list[selectedIndex]; list[selectedIndex] = a; clips = list; selectedIndex-- } }) { Text("Move left") }
+                    OutlinedButton(onClick = { if (selectedIndex < clips.lastIndex) { val list = clips.toMutableList(); val a = list[selectedIndex + 1]; list[selectedIndex + 1] = list[selectedIndex]; list[selectedIndex] = a; clips = list; selectedIndex++ } }) { Text("Move right") }
+                }
+            }
+            "Text" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(overlayText, { overlayText = it }, label = { Text("Text overlay") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Sans", "Serif", "Mono").forEachIndexed { i, name -> FilterChip(fontChoice == i, { fontChoice = i }, { Text(name) }) }
+                }
+                Text("Text size · ${textSize.toInt()}", color = Color.White)
+                Slider(textSize, { textSize = it }, valueRange = 22f..76f)
+                OutlinedTextField(caption, { caption = it }, label = { Text("Post caption") }, modifier = Modifier.fillMaxWidth())
+            }
+            "Stickers" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sticker collection", color = Color.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("❤️", "😂", "🔥", "✨", "🌍", "🇿🇲", "💯", "🎉", "👑", "🙌").forEach { item ->
+                        Surface(onClick = { sticker = item }, color = Color(0xFF24262B), shape = RoundedCornerShape(12.dp)) {
+                            Text(item, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+                Text("Choose a sticker to place it on the video. Animated sticker packs are not bundled in this build.",
+                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { sticker = "" }) { Text("Remove sticker") }
+            }
+            "Draw" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Draw on preview", color = Color.White, modifier = Modifier.weight(1f))
+                    Switch(drawingEnabled, { drawingEnabled = it })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!eraseMode, { eraseMode = false }, { Text("Pen") })
+                    FilterChip(eraseMode, { eraseMode = true }, { Text("Eraser (undo stroke)") })
+                    TextButton(onClick = { strokes = emptyList() }) { Text("Clear all") }
+                }
+            }
+            "Cover" -> Column {
+                Text("Choose cover frame · ${coverSecond.toInt()}s", color = Color.White)
+                Slider(coverSecond.coerceIn(0f, active.video.durationMs / 1000f),
+                    { coverSecond = it }, valueRange = 0f..(active.video.durationMs / 1000f).coerceAtLeast(0.1f))
+                Text("The selected frame is saved as the video's cover image.", color = Color.LightGray)
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFFFF3158))
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
+        val size = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+        if (duration <= 0 || duration > 600_000 || size <= 0) return null
+        SelectedVideo(uri, context.contentResolver.getType(uri) ?: "video/mp4", size, duration,
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null })
+    } finally { retriever.release() }
+}
+
+private fun createTimelineOverlay(
+    context: Context, text: String, font: Int, size: Float, sticker: String, strokes: List<DrawStroke>
+): android.graphics.Bitmap? {
+    if (text.isBlank() && sticker.isBlank() && strokes.isEmpty()) return null
+    val bitmap = android.graphics.Bitmap.createBitmap(1080, 1920, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = size * 1.7f
+        typeface = when(font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.DEFAULT_BOLD }
+        textAlign = android.graphics.Paint.Align.CENTER
+        setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+    }
+    if (sticker.isNotBlank()) { paint.textSize = 150f; canvas.drawText(sticker, 540f, 770f, paint) }
+    if (text.isNotBlank()) {
+        val lines = text.chunked(24)
+        lines.forEachIndexed { i, line -> canvas.drawText(line, 540f, 960f + i * (size * 2f), paint) }
+    }
+    strokes.forEach { stroke ->
+        val p = android.graphics.Path()
+        stroke.points.forEachIndexed { i, pt ->
+            val x = pt.first * 1080f; val y = pt.second * 1920f
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(255,49,88); style = android.graphics.Paint.Style.STROKE
+            strokeWidth = stroke.width * 2f; strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        canvas.drawPath(p, pen)
+    }
+    return bitmap
+}
+
+private fun saveCoverFrame(context: Context, uri: Uri, second: Float): Uri {
+    val retriever = MediaMetadataRetriever()
+    val bitmap = try {
+        retriever.setDataSource(context, uri)
+        retriever.getFrameAtTime((second * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: throw IllegalStateException("Could not capture the selected cover frame.")
+    } finally { retriever.release() }
+    val file = File(context.cacheDir, "sephloop-cover-${System.currentTimeMillis()}.jpg")
+    FileOutputStream(file).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+    bitmap.recycle()
+    return Uri.fromFile(file)
+}
