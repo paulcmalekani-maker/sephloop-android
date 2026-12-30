@@ -37,6 +37,8 @@ import com.sephloop.app.data.VideoFeedRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
@@ -155,6 +157,14 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            profile.avatarUrl?.takeIf { it.startsWith("https://") }?.let { avatar ->
+                                AsyncImage(
+                                    model = avatar,
+                                    contentDescription = "Creator profile photo",
+                                    modifier = Modifier.height(56.dp).weight(0.7f),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     profile.displayName?.takeIf { it.isNotBlank() } ?: "@${profile.username}",
@@ -209,6 +219,14 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TextButton(onClick = onBack) { Text("Back to Discover") }
+        profile.avatarUrl?.takeIf { it.startsWith("https://") }?.let { avatar ->
+            AsyncImage(
+                model = avatar,
+                contentDescription = "Creator profile photo",
+                modifier = Modifier.fillMaxWidth().height(180.dp),
+                contentScale = ContentScale.Crop
+            )
+        }
         Text(
             profile.displayName?.takeIf { it.isNotBlank() } ?: "@${profile.username}",
             style = MaterialTheme.typography.headlineMedium
