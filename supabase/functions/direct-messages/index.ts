@@ -117,6 +117,17 @@ Deno.serve(async (req: Request) => {
       return reply(200, { message: data });
     }
 
+    if (action === "send_sticker") {
+      const conversationId = String(body.conversation_id ?? "");
+      const sticker = String(body.sticker ?? "");
+      const allowedStickers = new Set(["😂","❤️","🔥","👏","🥹","😍","🎉","🙏","💯","🤝","👀","🤣"]);
+      if (!allowedStickers.has(sticker)) return reply(400, { error: "unsupported_sticker" });
+      const { data, error } = await client.from("dm_messages").insert({
+        conversation_id: conversationId, sender_id: me, body: sticker, message_type: "sticker"
+      }).select("id,conversation_id,sender_id,body,created_at,read_at,message_type").single();
+      if (error) throw error;
+      return reply(200, { message: data });
+    }
     if (action === "send_media") {
       const conversationId = String(body.conversation_id ?? "");
       const mediaPath = String(body.media_path ?? "");
