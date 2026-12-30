@@ -12,7 +12,8 @@ data class DmConversation(
     val latestAt: String?,
     val unreadCount: Int,
     val pinned: Boolean,
-    val muted: Boolean
+    val muted: Boolean,
+    val isGroup: Boolean = false
 )
 
 data class DmMessage(
@@ -70,7 +71,8 @@ class DirectMessageRepository {
                 latestAt = latest?.string("created_at"),
                 unreadCount = item.int("unread_count"),
                 pinned = settings?.bool("is_pinned") ?: false,
-                muted = settings?.bool("is_muted") ?: false
+                muted = settings?.bool("is_muted") ?: false,
+                isGroup = item.string("conversation_type") == "group"
             )
         } ?: emptyList()
     }
@@ -113,6 +115,14 @@ class DirectMessageRepository {
     suspend fun searchCreators(query: String): List<Profile> {
         val result = gateway.invoke("direct-messages", payload("search_creators") { put("query", query) })
         return result["creators"]?.jsonArray?.mapNotNull { profile(it.jsonObject) } ?: emptyList()
+    }
+
+    suspend fun createGroup(name: String, memberIds: List<String>): String {
+        val result = gateway.invoke("direct-messages", payload("create_group") {
+            put("name", name)
+            put("member_ids", JsonArray(memberIds.map { JsonPrimitive(it) }))
+        })
+        return result["conversation_id"]?.jsonPrimitive?.content ?: error("Could not create group.")
     }
 
     suspend fun start(recipientId: String): String {
