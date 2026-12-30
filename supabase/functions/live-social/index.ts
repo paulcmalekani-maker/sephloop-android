@@ -262,7 +262,7 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
         await admin.from("live_notifications").upsert({
           user_id: targetId, actor_id: me, live_session_id: session.id, kind: "moderator_added",
-        }, { onConflict: "user_id,live_session_id,kind", ignoreDuplicates: true });
+        }, { onConflict: "user_id,live_session_id,kind" });
       }
       return reply(200, { updated: true });
     }
