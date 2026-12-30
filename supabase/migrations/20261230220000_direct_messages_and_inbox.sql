@@ -1,0 +1,174 @@
+create table public.dm_conversations (
+  id uuid primary key default gen_random_uuid(),
+  participant_low uuid not null references public.profiles(id) on delete cascade,
+  participant_high uuid not null references public.profiles(id) on delete cascade,
+  requested_by uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted','rejected')),
+  last_message_at timestamptz,
+  last_message_preview text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (participant_low < participant_high),
+  check (requested_by in (participant_low, participant_high))
+);
+create unique index dm_conversations_pair_uidx on public.dm_conversations(participant_low,participant_high);
+create index dm_conversations_low_recent_idx on public.dm_conversations(participant_low,last_message_at desc nulls last);
+create index dm_conversations_high_recent_idx on public.dm_conversations(participant_high,last_message_at desc nulls last);
+
+create table public.dm_messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.dm_conversations(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 4000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index dm_messages_conversation_created_idx on public.dm_messages(conversation_id,created_at,id);
+
+create table public.dm_conversation_settings (
+  conversation_id uuid not null references public.dm_conversations(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  is_pinned boolean not null default false,
+  is_muted boolean not null default false,
+  is_hidden boolean not null default false,
+  last_read_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key(conversation_id,user_id)
+);
+
+create table public.dm_reports (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.dm_conversations(id) on delete cascade,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reported_user_id uuid not null references public.profiles(id) on delete cascade,
+  reason text not null check (char_length(reason) between 3 and 500),
+  created_at timestamptz not null default now(),
+  unique(conversation_id,reporter_id)
+);
+
+alter table public.dm_conversations enable row level security;
+alter table public.dm_messages enable row level security;
+alter table public.dm_conversation_settings enable row level security;
+alter table public.dm_reports enable row level security;
+
+grant select on public.dm_conversations to authenticated;
+grant update on public.dm_conversations to authenticated;
+grant select,insert,update,delete on public.dm_messages to authenticated;
+grant select,insert,update on public.dm_conversation_settings to authenticated;
+grant insert,select on public.dm_reports to authenticated;
+
+create policy "Conversation participants can view conversations" on public.dm_conversations
+for select to authenticated using ((select auth.uid()) in (participant_low,participant_high));
+create policy "Request recipient can decide" on public.dm_conversations
+for update to authenticated
+using ((select auth.uid()) in (participant_low,participant_high) and requested_by <> (select auth.uid()) and status='pending')
+with check ((select auth.uid()) in (participant_low,participant_high) and status in ('accepted','rejected'));
+
+create policy "Participants can read messages" on public.dm_messages
+for select to authenticated using (
+  exists(select 1 from public.dm_conversations c where c.id=conversation_id
+    and (select auth.uid()) in (c.participant_low,c.participant_high))
+);
+create policy "Allowed participants can send messages" on public.dm_messages
+for insert to authenticated with check (
+  sender_id=(select auth.uid()) and exists(
+    select 1 from public.dm_conversations c where c.id=conversation_id
+    and (select auth.uid()) in (c.participant_low,c.participant_high)
+    and (c.status='accepted' or (c.status='pending' and c.requested_by=(select auth.uid())))
+  )
+);
+create policy "Senders can delete their own messages" on public.dm_messages
+for delete to authenticated using (sender_id=(select auth.uid()));
+create policy "Recipients can mark incoming messages read" on public.dm_messages
+for update to authenticated using (
+  sender_id <> (select auth.uid()) and exists(
+    select 1 from public.dm_conversations c where c.id=conversation_id
+    and (select auth.uid()) in (c.participant_low,c.participant_high)
+  )
+) with check (
+  sender_id <> (select auth.uid()) and exists(
+    select 1 from public.dm_conversations c where c.id=conversation_id
+    and (select auth.uid()) in (c.participant_low,c.participant_high)
+  )
+);
+
+create policy "Users manage their conversation settings" on public.dm_conversation_settings
+for all to authenticated
+using (user_id=(select auth.uid()) and exists(
+  select 1 from public.dm_conversations c where c.id=conversation_id
+  and (select auth.uid()) in (c.participant_low,c.participant_high)
+))
+with check (user_id=(select auth.uid()) and exists(
+  select 1 from public.dm_conversations c where c.id=conversation_id
+  and (select auth.uid()) in (c.participant_low,c.participant_high)
+));
+create policy "Users create own DM reports" on public.dm_reports
+for insert to authenticated with check (
+  reporter_id=(select auth.uid()) and reported_user_id <> reporter_id and exists(
+    select 1 from public.dm_conversations c where c.id=conversation_id
+    and (select auth.uid()) in (c.participant_low,c.participant_high)
+    and reported_user_id in (c.participant_low,c.participant_high)
+  )
+);
+create policy "Users view their own DM reports" on public.dm_reports
+for select to authenticated using (reporter_id=(select auth.uid()));
+
+create or replace function private.update_dm_conversation_activity()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+begin
+  update public.dm_conversations
+  set last_message_at=new.created_at,
+      last_message_preview=left(new.body,160),
+      updated_at=now()
+  where id=new.conversation_id;
+  return new;
+end;
+$$;
+revoke all on function private.update_dm_conversation_activity() from public,anon,authenticated;
+create trigger dm_message_activity after insert on public.dm_messages
+for each row execute function private.update_dm_conversation_activity();
+
+create or replace function public.start_direct_conversation(p_recipient_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path=''
+as $$
+declare
+  me uuid := auth.uid();
+  low_id uuid;
+  high_id uuid;
+  existing_id uuid;
+  mutual boolean;
+  result_id uuid;
+begin
+  if me is null then raise exception 'Authentication required'; end if;
+  if p_recipient_id is null or p_recipient_id=me then raise exception 'Choose another creator'; end if;
+  if not exists(select 1 from public.profiles where id=p_recipient_id) then raise exception 'Creator not found'; end if;
+  low_id := least(me,p_recipient_id);
+  high_id := greatest(me,p_recipient_id);
+  select exists(
+    select 1 from public.follows a join public.follows b
+      on a.follower_id=b.following_id and a.following_id=b.follower_id
+    where a.follower_id=me and a.following_id=p_recipient_id
+  ) into mutual;
+  select id into existing_id from public.dm_conversations
+    where participant_low=low_id and participant_high=high_id;
+  if existing_id is not null then
+    update public.dm_conversations
+      set status=case when status='rejected' then case when mutual then 'accepted' else 'pending' end else status end,
+          requested_by=case when status='rejected' then me else requested_by end,
+          updated_at=now()
+      where id=existing_id;
+    return existing_id;
+  end if;
+  insert into public.dm_conversations(participant_low,participant_high,requested_by,status)
+  values(low_id,high_id,me,case when mutual then 'accepted' else 'pending' end)
+  on conflict(participant_low,participant_high) do update set updated_at=now()
+  returning id into result_id;
+  return result_id;
+end;
+$$;
+revoke all on function public.start_direct_conversation(uuid) from public,anon;
+grant execute on function public.start_direct_conversation(uuid) to authenticated;
