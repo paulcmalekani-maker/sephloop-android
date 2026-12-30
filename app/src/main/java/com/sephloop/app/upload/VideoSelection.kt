@@ -17,15 +17,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import java.io.IOException
+import kotlinx.coroutines.launch
 
 data class SelectedVideo(
     val uri: Uri,
@@ -44,6 +48,11 @@ fun VideoSelectionScreen(
     var selected by remember { mutableStateOf<SelectedVideo?>(null) }
     var caption by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var trimStartSeconds by remember { mutableStateOf(0f) }
+    var trimEndSeconds by remember { mutableStateOf(0f) }
+    var muteOriginalAudio by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -51,6 +60,9 @@ fun VideoSelectionScreen(
         if (uri != null) {
             try {
                 selected = inspectVideo(context, uri)
+                trimStartSeconds = 0f
+                trimEndSeconds = selected!!.durationMs / 1000f
+                muteOriginalAudio = false
                 error = null
             } catch (exception: Exception) {
                 selected = null
@@ -81,6 +93,64 @@ fun VideoSelectionScreen(
             Text("Size: ${video.sizeBytes / (1024 * 1024)} MB")
             Text("Duration: ${video.durationMs / 1000} seconds")
         }
+        selected?.let { video ->
+            val durationSeconds = (video.durationMs / 1000f).coerceAtLeast(1f)
+            Text("Edit your clip", style = MaterialTheme.typography.titleMedium)
+            Text("Start · " + trimStartSeconds.toInt() + "s")
+            Slider(
+                value = trimStartSeconds.coerceIn(0f, (durationSeconds - 1f).coerceAtLeast(0f)),
+                onValueChange = { trimStartSeconds = it.coerceAtMost(trimEndSeconds - 1f) },
+                valueRange = 0f..(durationSeconds - 1f).coerceAtLeast(0f),
+                enabled = !editing
+            )
+            Text("End · " + trimEndSeconds.toInt() + "s")
+            Slider(
+                value = trimEndSeconds.coerceIn((trimStartSeconds + 1f).coerceAtMost(durationSeconds), durationSeconds),
+                onValueChange = { trimEndSeconds = it.coerceAtLeast(trimStartSeconds + 1f) },
+                valueRange = 1f..durationSeconds,
+                enabled = !editing
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Mute original audio")
+                Switch(checked = muteOriginalAudio, onCheckedChange = { muteOriginalAudio = it }, enabled = !editing)
+            }
+            Button(
+                enabled = !editing && (
+                    trimStartSeconds > 0f ||
+                    trimEndSeconds < durationSeconds - 0.5f ||
+                    muteOriginalAudio
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    editing = true
+                    error = null
+                    scope.launch {
+                        try {
+                            val edited = VideoEditor(context).export(
+                                source = video.uri,
+                                startMs = (trimStartSeconds * 1000).toLong(),
+                                endMs = (trimEndSeconds * 1000).toLong(),
+                                removeAudio = muteOriginalAudio
+                            )
+                            selected = edited
+                            trimStartSeconds = 0f
+                            trimEndSeconds = edited.durationMs / 1000f
+                            muteOriginalAudio = false
+                        } catch (exception: Exception) {
+                            error = exception.message ?: "Unable to export the edited video."
+                        } finally {
+                            editing = false
+                        }
+                    }
+                }
+            ) {
+                Text(if (editing) "Exporting edit…" else "Apply trim / audio edit")
+            }
+            if (editing) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
         OutlinedTextField(
             value = caption,
             onValueChange = { caption = it },
@@ -91,10 +161,10 @@ fun VideoSelectionScreen(
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = { selected?.let { onContinue(it, caption.trim()) } },
-            enabled = selected != null && error == null,
+            enabled = selected != null && error == null && !editing,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Continue") }
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+        Button(onClick = onBack, enabled = !editing, modifier = Modifier.fillMaxWidth()) { Text("Back") }
     }
 }
 
