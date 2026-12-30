@@ -262,9 +262,13 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 } else if (savedVideos.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Outlined.BookmarkBorder, null, tint = ProfileMuted, modifier = Modifier.size(34.dp))
-                            Text("No saved videos yet.", color = ProfileMuted)
-                            Text("Videos you bookmark will appear here.", color = ProfileMuted,
+                            if (savedLoading) CircularProgressIndicator(color = ProfileAccent)
+                            else Icon(Icons.Outlined.BookmarkBorder, null, tint = ProfileMuted, modifier = Modifier.size(34.dp))
+                            Text(
+                                savedLoadError ?: if (savedLoaded) "No saved videos yet." else "Loading saved videos…",
+                                color = ProfileMuted
+                            )
+                            Text("Videos you bookmark are private to your account.", color = ProfileMuted,
                                 style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -291,6 +295,41 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                                 }
                             }
                             repeat(3 - rowVideos.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    if (savedLoadError != null) {
+                        Text(savedLoadError.orEmpty(), color = Color(0xFFFF8A80),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                    if (savedHasMore) {
+                        Button(
+                            onClick = {
+                                if (!savedLoading) {
+                                    savedLoading = true
+                                    scope.launch {
+                                        try {
+                                            val page = VideoFeedRepository().getFeed(
+                                                FeedMode.SAVED,
+                                                cursor = savedNextCursor,
+                                                pageSize = 20
+                                            )
+                                            savedVideos = savedVideos + page.videos
+                                            savedNextCursor = page.nextCursor
+                                            savedHasMore = page.hasMore
+                                            savedLoadError = null
+                                        } catch (e: Exception) {
+                                            savedLoadError = e.message ?: "Unable to load more saved videos."
+                                        } finally { savedLoading = false }
+                                    }
+                                }
+                            },
+                            enabled = !savedLoading,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                            shape = RoundedCornerShape(9.dp)
+                        ) {
+                            if (savedLoading) CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp), strokeWidth = 2.dp
+                            ) else Text("Load more saved videos")
                         }
                     }
                 }
