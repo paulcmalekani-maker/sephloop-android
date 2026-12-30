@@ -279,7 +279,7 @@ async function cleanupExpiredUploads(): Promise<void> {
       );
     } catch (error) {
       process.stderr.write(
-        `Unable to clean up expired upload ${video.id}: ${error instanceof Error ? error.message : String(error)}\\n`,
+        `Unable to clean up expired upload ${video.id}: ${error instanceof Error ? error.message : String(error)}\n`,
       );
     }
   }
