@@ -2,6 +2,7 @@ package com.sephloop.app.data
 
 import com.sephloop.app.BuildConfig
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
@@ -25,7 +26,11 @@ object SupabaseClientProvider {
             supabaseUrl = BuildConfig.SUPABASE_URL,
             supabaseKey = BuildConfig.SUPABASE_ANON_KEY
         ) {
-            install(Auth)
+            install(Auth) {
+                scheme = "sephloop"
+                host = "auth"
+                flowType = FlowType.PKCE
+            }
             install(Functions)
             install(Postgrest)
         }
