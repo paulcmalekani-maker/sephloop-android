@@ -323,8 +323,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                     item {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(InboxCard).clickable { scope.launch { openConversation(requests.first()) } }
-                                .padding(14.dp),
+                                .background(InboxCard).padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("✉", color = InboxAccent, style = MaterialTheme.typography.titleLarge)
@@ -332,8 +331,14 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                                 Text("Message requests", fontWeight = FontWeight.SemiBold)
                                 Text("${requests.size} waiting for your response", color = InboxMuted, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("›", color = InboxMuted, style = MaterialTheme.typography.headlineSmall)
                         }
+                    }
+                    items(requests, key = { "request-" + it.id }) { request ->
+                        ConversationRow(
+                            conversation = request,
+                            currentUserId = currentUserId ?: "",
+                            onClick = { scope.launch { openConversation(request) } }
+                        )
                     }
                 }
                 items(chats, key = { it.id }) { conversation ->
@@ -362,8 +367,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                     else -> true
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("All", "Likes", "Comments", "Followers", "Replies").forEach { filter ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(listOf("All", "Likes", "Comments", "Followers", "Replies")) { filter ->
                     FilterChip(
                         selected = activityFilter == filter,
                         onClick = { activityFilter = filter },
