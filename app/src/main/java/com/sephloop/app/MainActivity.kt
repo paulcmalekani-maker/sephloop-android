@@ -58,6 +58,7 @@ import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.inbox.InboxScreen
+import com.sephloop.app.live.LiveHubScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
@@ -184,6 +185,7 @@ private fun LoadingScreen() {
 @Composable
 private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var showLiveExperience by remember { mutableStateOf(false) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
@@ -196,6 +198,10 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    if (showLiveExperience) {
+        LiveHubScreen(onBack = { showLiveExperience = false })
+        return
+    }
     LaunchedEffect(profileUsername) {
         val username = profileUsername?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         runCatching { ProfileRepository().searchCreators(username, 20).firstOrNull { it.username.equals(username, ignoreCase = true) } }
@@ -379,7 +385,10 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
                     destination = AppDestination.CREATE
                 }
             )
-            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
+            AppDestination.DISCOVER -> DiscoverScreen(
+                onCreatorSelected = { selectedCreator = it },
+                onLiveSelected = { showLiveExperience = true }
+            )
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> InboxScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.PROFILE -> ProfileScreen(
