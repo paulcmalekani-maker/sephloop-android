@@ -33,7 +33,8 @@ class EdgeFunctionGateway(
             "video-upload",
             "video-feed",
             "sound-library",
-            "direct-messages"
+            "direct-messages",
+            "live-token"
         )
     }
 }
