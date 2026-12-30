@@ -274,21 +274,22 @@ fun LiveHubScreen(initialSessionId: String? = null, onBack: () -> Unit) {
                             when (notification.kind) {
                                 "creator_live" -> "@${notification.username} is LIVE"
                                 "guest_approved" -> "@${notification.username} approved your guest request"
+                                "moderator_added" -> "@${notification.username} made you a Live moderator"
                                 else -> "@${notification.username} requested to join your stage"
                             },
                             color = Color.White, modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        if (!notification.read) {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    runCatching { repository.markNotificationRead(notification.id) }
-                                    notifications = notifications.map {
-                                        if (it.id == notification.id) it.copy(read = true) else it
-                                    }
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching { activeCredentials = repository.joinLive(notification.sessionId) }
+                                    .onFailure { error = it.message ?: "This Live is no longer available." }
+                                runCatching { repository.markNotificationRead(notification.id) }
+                                notifications = notifications.map {
+                                    if (it.id == notification.id) it.copy(read = true) else it
                                 }
-                            }) { Text("Read") }
-                        }
+                            }
+                        }) { Text("Open") }
                     }
                 }
             }
