@@ -252,3 +252,28 @@ $$;
 revoke all on function private.guard_dm_conversation_update() from public,anon,authenticated;
 create trigger dm_conversation_update_guard before update on public.dm_conversations
 for each row execute function private.guard_dm_conversation_update();
+
+create or replace function private.rebuild_dm_conversation_activity()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare
+  latest_body text;
+  latest_at timestamptz;
+begin
+  select body,created_at into latest_body,latest_at
+  from public.dm_messages
+  where conversation_id=old.conversation_id
+  order by created_at desc,id desc
+  limit 1;
+  update public.dm_conversations
+    set last_message_preview=left(latest_body,160),
+        last_message_at=latest_at,
+        updated_at=now()
+    where id=old.conversation_id;
+  return old;
+end;
+$$;
+revoke all on function private.rebuild_dm_conversation_activity() from public,anon,authenticated;
+drop trigger if exists dm_message_delete_activity on public.dm_messages;
+create trigger dm_message_delete_activity after delete on public.dm_messages
+for each row execute function private.rebuild_dm_conversation_activity();
