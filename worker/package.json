@@ -8,10 +8,10 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.850.0"
+    "@aws-sdk/client-s3": "3.850.0"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
-    "typescript": "^5.8.3"
+    "@types/node": "22.15.0",
+    "typescript": "5.8.3"
   }
 }
