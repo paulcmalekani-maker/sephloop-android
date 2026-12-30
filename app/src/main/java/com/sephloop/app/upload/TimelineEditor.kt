@@ -277,35 +277,56 @@ private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
 
 private fun createTimelineOverlay(
     context: Context, text: String, font: Int, size: Float, sticker: String, strokes: List<DrawStroke>
-): android.graphics.Bitmap? {
+): androidx.media3.effect.CanvasOverlay? {
     if (text.isBlank() && sticker.isBlank() && strokes.isEmpty()) return null
-    val bitmap = android.graphics.Bitmap.createBitmap(1080, 1920, android.graphics.Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textSize = size * 1.7f
-        typeface = when(font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.DEFAULT_BOLD }
-        textAlign = android.graphics.Paint.Align.CENTER
-        setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
-    }
-    if (sticker.isNotBlank()) { paint.textSize = 150f; canvas.drawText(sticker, 540f, 770f, paint) }
-    if (text.isNotBlank()) {
-        val lines = text.chunked(24)
-        lines.forEachIndexed { i, line -> canvas.drawText(line, 540f, 960f + i * (size * 2f), paint) }
-    }
-    strokes.forEach { stroke ->
-        val p = android.graphics.Path()
-        stroke.points.forEachIndexed { i, pt ->
-            val x = pt.first * 1080f; val y = pt.second * 1920f
-            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    return object : androidx.media3.effect.CanvasOverlay(true) {
+        override fun onDraw(canvas: android.graphics.Canvas, presentationTimeUs: Long) {
+            val w = canvas.width.toFloat()
+            val h = canvas.height.toFloat()
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = size * (w / 1080f) * 1.7f
+                typeface = when(font) {
+                    1 -> android.graphics.Typeface.SERIF
+                    2 -> android.graphics.Typeface.MONOSPACE
+                    else -> android.graphics.Typeface.DEFAULT_BOLD
+                }
+                textAlign = android.graphics.Paint.Align.CENTER
+                setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+            }
+            if (sticker.isNotBlank()) {
+                val phase = (presentationTimeUs / 1_000_000.0 * 2.0 * Math.PI).let { kotlin.math.sin(it) }
+                val scale = (1.0 + 0.12 * phase).toFloat()
+                canvas.save()
+                canvas.scale(scale, scale, w * 0.5f, h * 0.40f)
+                paint.textSize = 150f * (w / 1080f)
+                canvas.drawText(sticker, w * 0.5f, h * 0.40f, paint)
+                canvas.restore()
+            }
+            if (text.isNotBlank()) {
+                val lines = text.chunked(24)
+                lines.forEachIndexed { i, line ->
+                    canvas.drawText(line, w * 0.5f, h * 0.50f + i * (size * 2f * w / 1080f), paint)
+                }
+            }
+            strokes.forEach { stroke ->
+                val path = android.graphics.Path()
+                stroke.points.forEachIndexed { i, pt ->
+                    val x = pt.first * w
+                    val y = pt.second * h
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.rgb(255, 49, 88)
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = stroke.width * w / 540f
+                    strokeCap = android.graphics.Paint.Cap.ROUND
+                    strokeJoin = android.graphics.Paint.Join.ROUND
+                }
+                canvas.drawPath(path, pen)
+            }
         }
-        val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(255,49,88); style = android.graphics.Paint.Style.STROKE
-            strokeWidth = stroke.width * 2f; strokeCap = android.graphics.Paint.Cap.ROUND
-        }
-        canvas.drawPath(p, pen)
     }
-    return bitmap
 }
 
 private fun saveCoverFrame(context: Context, uri: Uri, second: Float): Uri {
