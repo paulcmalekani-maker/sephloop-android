@@ -233,7 +233,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                             val handle = profile?.username ?: return@DropdownMenuItem
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: @$handle")
+                                putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
                             }
                             context.startActivity(Intent.createChooser(send, "Share profile"))
                         })
@@ -335,7 +335,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     OutlinedButton(onClick = {
                         val handle = profile?.username ?: return@OutlinedButton
                         val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: @$handle")
+                            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
                         }
                         context.startActivity(Intent.createChooser(send, "Share profile"))
                     }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(9.dp),
