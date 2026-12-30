@@ -277,3 +277,130 @@ revoke all on function private.rebuild_dm_conversation_activity() from public,an
 drop trigger if exists dm_message_delete_activity on public.dm_messages;
 create trigger dm_message_delete_activity after delete on public.dm_messages
 for each row execute function private.rebuild_dm_conversation_activity();
+
+
+
+-- Message attachments, stickers and private media storage.
+alter table public.dm_messages add column if not exists message_type text not null default 'text' check (message_type in ('text','image','video','audio','gif','sticker'));
+alter table public.dm_messages add column if not exists media_path text;
+alter table public.dm_messages add column if not exists media_mime text;
+alter table public.dm_messages add column if not exists media_name text;
+alter table public.dm_messages add column if not exists media_duration_ms integer;
+alter table public.dm_messages add column if not exists media_size_bytes bigint;
+alter table public.dm_messages alter column body drop not null;
+alter table public.dm_messages drop constraint if exists dm_messages_body_check;
+alter table public.dm_messages drop constraint if exists dm_messages_media_payload_check;
+alter table public.dm_messages add constraint dm_messages_media_payload_check check (
+ (message_type='text' and body is not null and char_length(body) between 1 and 4000)
+ or (message_type='sticker' and body is not null and char_length(body) between 1 and 12 and media_path is null)
+ or (message_type in ('image','video','audio','gif') and media_path is not null and media_mime is not null)
+);
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('dm-media','dm-media',false,52428800,array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','audio/mp4','audio/mpeg','audio/ogg','audio/webm'])
+on conflict(id) do update set public=false,file_size_limit=52428800,allowed_mime_types=excluded.allowed_mime_types;
+
+-- Group conversations reuse the message table while keeping group membership explicit.
+alter table public.dm_conversations add column if not exists conversation_type text not null default 'direct' check(conversation_type in ('direct','group'));
+alter table public.dm_conversations add column if not exists group_name text;
+drop index if exists public.dm_conversations_pair_uidx;
+create unique index if not exists dm_conversations_pair_uidx on public.dm_conversations(participant_low,participant_high) where conversation_type='direct';
+alter table public.dm_conversations drop constraint if exists dm_conversations_check;
+alter table public.dm_conversations drop constraint if exists dm_conversations_check1;
+alter table public.dm_conversations alter column participant_low drop not null;
+alter table public.dm_conversations alter column participant_high drop not null;
+alter table public.dm_conversations alter column requested_by drop not null;
+alter table public.dm_conversations add constraint dm_conversations_participants_shape_check
+check ((conversation_type='direct' and participant_low is not null and participant_high is not null and requested_by is not null and participant_low<participant_high)
+or (conversation_type='group' and participant_low is null and participant_high is null and requested_by is not null and group_name is not null and char_length(group_name) between 1 and 60));
+
+create table if not exists public.dm_conversation_members(
+ conversation_id uuid not null references public.dm_conversations(id) on delete cascade,
+ user_id uuid not null references public.profiles(id) on delete cascade,
+ role text not null default 'member' check(role in ('owner','admin','member')),
+ joined_at timestamptz not null default now(),
+ primary key(conversation_id,user_id)
+);
+alter table public.dm_conversation_members enable row level security;
+revoke all on public.dm_conversation_members from public,anon,authenticated;
+grant select,insert,delete,update on public.dm_conversation_members to authenticated;
+create policy "Members can read own membership" on public.dm_conversation_members for select to authenticated using (user_id=(select auth.uid()));
+create policy "Group creator can add members" on public.dm_conversation_members for insert to authenticated
+with check (user_id=(select auth.uid()) or exists(select 1 from public.dm_conversations c where c.id=conversation_id and c.conversation_type='group' and c.requested_by=(select auth.uid())));
+create policy "Group admins manage membership" on public.dm_conversation_members for delete to authenticated
+using (exists(select 1 from public.dm_conversation_members admin where admin.conversation_id=dm_conversation_members.conversation_id and admin.user_id=(select auth.uid()) and admin.role in ('owner','admin')));
+
+drop policy if exists "Users create their own direct conversations" on public.dm_conversations;
+create policy "Users create their own direct conversations" on public.dm_conversations for insert to authenticated
+with check ((conversation_type='direct' and requested_by=(select auth.uid()) and (select auth.uid()) in (participant_low,participant_high))
+ or (conversation_type='group' and requested_by=(select auth.uid()) and participant_low is null and participant_high is null));
+drop policy if exists "Conversation participants can view conversations" on public.dm_conversations;
+create policy "Conversation participants can view conversations" on public.dm_conversations for select to authenticated
+using ((conversation_type='direct' and (select auth.uid()) in (participant_low,participant_high))
+ or requested_by=(select auth.uid())
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=id and m.user_id=(select auth.uid())));
+
+drop policy if exists "Participants can read messages" on public.dm_messages;
+create policy "Participants can read messages" on public.dm_messages for select to authenticated using (
+ exists(select 1 from public.dm_conversations c where c.id=conversation_id and (
+  (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
+  or exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid()))
+ )));
+drop policy if exists "Allowed participants can send messages" on public.dm_messages;
+create policy "Allowed participants can send messages" on public.dm_messages for insert to authenticated with check (
+ sender_id=(select auth.uid()) and exists(select 1 from public.dm_conversations c where c.id=conversation_id and (
+  (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high) and
+   (c.status='accepted' or (c.status='pending' and c.requested_by=(select auth.uid()))))
+  or (c.conversation_type='group' and c.status='accepted' and exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid())))
+ )));
+drop policy if exists "Users manage their conversation settings" on public.dm_conversation_settings;
+create policy "Users manage their conversation settings" on public.dm_conversation_settings for all to authenticated
+using (user_id=(select auth.uid()) and exists(select 1 from public.dm_conversations c where c.id=conversation_id and (
+ (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid()))
+)))
+with check (user_id=(select auth.uid()) and exists(select 1 from public.dm_conversations c where c.id=conversation_id and (
+ (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
+ or exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid()))
+)));
+
+create or replace function public.create_group_conversation(p_name text,p_member_ids uuid[])
+returns uuid language plpgsql security invoker set search_path=''
+as $$
+declare me uuid:=auth.uid(); group_id uuid; member_id uuid;
+begin
+ if me is null then raise exception 'Authentication required'; end if;
+ if char_length(trim(p_name)) not between 1 and 60 then raise exception 'Group name must be 1 to 60 characters'; end if;
+ if p_member_ids is null or cardinality(p_member_ids)<2 or cardinality(p_member_ids)>50 then raise exception 'A group needs 2 to 50 members'; end if;
+ if not me=any(p_member_ids) then raise exception 'Include yourself in the group'; end if;
+ insert into public.dm_conversations(conversation_type,group_name,requested_by,status)
+ values('group',trim(p_name),me,'accepted') returning id into group_id;
+ foreach member_id in array (select array_agg(distinct x) from unnest(p_member_ids) x) loop
+  if not exists(select 1 from public.profiles where id=member_id) then raise exception 'A selected member does not exist'; end if;
+  insert into public.dm_conversation_members(conversation_id,user_id,role)
+  values(group_id,member_id,case when member_id=me then 'owner' else 'member' end);
+ end loop;
+ return group_id;
+end $$;
+revoke all on function public.create_group_conversation(text,uuid[]) from public,anon;
+grant execute on function public.create_group_conversation(text,uuid[]) to authenticated;
+
+-- Moderator queue is only visible to users granted a trusted app_metadata role.
+alter table public.dm_reports add column if not exists status text not null default 'open' check (status in ('open','reviewing','resolved','dismissed'));
+alter table public.dm_reports add column if not exists reviewed_by uuid references public.profiles(id);
+alter table public.dm_reports add column if not exists reviewed_at timestamptz;
+alter table public.dm_reports add column if not exists moderation_note text;
+grant update(status,reviewed_by,reviewed_at,moderation_note) on public.dm_reports to authenticated;
+create policy "Moderators can review DM reports" on public.dm_reports for select to authenticated
+using ((auth.jwt()->'app_metadata'->>'role') in ('moderator','admin'));
+create policy "Moderators can update DM reports" on public.dm_reports for update to authenticated
+using ((auth.jwt()->'app_metadata'->>'role') in ('moderator','admin'))
+with check ((auth.jwt()->'app_metadata'->>'role') in ('moderator','admin'));
+create index if not exists dm_reports_status_created_idx on public.dm_reports(status,created_at desc);
+
+-- Enable authenticated realtime message events.
+do $$
+begin
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='dm_messages') then
+  alter publication supabase_realtime add table public.dm_messages;
+ end if;
+end $$;
