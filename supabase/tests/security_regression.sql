@@ -72,6 +72,38 @@ begin
     select 1 from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public'
+      and c.relname = 'follow_requests'
+      and c.relrowsecurity
+  ) then
+    raise exception 'Follow requests must have RLS enabled.';
+  end if;
+
+  if has_table_privilege('anon', 'public.follow_requests', 'select')
+     or has_table_privilege('anon', 'public.follow_requests', 'insert')
+     or not has_table_privilege('authenticated', 'public.follow_requests', 'select') then
+    raise exception 'Follow requests must be private to authenticated participants.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'follow_requests_accept' and not tgisinternal
+  ) then
+    raise exception 'Accepting a private follow request must create a follow relationship.';
+  end if;
+
+  if has_function_privilege('anon', 'private.apply_accepted_follow_request()', 'execute')
+     or has_function_privilege('authenticated', 'private.apply_accepted_follow_request()', 'execute') then
+    raise exception 'Follow request acceptance trigger must not be directly callable by app roles.';
+  end if;
+
+  if position('new.follower_id' in pg_get_functiondef('private.create_social_notification()'::regprocedure)) = 0 then
+    raise exception 'Follow notifications must use follows.follower_id as the actor.';
+  end if;
+
+  if not exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
       and c.relname = 'notifications'
       and c.relrowsecurity
   ) then
