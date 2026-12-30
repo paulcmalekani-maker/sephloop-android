@@ -467,7 +467,45 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
                     }
                 }
 
-                selectedPlaylist?.let { playlist -> TextButton(onClick = { selectedPlaylist = null; playlistVideos = emptyList() }) { Text("‹ All videos · ${playlist.title}") } }
+                selectedPlaylist?.let { playlist ->
+                    TextButton(onClick = { selectedPlaylist = null; playlistVideos = emptyList() }) {
+                        Text("‹ All videos · ${playlist.title}")
+                    }
+                    playlistVideos.forEachIndexed { index, item ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.caption?.take(28)?.ifBlank { "Video" } ?: "Video",
+                                color = ProfileText, modifier = Modifier.weight(1f))
+                            TextButton(enabled = index > 0, onClick = {
+                                val moved = playlistVideos.toMutableList()
+                                val previous = moved[index - 1]
+                                moved[index - 1] = moved[index]
+                                moved[index] = previous
+                                playlistVideos = moved
+                                scope.launch { runCatching { creatorRepo.reorderPlaylist(playlist.id, moved.map { it.id }) }
+                                    .onFailure { error = it.message ?: "Unable to reorder playlist." } }
+                            }) { Text("↑") }
+                            TextButton(enabled = index < playlistVideos.lastIndex, onClick = {
+                                val moved = playlistVideos.toMutableList()
+                                val next = moved[index + 1]
+                                moved[index + 1] = moved[index]
+                                moved[index] = next
+                                playlistVideos = moved
+                                scope.launch { runCatching { creatorRepo.reorderPlaylist(playlist.id, moved.map { it.id }) }
+                                    .onFailure { error = it.message ?: "Unable to reorder playlist." } }
+                            }) { Text("↓") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        creatorRepo.removeVideoFromPlaylist(playlist.id, item.id)
+                                        playlistVideos = creatorRepo.loadPlaylistVideos(playlist.id)
+                                        playlists = creatorRepo.loadPlaylists(userId!!)
+                                    }.onFailure { error = it.message ?: "Unable to remove video." }
+                                }
+                            }) { Text("Remove") }
+                        }
+                    }
+                }
                 Divider(color = Color(0xFF292D2A), modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
