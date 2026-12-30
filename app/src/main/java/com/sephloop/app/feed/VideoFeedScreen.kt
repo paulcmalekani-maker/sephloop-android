@@ -92,6 +92,7 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loadMoreError by remember { mutableStateOf<String?>(null) }
+    var loadMoreRetryKey by remember { mutableStateOf(0) }
     var refreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey, selectedMode) {
@@ -134,16 +135,35 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
                 Button(onClick = { refreshKey++ }) { Text("Try again") }
             }
             videos.isEmpty() -> CenterFeedMessage {
-                Text("Your feed is getting ready", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                val emptyMessage = when (selectedMode) {
+                    FeedMode.FOLLOWING -> "Videos from creators you follow will appear here."
+                    FeedMode.FRIENDS -> "When you and another creator follow each other, their videos will appear here."
+                    FeedMode.TRENDING -> "Popular videos from the last seven days will appear here."
+                    else -> "New public videos from the community will appear here."
+                }
                 Text(
-                    "New videos will appear here as creators publish them.",
-                    color = Color.LightGray
+                    when (selectedMode) {
+                        FeedMode.FOLLOWING -> "Your Following feed is empty"
+                        FeedMode.FRIENDS -> "Your Friends feed is empty"
+                        FeedMode.TRENDING -> "Nothing is trending yet"
+                        else -> "Your For You feed is getting ready"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
                 )
+                Text(emptyMessage, color = Color.LightGray)
                 Button(onClick = { refreshKey++ }) { Text("Refresh feed") }
             }
             else -> {
                 val pagerState = rememberPagerState(pageCount = { videos.size })
-                LaunchedEffect(pagerState.currentPage, videos.size, nextCursor, hasMore, selectedMode) {
+                LaunchedEffect(
+                    pagerState.currentPage,
+                    videos.size,
+                    nextCursor,
+                    hasMore,
+                    selectedMode,
+                    loadMoreRetryKey
+                ) {
                     val cursor = nextCursor
                     if (
                         hasMore &&
@@ -155,11 +175,16 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
                         loadMoreError = null
                         try {
                             val nextPage = withContext(Dispatchers.IO) {
-                                VideoFeedRepository().getFeed(selectedMode, cursor)
+                                VideoFeedRepository().getFeed(selectedMode, cursor, pageSize = 10)
                             }
-                            videos = videos + nextPage.videos
+                            val existingIds = videos.asSequence().map { it.id }.toHashSet()
+                            val newVideos = nextPage.videos.filter { it.id !in existingIds }
+                            videos = videos + newVideos
                             nextCursor = nextPage.nextCursor
-                            hasMore = nextPage.hasMore
+                            hasMore = nextPage.hasMore && nextPage.nextCursor != null
+                            if (newVideos.isEmpty() && nextPage.hasMore && nextPage.nextCursor == cursor) {
+                                loadMoreError = "No new videos were returned. Please retry."
+                            }
                         } catch (exception: Exception) {
                             loadMoreError = exception.message ?: "Unable to load more videos."
                         } finally {
@@ -221,11 +246,11 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit) {
                             color = Color.White
                         )
                     }
-                    loadMoreError?.let {
+                    loadMoreError?.let { message ->
                         TextButton(
-                            onClick = { refreshKey++ },
+                            onClick = { loadMoreRetryKey++ },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
-                        ) { Text("Couldn't load more · Refresh", color = Color.White) }
+                        ) { Text("$message · Retry", color = Color.White) }
                     }
                 }
             }
