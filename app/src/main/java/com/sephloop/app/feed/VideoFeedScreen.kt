@@ -1,6 +1,9 @@
 package com.sephloop.app.feed
 
+import android.view.ViewGroup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,23 +11,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
@@ -62,80 +74,54 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("SephLoop", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("SephLoop", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
                     profile?.displayName?.takeIf { it.isNotBlank() }?.let { "Hi, " + it }
                         ?: profile?.username?.let { "@" + it }
                         ?: "Your video community",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.LightGray
                 )
             }
-            TextButton(onClick = onSignOut) { Text("Sign out") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { refreshKey++ }) { Text("Refresh", color = Color.White) }
+                TextButton(onClick = onSignOut) { Text("Sign out", color = Color.White) }
+            }
         }
 
-        Spacer(Modifier.height(14.dp))
-
         when {
-            loading -> {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("Finding videos for you…")
-                }
+            loading -> CenterFeedMessage {
+                CircularProgressIndicator(color = Color.White)
+                Text("Finding videos for you…", color = Color.White)
             }
-            error != null -> {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("We couldn't load the feed", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text(error ?: "Unknown error", color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { refreshKey++ }) { Text("Try again") }
-                }
+            error != null -> CenterFeedMessage {
+                Text("We couldn't load the feed", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Text(error ?: "Unknown error", color = Color.LightGray)
+                Button(onClick = { refreshKey++ }) { Text("Try again") }
             }
-            videos.isEmpty() -> {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Your feed is getting ready", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "New public videos will appear here as creators publish them.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { refreshKey++ }) { Text("Refresh feed") }
-                }
+            videos.isEmpty() -> CenterFeedMessage {
+                Text("Your feed is getting ready", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Text(
+                    "New public videos will appear here as creators publish them.",
+                    color = Color.LightGray
+                )
+                Button(onClick = { refreshKey++ }) { Text("Refresh feed") }
             }
             else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = { refreshKey++ }) { Text("Refresh") }
-                }
-                LazyColumn(
+                val pagerState = rememberPagerState(pageCount = { videos.size })
+                VerticalPager(
+                    state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(videos, key = { it.id }) { video -> VideoFeedItem(video) }
+                    key = { page -> videos[page].id }
+                ) { page ->
+                    VideoFeedItem(video = videos[page], active = pagerState.currentPage == page)
                 }
             }
         }
@@ -143,23 +129,83 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
 }
 
 @Composable
-private fun VideoFeedItem(video: Video) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
-            video.caption?.takeIf { it.isNotBlank() } ?: "A new moment on SephLoop",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Video • " + video.durationSeconds.toInt() + " sec",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "♥ " + video.likeCount + "    Comments " + video.commentCount + "    Views " + video.viewCount,
-            style = MaterialTheme.typography.labelMedium
-        )
+private fun CenterFeedMessage(content: @Composable Column.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content
+    )
+}
+
+@Composable
+private fun VideoFeedItem(video: Video, active: Boolean) {
+    val context = LocalContext.current
+    val playbackUrl = video.playbackUrl
+    val player = remember(video.id, playbackUrl) {
+        playbackUrl?.let {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(it))
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = false
+                prepare()
+            }
+        }
+    }
+
+    LaunchedEffect(active, player) {
+        if (active) player?.play() else player?.pause()
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        if (player != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        this.player = player
+                    }
+                },
+                update = { it.player = player }
+            )
+        } else {
+            Text(
+                "Video preview will appear when the secure playback URL is available.",
+                modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                color = Color.White
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.35f)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                video.caption?.takeIf { it.isNotBlank() } ?: "A new moment on SephLoop",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White
+            )
+            Text(
+                "Video • ${video.durationSeconds.toInt()} sec",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.LightGray
+            )
+            Text(
+                "♥ ${video.likeCount}     Comments ${video.commentCount}     Views ${video.viewCount}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White
+            )
+        }
     }
 }
