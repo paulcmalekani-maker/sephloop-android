@@ -111,6 +111,22 @@ begin
   end if;
 
   if not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'get_personalized_video_feed'
+      and not p.prosecdef
+  ) then
+    raise exception 'Personalized feed ranking must execute as the authenticated caller, not as a definer.';
+  end if;
+
+  if has_function_privilege('anon', 'public.get_personalized_video_feed(integer,numeric,timestamp with time zone,uuid)', 'execute')
+     or not has_function_privilege('authenticated', 'public.get_personalized_video_feed(integer,numeric,timestamp with time zone,uuid)', 'execute') then
+    raise exception 'Personalized feed ranking must be callable only by authenticated users.';
+  end if;
+
+  if not exists (
     select 1 from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public'
