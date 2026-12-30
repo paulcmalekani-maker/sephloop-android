@@ -49,7 +49,8 @@ The app must never call the private `video-processing` worker endpoint or contai
 - [x] Core social schema and row-level security policies created.
 - [x] Auth-user profile bootstrap trigger and feed-oriented indexes added.
 - [x] Android project scaffold and manual-only build workflow.
-- [ ] Android sign-up/sign-in and session restoration.
+- [x] Android email/password sign-up, sign-in, session restoration and sign-out UI.
+- [ ] Email-confirmation deep-link return flow and password reset.
 - [ ] Profile editing and discovery.
 - [ ] Feed retrieval and vertical video playback.
 - [ ] Likes, comments, follows, bookmarks and view tracking.
