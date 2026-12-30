@@ -174,6 +174,8 @@ fun LiveHubScreen(initialSessionId: String? = null, onBack: () -> Unit) {
         }
     }
 
+    if (activeCredentials == null) BackHandler { onBack() }
+
     if (activeCredentials != null) {
         LiveRoomScreen(
             initialCredentials = activeCredentials!!,
@@ -936,11 +938,14 @@ private fun LiveRoomScreen(
                                 if (credentials.isHost) {
                                     TextButton(onClick = {
                                         scope.launch {
-                                            runCatching { repository.setModerator(credentials.sessionId, request.guestId, true) }
-                                                .onSuccess { actionError = "Moderator assigned." }
-                                                .onFailure { actionError = it.message }
+                                            runCatching {
+                                                repository.setModerator(credentials.sessionId, request.guestId, !request.isModerator)
+                                            }.onSuccess {
+                                                guestRequests = repository.listGuestRequests(credentials.sessionId)
+                                                actionError = if (request.isModerator) "Moderator role removed." else "Moderator assigned."
+                                            }.onFailure { actionError = it.message }
                                         }
-                                    }) { Text("Make mod") }
+                                    }) { Text(if (request.isModerator) "Remove mod" else "Make mod") }
                                 }
                                 TextButton(onClick = {
                                     scope.launch {
