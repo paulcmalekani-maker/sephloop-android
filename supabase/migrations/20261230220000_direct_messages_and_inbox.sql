@@ -474,3 +474,45 @@ with check (sender_id<>(select auth.uid()) and exists(select 1 from public.dm_co
  (c.conversation_type='direct' and (select auth.uid()) in (c.participant_low,c.participant_high))
  or exists(select 1 from public.dm_conversation_members m where m.conversation_id=c.id and m.user_id=(select auth.uid()))
 )));
+
+
+-- Insert the group owner membership in a private trigger so clients cannot self-join arbitrary groups.
+create or replace function private.add_group_creator_membership()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+begin
+ if new.conversation_type='group' then
+  if new.requested_by is distinct from auth.uid() then raise exception 'Only the authenticated group creator can create a group'; end if;
+  insert into public.dm_conversation_members(conversation_id,user_id,role) values(new.id,new.requested_by,'owner');
+ end if;
+ return new;
+end;
+$$;
+revoke all on function private.add_group_creator_membership() from public,anon,authenticated;
+drop trigger if exists dm_group_creator_membership on public.dm_conversations;
+create trigger dm_group_creator_membership after insert on public.dm_conversations
+for each row execute function private.add_group_creator_membership();
+
+drop policy if exists "Group owners can add members" on public.dm_conversation_members;
+create policy "Group owners can add members" on public.dm_conversation_members for insert to authenticated
+with check (user_id<>(select auth.uid()) and exists(
+ select 1 from public.dm_conversation_members mine where mine.conversation_id=dm_conversation_members.conversation_id
+ and mine.user_id=(select auth.uid()) and mine.role in ('owner','admin')
+));
+create or replace function public.create_group_conversation(p_name text,p_member_ids uuid[])
+returns uuid language plpgsql security invoker set search_path=''
+as $$
+declare me uuid:=auth.uid(); group_id uuid; member_id uuid;
+begin
+ if me is null then raise exception 'Authentication required'; end if;
+ if char_length(trim(p_name)) not between 1 and 60 then raise exception 'Group name must be 1 to 60 characters'; end if;
+ if p_member_ids is null or cardinality(p_member_ids)<2 or cardinality(p_member_ids)>50 then raise exception 'A group needs 2 to 50 members'; end if;
+ if not me=any(p_member_ids) then raise exception 'Include yourself in the group'; end if;
+ insert into public.dm_conversations(conversation_type,group_name,requested_by,status)
+ values('group',trim(p_name),me,'accepted') returning id into group_id;
+ foreach member_id in array (select array_agg(distinct members.member_id) from unnest(p_member_ids) as members(member_id) where members.member_id<>me) loop
+  if not exists(select 1 from public.profiles where id=member_id) then raise exception 'A selected member does not exist'; end if;
+  insert into public.dm_conversation_members(conversation_id,user_id,role) values(group_id,member_id,'member');
+ end loop;
+ return group_id;
+end $$;
