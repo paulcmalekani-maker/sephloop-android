@@ -80,6 +80,11 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var isPrivate by remember { mutableStateOf(false) }
     var myVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var savedVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var savedNextCursor by remember { mutableStateOf<String?>(null) }
+    var savedHasMore by remember { mutableStateOf(false) }
+    var savedLoading by remember { mutableStateOf(false) }
+    var savedLoaded by remember { mutableStateOf(false) }
+    var savedLoadError by remember { mutableStateOf<String?>(null) }
     var followerCount by remember { mutableStateOf(0) }
     var followingCount by remember { mutableStateOf(0) }
     var selectedTab by remember { mutableStateOf("videos") }
@@ -114,15 +119,12 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 .select { filter { eq("follower_id", id) } }
                 .decodeList<JsonObject>().size
         }.getOrDefault(0)
-        savedVideos = runCatching {
-            val savedIds = SupabaseClientProvider.client.from("bookmarks")
-                .select { filter { eq("user_id", id) } }
-                .decodeList<JsonObject>()
-                .mapNotNull { it["video_id"]?.jsonPrimitive?.contentOrNull }
-                .toSet()
-            if (savedIds.isEmpty()) emptyList()
-            else VideoFeedRepository().getPublicFeed(pageSize = 50).filter { it.id in savedIds }
-        }.getOrDefault(emptyList())
+        val savedPage = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
+        savedVideos = savedPage.videos
+        savedNextCursor = savedPage.nextCursor
+        savedHasMore = savedPage.hasMore
+        savedLoaded = true
+        savedLoadError = null
     }
 
     LaunchedEffect(Unit) {
