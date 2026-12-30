@@ -20,7 +20,7 @@ No LiveKit Cloud account, Agora, ZEGOCLOUD or paid managed streaming SDK is requ
 - Live activity notifications are currently in-app Supabase notifications. Push notifications require a push delivery service and app credentials; none are silently assumed or embedded.
 - Replay recording requires LiveKit Egress to be running and B2 S3-compatible credentials to be configured. The Edge Function never exposes B2 credentials to Android.
 - Multi-guest publishing is limited by the session's configured guest seats (1–4). Viewer capacity is capped in the LiveKit room.
-- Live comments and counts use authenticated polling in this first implementation. Supabase Realtime can replace polling after deployment and load testing.
+- Live comments and guest-request changes use authenticated Supabase Realtime subscriptions. Viewer/reaction counts refresh on a low-frequency fallback interval.
 - The first deployment is a single host. Do not advertise high concurrent-viewer capacity until measured with realistic load tests.
 - LiveKit's server software is open source, but compute, public bandwidth, domains, TLS and recording storage are real operating costs.
 
