@@ -131,7 +131,6 @@ class VideoEditor(private val context: Context) {
 
         continuation.invokeOnCancellation {
             transformer.cancel()
-            overlayBitmap?.recycle()
             output.delete()
         }
         try {
