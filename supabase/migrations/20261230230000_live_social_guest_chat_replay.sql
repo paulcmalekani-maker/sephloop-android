@@ -190,3 +190,35 @@ begin
   alter publication supabase_realtime add table public.live_reactions;
 exception when duplicate_object then null;
 end $$;
+
+create table if not exists public.live_gifts (
+  id uuid primary key default gen_random_uuid(),
+  live_session_id uuid not null references public.live_sessions(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  gift_code text not null check (gift_code in ('heart','flower','star','fire','crown')),
+  created_at timestamptz not null default now()
+);
+create index if not exists live_gifts_session_created_idx
+  on public.live_gifts(live_session_id, created_at desc);
+alter table public.live_gifts enable row level security;
+
+drop policy if exists "Live gifts visible to session audience" on public.live_gifts;
+create policy "Live gifts visible to session audience" on public.live_gifts
+for select to authenticated using (
+  exists (
+    select 1 from public.live_sessions s
+    where s.id = live_session_id and s.status = 'live'
+      and (s.creator_id = (select auth.uid()) or s.visibility = 'public'
+        or (s.visibility = 'followers' and exists (
+          select 1 from public.follows f
+          where f.follower_id = (select auth.uid()) and f.following_id = s.creator_id
+        )))
+  )
+);
+revoke all on public.live_gifts from anon, authenticated;
+grant select on public.live_gifts to authenticated;
+do $$
+begin
+  alter publication supabase_realtime add table public.live_gifts;
+exception when duplicate_object then null;
+end $$;
