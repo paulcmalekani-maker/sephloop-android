@@ -89,11 +89,9 @@ data class LiveReplay(
     val playbackUrl: String?
 )
 
-data class LiveChatSnapshot(
-    val comments: List<LiveComment>,
-    val viewerCount: Int,
-    val reactionCount: Int
-)
+data class LiveChatSnapshot(val comments: List<LiveComment>)
+
+data class LiveStats(val viewerCount: Int, val reactionCount: Int)
 
 class LiveSessionRepository(
     private val gateway: EdgeFunctionGateway = EdgeFunctionGateway()
@@ -225,7 +223,13 @@ class LiveSessionRepository(
     suspend fun loadChat(sessionId: String): LiveChatSnapshot {
         val response = social("list_comments", sessionId)
         return LiveChatSnapshot(
-            comments = response.array("comments").mapNotNull { it.objectOrNull()?.let(::parseComment) },
+            comments = response.array("comments").mapNotNull { it.objectOrNull()?.let(::parseComment) }
+        )
+    }
+
+    suspend fun loadStats(sessionId: String): LiveStats {
+        val response = social("live_stats", sessionId)
+        return LiveStats(
             viewerCount = response.int("viewer_count"),
             reactionCount = response.int("reaction_count")
         )
