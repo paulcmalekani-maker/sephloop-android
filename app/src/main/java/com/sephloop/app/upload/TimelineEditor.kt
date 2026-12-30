@@ -160,27 +160,11 @@ fun TimelineEditorScreen(
                         else currentPoints = currentPoints + point
                     },
                     onDragEnd = {
-                        if (eraseMode && currentPoints.isNotEmpty()) {
-                            val target = currentPoints.last()
-                            val nearest = strokes.indices.minByOrNull { index ->
-                                strokes[index].points.minOfOrNull { point ->
-                                    val dx = point.first - target.first; val dy = point.second - target.second
-                                    dx * dx + dy * dy
-                                } ?: Float.MAX_VALUE
-                            }
-                            if (nearest != null) {
-                                val distance = strokes[nearest].points.minOfOrNull { point ->
-                                    val dx = point.first - target.first; val dy = point.second - target.second
-                                    kotlin.math.sqrt(dx * dx + dy * dy)
-                                } ?: Float.MAX_VALUE
-                                if (distance < 0.075f) strokes = strokes.toMutableList().also { it.removeAt(nearest) }
-                            }
-                        } else if (currentPoints.size > 1) strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd)
                         currentPoints = emptyList()
                     }
                 )
             }) {
-                strokes.filter { previewSecond in it.start..it.end }.forEach { stroke ->
+                (strokes.filter { previewSecond in it.start..it.end } + listOfNotNull(if (currentPoints.size > 1 && !eraseMode) DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd) else null)).forEach { stroke ->
                     val p = Path()
                     stroke.points.forEachIndexed { i, point ->
                         val x = point.first * size.width
