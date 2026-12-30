@@ -10,6 +10,7 @@ set -a
 set +a
 : "${LIVEKIT_API_KEY:?LIVEKIT_API_KEY is required}"
 : "${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET is required}"
+: "${TURN_DOMAIN:?TURN_DOMAIN is required}"
 command -v envsubst >/dev/null 2>&1 || {
   echo "Install envsubst (Ubuntu/Debian: sudo apt install gettext-base)." >&2
   exit 1
