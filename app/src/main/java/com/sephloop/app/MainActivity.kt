@@ -31,7 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.auth.PasswordResetScreen
+import com.sephloop.app.data.Profile
 import com.sephloop.app.data.SupabaseClientProvider
+import com.sephloop.app.discover.CreatorProfileScreen
+import com.sephloop.app.discover.DiscoverScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.upload.SelectedVideo
@@ -130,8 +133,14 @@ private fun LoadingScreen() {
 private fun HomeShell(onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
+    var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
     var showUploadReview by remember { mutableStateOf(false) }
+
+    selectedCreator?.let { creator ->
+        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null })
+        return
+    }
 
     if (destination == AppDestination.CREATE && !showUploadReview) {
         VideoSelectionScreen(
@@ -177,10 +186,7 @@ private fun HomeShell(onSignedOut: () -> Unit) {
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         when (destination) {
             AppDestination.HOME -> VideoFeedScreen(onSignOut = onSignedOut)
-            AppDestination.DISCOVER -> PlaceholderScreen(
-                title = "Discover",
-                subtitle = "Find creators, hashtags and videos from across the community."
-            )
+            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> PlaceholderScreen(
                 title = "Inbox",
