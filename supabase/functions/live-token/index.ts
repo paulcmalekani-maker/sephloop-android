@@ -193,6 +193,8 @@ Deno.serve(async (request) => {
         await egress.stopEgress(session.recording_egress_id).catch((stopError) => {
           console.warn("Could not stop Live egress cleanly", stopError);
         });
+        await admin.from("live_replays").update({ status: "processing" })
+          .eq("egress_id", session.recording_egress_id).eq("creator_id", userId);
       }
       const { error: endError } = await admin.from("live_sessions").update({
         status: "ended", ended_at: new Date().toISOString(),
