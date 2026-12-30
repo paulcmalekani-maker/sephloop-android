@@ -24,11 +24,11 @@ class B2PresignedUploadClient {
         require(signedPutUrl.startsWith("https://")) {
             "The storage upload URL must use HTTPS."
         }
-        require(expectedSizeBytes in 1..(500L * 1024 * 1024)) {
-            "Video size must be between 1 byte and 500 MB."
+        require(expectedSizeBytes in 1..(if (contentType == "image/jpeg") 5L * 1024 * 1024 else 500L * 1024 * 1024)) {
+            "The upload file exceeds its permitted size."
         }
-        require(contentType in setOf("video/mp4", "video/quicktime", "video/webm")) {
-            "Unsupported video content type."
+        require(contentType in setOf("video/mp4", "video/quicktime", "video/webm", "image/jpeg")) {
+            "Unsupported upload content type."
         }
 
         val connection = (URL(signedPutUrl).openConnection() as HttpURLConnection).apply {
