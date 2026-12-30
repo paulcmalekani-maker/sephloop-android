@@ -24,6 +24,7 @@ type Cursor = {
   created_at?: string;
   id?: string;
   view_count?: number;
+  score?: number;
 };
 
 function decodeCursor(value: unknown, mode: string): Cursor | null {
@@ -115,6 +116,48 @@ Deno.serve(async (request) => {
           .filter((video): video is Record<string, unknown> => Boolean(video));
         const lastBookmark = bookmarkPage[bookmarkPage.length - 1];
         nextCursor = hasMore ? encodeCursor({ mode, created_at: lastBookmark.created_at, id: lastBookmark.video_id }) : null;
+      }
+    } else if (mode === "for_you") {
+      const { data: ranked, error: rankingError } = await supabase.rpc(
+        "get_personalized_video_feed",
+        {
+          p_limit: limit + 1,
+          p_cursor_score: cursor?.score ?? null,
+          p_cursor_created_at: cursor?.created_at ?? null,
+          p_cursor_id: cursor?.id ?? null,
+        },
+      );
+      if (rankingError) throw rankingError;
+      const rankedRows = (ranked ?? []) as {
+        video_id: string;
+        recommendation_score: number | string;
+        video_created_at: string;
+      }[];
+      hasMore = rankedRows.length > limit;
+      const rankedPage = rankedRows.slice(0, limit);
+      if (rankedPage.length) {
+        const ids = rankedPage.map((row) => row.video_id);
+        const { data: videoRows, error: videoError } = await supabase
+          .from("videos")
+          .select(videoColumns)
+          .in("id", ids)
+          .eq("status", "published");
+        if (videoError) throw videoError;
+        const videoMap = new Map(
+          (videoRows ?? []).map((video: Record<string, unknown>) => [String(video.id), video]),
+        );
+        page = rankedPage
+          .map((row) => videoMap.get(row.video_id))
+          .filter((video): video is Record<string, unknown> => Boolean(video));
+        const last = rankedPage[rankedPage.length - 1];
+        nextCursor = hasMore
+          ? encodeCursor({
+              mode,
+              created_at: last.video_created_at,
+              id: last.video_id,
+              score: Number(last.recommendation_score),
+            })
+          : null;
       }
     } else {
       let query = supabase.from("videos").select(videoColumns).eq("status", "published");
