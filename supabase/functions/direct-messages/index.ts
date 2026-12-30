@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
         const otherId = conversation.participant_low === me ? conversation.participant_high : conversation.participant_low;
         const { data: profile } = await client.from("profiles").select("id,username,display_name,avatar_url")
           .eq("id", otherId).maybeSingle();
-        const { data: latest } = await client.from("dm_messages").select("id,body,sender_id,created_at,read_at")
+        const { data: latest } = await client.from("dm_messages").select("id,body,sender_id,created_at,read_at,message_type")
           .eq("conversation_id", conversation.id).order("created_at", { ascending: false }).limit(1);
         const { count } = await client.from("dm_messages").select("id", { count: "exact", head: true })
           .eq("conversation_id", conversation.id).neq("sender_id", me).is("read_at", null);
