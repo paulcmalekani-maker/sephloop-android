@@ -34,7 +34,7 @@ docker build -t sephloop-video-worker .
 docker run --env-file .env sephloop-video-worker
 ```
 
-Deploy one or more replicas on a persistent worker service. The database claim function uses row locking so multiple replicas can safely claim different jobs.
+Run this process on a computer you control for development and testing, or on a persistent Docker host for production. The computer/host must stay online while jobs are processed. The database claim function uses row locking so multiple replicas can safely claim different jobs.
 
 ## Operational notes
 
@@ -49,8 +49,8 @@ Deploy one or more replicas on a persistent worker service. The database claim f
 - Expired uploads are cleaned up from B2 before their database rows are marked failed. If B2 is temporarily unavailable, the worker leaves the row eligible for another cleanup attempt.
 
 
-## Render deployment
+## Cloudflare Workers
 
-The repository root contains `render.yaml`, a persistent background-worker blueprint in the Frankfurt region. Connect this repository to Render, create a Blueprint, and provide the secret environment variables when prompted. Keep `autoDeploy` disabled until you are ready to deploy a new worker version. The configured Standard worker is a paid resource; check Render's current price and approve the recurring cost before creating it.
+Cloudflare Workers Free is not suitable for this FFmpeg process. The 10 ms CPU limit per request is intended for lightweight edge request handling, not sustained video transcoding. The dashboard-created `sephloop-api` Worker currently remains a standalone Hello World deployment and is not part of the upload, storage or processing path.
 
-The worker does not expose an HTTP port. It polls the Supabase queue, so deploy it as a Background Worker, not a web service.
+Do not put the Supabase service-role key or B2 application credentials in that public Worker. The Android app continues to call the authenticated Supabase Edge Functions directly.
