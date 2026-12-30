@@ -39,6 +39,7 @@ import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.profile.CreatorProfileRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -250,6 +251,10 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
     var followError by remember(profile.id) { mutableStateOf<String?>(null) }
     var creatorVideos by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
     var videosLoading by remember(profile.id) { mutableStateOf(true) }
+    var publicPlaylists by remember(profile.id) { mutableStateOf(emptyList<com.sephloop.app.profile.CreatorPlaylist>()) }
+    var publicHighlights by remember(profile.id) { mutableStateOf(emptyList<com.sephloop.app.profile.CreatorHighlight>()) }
+    var followerCount by remember(profile.id) { mutableStateOf(0) }
+    var followingCount by remember(profile.id) { mutableStateOf(0) }
 
     LaunchedEffect(profile.id) {
         try {
@@ -266,6 +271,11 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
             val latestProfile = ProfileRepository().getProfile(profile.id)
             creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
             creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
+            val profileData = CreatorProfileRepository()
+            publicPlaylists = profileData.loadPlaylists(profile.id, includePrivate = false)
+            publicHighlights = profileData.loadHighlights(profile.id)
+            followerCount = profileData.loadPeople(profile.id, true).size
+            followingCount = profileData.loadPeople(profile.id, false).size
             if (userId != null && userId != profile.id) {
                 followStatus = FollowRepository().getStatus(userId, profile.id)
             }
@@ -293,6 +303,12 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium)
         }
 
+        if (!profile.coverUrl.isNullOrBlank()) {
+            AsyncImage(model = profile.coverUrl, contentDescription = "Creator cover",
+                modifier = Modifier.fillMaxWidth().height(128.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                contentScale = ContentScale.Crop)
+        }
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
@@ -334,6 +350,20 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
                 Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(followingCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Following", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(followerCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Followers", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(creatorVideos.sumOf { it.likeCount }.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Likes", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 profile.bio?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -391,6 +421,30 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
             }
         }
 
+        if (!creatorIsPrivate || followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING || currentUserId == profile.id) {
+            if (publicHighlights.isNotEmpty()) {
+                Text("Story highlights", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    publicHighlights.forEach { item ->
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            val cover = item.coverUrl ?: item.stories.firstOrNull()?.mediaUrl
+                            if (cover != null) AsyncImage(cover, item.title,
+                                Modifier.size(60.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                                contentScale = ContentScale.Crop)
+                            Text(item.title, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            if (publicPlaylists.isNotEmpty()) {
+                Text("Public playlists", style = MaterialTheme.typography.titleMedium)
+                publicPlaylists.forEach { playlist ->
+                    Text("▣  ${playlist.title} · ${playlist.videoCount} videos",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         followError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(
             modifier = Modifier.fillMaxWidth(),
