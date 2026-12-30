@@ -770,6 +770,8 @@ private fun StoryCircle(title: String, label: String, add: Boolean, image: Strin
 private fun CreatorAnalyticsDialog(
     analytics: CreatorAnalytics,
     videos: List<Video>,
+    daily: List<CreatorDailyAnalytics>,
+    onRangeSelected: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -778,12 +780,40 @@ private fun CreatorAnalyticsDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("All-time account performance", color = ProfileMuted,
+                Text("Account performance", color = ProfileMuted,
                     style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(7, 30, 90).forEach { days ->
+                        FilterChip(selected = false, onClick = { onRangeSelected(days) },
+                            label = { Text("${days}d") })
+                    }
+                }
                 AnalyticsMetric("Video views", analytics.videoViews.toString())
                 AnalyticsMetric("Likes", analytics.likes.toString())
                 AnalyticsMetric("Profile views", analytics.profileViews.toString())
                 AnalyticsMetric("Followers", analytics.followers.toString())
+                Divider()
+                Text("Daily video views", fontWeight = FontWeight.Bold)
+                if (daily.isEmpty()) {
+                    Text("Daily history starts from 30 December 2026. Earlier daily figures were not recorded.",
+                        color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
+                } else {
+                    val peak = (daily.maxOfOrNull { it.videoViews } ?: 1L).coerceAtLeast(1L)
+                    daily.takeLast(14).forEach { item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(item.day.takeLast(5), color = ProfileMuted,
+                                style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
+                            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(8.dp))
+                                .background(ProfileSurface)) {
+                                Box(Modifier.fillMaxWidth((item.videoViews.toFloat() / peak).coerceIn(0f, 1f))
+                                    .height(9.dp).clip(RoundedCornerShape(8.dp)).background(ProfileAccent))
+                            }
+                            Text(item.videoViews.toString(), color = ProfileText,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
                 Divider()
                 Text("Top videos", fontWeight = FontWeight.Bold)
                 videos.sortedByDescending { it.viewCount }.take(5).forEach { video ->
@@ -793,8 +823,6 @@ private fun CreatorAnalyticsDialog(
                         Text("${video.viewCount} views", color = ProfileMuted)
                     }
                 }
-                Text("Daily analytics start when tracking is enabled; no older daily data is fabricated.",
-                    color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
