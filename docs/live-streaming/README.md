@@ -17,9 +17,9 @@ SephLoop Live uses the **self-hosted LiveKit Community Edition** as its real-tim
 - [x] Add the official LiveKit Android SDK dependency.
 - [x] Add the repository required by the Android SDK.
 - [x] Keep existing CAMERA and RECORD_AUDIO manifest permissions.
-- [ ] Add authenticated server-side participant-token endpoint.
-- [ ] Add live-session database migration and RLS.
-- [ ] Add Android Live repository and connection lifecycle.
+- [x] Add authenticated server-side participant-token endpoint (10-minute tokens; host publish/viewer subscribe-only grants).
+- [x] Add live-session database migration and RLS.
+- [x] Add Android Live repository and LiveKit room connection lifecycle manager.
 - [ ] Add creator broadcast UI and viewer UI.
 - [ ] Add multi-guest stage, moderation, comments, reactions, and notifications.
 - [ ] Add optional recording/egress and B2 replay publishing.
