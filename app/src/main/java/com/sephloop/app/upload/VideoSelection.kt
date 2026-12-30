@@ -96,7 +96,6 @@ fun VideoSelectionScreen(
         }
         selected?.let { video ->
             val durationSeconds = (video.durationMs / 1000f).coerceAtLeast(0.1f)
-            val minimumClipSeconds = durationSeconds.coerceAtMost(1f)
             Text("Edit your clip", style = MaterialTheme.typography.titleMedium)
             if (durationSeconds > 1f) {
                 Text("Start · " + trimStartSeconds.toInt() + "s")
