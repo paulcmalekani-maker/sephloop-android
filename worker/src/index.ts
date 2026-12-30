@@ -25,6 +25,7 @@ type Video = {
   mime_type: string;
   file_size_bytes: number;
   duration_seconds: number;
+  sound_id: string | null;
 };
 
 const required = (name: string): string => {
@@ -202,63 +203,90 @@ async function probeSource(path: string): Promise<{ duration: number; width: num
 async function processVideoJob(job: Job): Promise<void> {
   const video = await getVideo(job.video_id);
   if (!video.storage_key) throw new Error("Source storage key is missing.");
-  if (video.file_size_bytes <= 0 || video.file_size_bytes > maxInputBytes) {
-    throw new Error("Source file is outside the 1 byte–500 MB processing limit.");
-  }
-  if (video.duration_seconds <= 0 || video.duration_seconds > 600) {
-    throw new Error("Video duration is outside the 10-minute processing limit.");
-  }
-  if (!["video/mp4", "video/quicktime", "video/webm"].includes(video.mime_type)) {
-    throw new Error(`Unsupported source MIME type: ${video.mime_type}`);
-  }
+  if (video.file_size_bytes <= 0 || video.file_size_bytes > maxInputBytes) throw new Error("Source file is outside the 1 byte–500 MB processing limit.");
+  if (video.duration_seconds <= 0 || video.duration_seconds > 600) throw new Error("Video duration is outside the 10-minute processing limit.");
+  if (!["video/mp4", "video/quicktime", "video/webm"].includes(video.mime_type)) throw new Error("Unsupported source MIME type: " + video.mime_type);
 
   const work = await mkdtemp(join(tmpdir(), "sephloop-"));
   const source = join(work, "source");
   const output = join(work, "processed.mp4");
-  const thumbnail = join(work, "thumbnail.jpg");\n  const selectedSound = join(work, "selected-sound.mp3");\n  const extractedSound = join(work, "original-sound.mp3");
-  const prefix = `videos/${video.user_id}/${video.id}`;
-  const playbackKey = `${prefix}/processed.mp4`;
-  const thumbnailKey = `${prefix}/thumbnail.jpg`;
+  const thumbnail = join(work, "thumbnail.jpg");
+  const selectedSound = join(work, "selected-sound.mp3");
+  const extractedSound = join(work, "original-sound.mp3");
+  const prefix = "videos/" + video.user_id + "/" + video.id;
+  const playbackKey = prefix + "/processed.mp4";
+  const thumbnailKey = prefix + "/thumbnail.jpg";
 
   try {
     await downloadSource(video.storage_key, source);
     const sourceInfo = await stat(source);
-    if (sourceInfo.size !== video.file_size_bytes) {
-      throw new Error("Downloaded source size does not match the declared upload size.");
-    }
+    if (sourceInfo.size !== video.file_size_bytes) throw new Error("Downloaded source size does not match the declared upload size.");
     const metadata = await probeSource(source);
-    if (metadata.duration <= 0 || metadata.duration > 600) {
-      throw new Error("The actual source duration is outside the 10-minute limit.");
-    }
-    if (metadata.width <= 0 || metadata.height <= 0 ||
-        metadata.width > 3840 || metadata.height > 2160 ||
-        metadata.width * metadata.height > 3840 * 2160) {
+    if (metadata.duration <= 0 || metadata.duration > 600) throw new Error("The actual source duration is outside the 10-minute limit.");
+    if (metadata.width <= 0 || metadata.height <= 0 || metadata.width > 3840 || metadata.height > 2160 || metadata.width * metadata.height > 3840 * 2160) {
       throw new Error("Source video resolution exceeds the supported 4K limit.");
     }
 
-    await runFfmpeg([
-      "-y", "-i", source,
-      "-map", "0:v:0", "-map", "0:a?",
-      "-vf", "scale='min(1080,iw)':-2",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
-      "-movflags", "+faststart", output,
-    ]);
-    await runFfmpeg([
-      "-y", "-i", source,
-      "-frames:v", "1", "-vf", "scale='min(720,iw)':-2",
-      "-q:v", "3", thumbnail,
-    ]);
+    let outputAudioKey: string | null = null;
+    if (video.sound_id) {
+      const sounds = await supabase<Array<{ id: string; audio_storage_key: string }>>(
+        "sounds?id=eq." + encodeURIComponent(video.sound_id) + "&select=id,audio_storage_key",
+      );
+      const sound = sounds[0];
+      if (!sound) throw new Error("Selected sound is unavailable.");
+      const soundObject = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: sound.audio_storage_key }));
+      if (!soundObject.Body) throw new Error("Selected sound audio is empty.");
+      await pipeline(soundObject.Body as NodeJS.ReadableStream, createWriteStream(selectedSound));
+      if ((await stat(selectedSound)).size <= 0) throw new Error("Selected sound audio is empty.");
+      outputAudioKey = sound.audio_storage_key;
+    } else if (metadata.hasAudio) {
+      await runFfmpeg(["-y", "-i", source, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k", "-t", String(metadata.duration), extractedSound]);
+      const originalSoundKey = "sounds/" + video.user_id + "/" + video.id + "/original.mp3";
+      await uploadFile(extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
+      const created = await supabase<Array<{ id: string }>>("sounds", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          source_video_id: video.id,
+          creator_id: video.user_id,
+          title: "Original sound",
+          audio_storage_key: originalSoundKey,
+          duration_seconds: Math.min(metadata.duration, 600),
+        }),
+      });
+      if (created[0]?.id) {
+        await supabase("videos?id=eq." + encodeURIComponent(video.id), {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ sound_id: created[0].id }),
+        });
+      }
+      outputAudioKey = originalSoundKey;
+    }
+
+    const args = ["-y", "-i", source];
+    if (video.sound_id) args.push("-i", selectedSound);
+    if (video.sound_id) {
+      if (metadata.hasAudio) {
+        args.push("-filter_complex", "[0:a]volume=0.25[original];[1:a]volume=1.0[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]", "-map", "0:v:0", "-map", "[aout]");
+      } else {
+        args.push("-map", "0:v:0", "-map", "1:a:0");
+      }
+    } else {
+      args.push("-map", "0:v:0", "-map", "0:a?");
+    }
+    args.push("-vf", "scale='min(1080,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-t", String(metadata.duration), output);
+    await runFfmpeg(args);
+    await runFfmpeg(["-y", "-i", source, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "3", thumbnail]);
 
     await uploadFile(output, playbackKey, "video/mp4", maxInputBytes);
     await uploadFile(thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
     await complete(video.id, playbackKey, thumbnailKey);
-    process.stdout.write(`Published video ${video.id}\n`);
+    process.stdout.write("Published video " + video.id + (outputAudioKey ? " with sound " + outputAudioKey : "") + "\n");
   } finally {
     await rm(work, { recursive: true, force: true });
   }
 }
-
 async function cleanupExpiredUploads(): Promise<void> {
   const expiredBefore = encodeURIComponent(new Date().toISOString());
   const expired = await supabase<Array<{ id: string; storage_key: string }>>(
@@ -282,14 +310,16 @@ async function cleanupExpiredUploads(): Promise<void> {
       );
     } catch (error) {
       process.stderr.write(
-        `Unable to clean up expired upload ${video.id}: ${error instanceof Error ? error.message : String(error)}\n`,
+        `Unable to clean up expired upload ${video.id}: ${error instanceof Error ? error.message : String(error)}
+`,
       );
     }
   }
 }
 
 async function main(): Promise<void> {
-  process.stdout.write("SephLoop video worker started.\n");
+  process.stdout.write("SephLoop video worker started.
+");
   while (true) {
     try {
       await cleanupExpiredUploads();
@@ -300,25 +330,29 @@ async function main(): Promise<void> {
       }
       const heartbeat = setInterval(() => {
         void renewClaim(job.video_id).catch(error => {
-          process.stderr.write(`Unable to renew claim for ${job.video_id}: ${String(error)}\n`);
+          process.stderr.write(`Unable to renew claim for ${job.video_id}: ${String(error)}
+`);
         });
       }, 5 * 60 * 1000);
       try {
         await processVideoJob(job);
       } catch (error) {
-        process.stderr.write(`Video ${job.video_id} failed: ${String(error)}\n`);
+        process.stderr.write(`Video ${job.video_id} failed: ${String(error)}
+`);
         await fail(job, error);
       } finally {
         clearInterval(heartbeat);
       }
     } catch (error) {
-      process.stderr.write(`Worker loop error: ${String(error)}\n`);
+      process.stderr.write(`Worker loop error: ${String(error)}
+`);
       await new Promise(resolve => setTimeout(resolve, Math.max(pollMs, 10000)));
     }
   }
 }
 
 main().catch(error => {
-  process.stderr.write(`Fatal worker error: ${String(error)}\n`);
+  process.stderr.write(`Fatal worker error: ${String(error)}
+`);
   process.exitCode = 1;
 });
