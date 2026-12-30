@@ -92,6 +92,7 @@ fun CameraStudioScreen(
     }
 
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var previewUseCase by remember { mutableStateOf<Preview?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
@@ -135,7 +136,7 @@ fun CameraStudioScreen(
         }
     }
 
-    DisposableEffect(hasCameraPermission, frontCamera, lifecycleOwner) {
+    DisposableEffect(hasCameraPermission, frontCamera, lifecycleOwner, previewView) {
         if (!hasCameraPermission) {
             onDispose { }
         } else {
@@ -153,7 +154,6 @@ fun CameraStudioScreen(
                         else CameraSelector.DEFAULT_BACK_CAMERA
                     provider.unbindAll()
                     camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                    previewView?.let { preview.setSurfaceProvider(it.surfaceProvider) }
                     videoCapture = capture
                     cameraReady = true
                     torchEnabled = false
@@ -186,7 +186,8 @@ fun CameraStudioScreen(
             if (countdown == 0) beginStudioRecording(
                 context, videoCapture, hasAudioPermission,
                 onRecording = { recording = it; recordingNow = true; starting = false },
-                onError = { error = it; starting = false }
+                onError = { error = it; starting = false },
+                onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { selected = it; clipCount += 1 }.onFailure { error = it.message } }
             )
         }
     }
@@ -206,7 +207,8 @@ fun CameraStudioScreen(
             beginStudioRecording(
                 context, videoCapture, hasAudioPermission,
                 onRecording = { recording = it; recordingNow = true; starting = false },
-                onError = { error = it; starting = false }
+                onError = { error = it; starting = false },
+                onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { selected = it; clipCount += 1 }.onFailure { error = it.message } }
             )
         }
     }
@@ -240,6 +242,7 @@ fun CameraStudioScreen(
                             modifier = Modifier.fillMaxSize(),
                             update = { view ->
                                 previewView = view
+                                previewUseCase?.setSurfaceProvider(view.surfaceProvider)
                             }
                         )
                     } else {
@@ -294,10 +297,6 @@ fun CameraStudioScreen(
                     }
                     StudioSideAction("Timer", "${countdownChoice}s", enabled = !recordingNow) {
                         countdownChoice = when (countdownChoice) { 0 -> 3; 3 -> 10; else -> 0 }
-                    }
-                    StudioSideAction("Speed", "1×", enabled = !recordingNow) {
-                        // Speed capture is intentionally not exposed as selectable until
-                        // frame-rate-aware recording/export is wired end-to-end.
                     }
                 }
 
@@ -417,7 +416,8 @@ private fun beginStudioRecording(
     capture: VideoCapture<Recorder>?,
     audioPermission: Boolean,
     onRecording: (Recording) -> Unit,
-    onError: (String) -> Unit
+    onError: (String) -> Unit,
+    onFinalized: (Uri) -> Unit
 ) {
     if (capture == null) {
         onError("Camera is not ready yet.")
@@ -431,6 +431,7 @@ private fun beginStudioRecording(
         pending.start(ContextCompat.getMainExecutor(context)) { event ->
             if (event is VideoRecordEvent.Finalize) {
                 if (event.hasError()) onError("Recording failed. Please try again.")
+                else onFinalized(event.outputResults.outputUri)
             }
         }
     }.onSuccess(onRecording).onFailure {
