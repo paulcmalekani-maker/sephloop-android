@@ -20,7 +20,9 @@ data class LiveSessionCredentials(
     val role: String
 ) {
     val isHost: Boolean get() = role == "host"
-    val canPublish: Boolean get() = role == "host" || role == "guest"
+    val isModerator: Boolean get() = role == "moderator" || role == "moderator_guest"
+    val canModerate: Boolean get() = isHost || isModerator
+    val canPublish: Boolean get() = role == "host" || role == "guest" || role == "moderator_guest"
 }
 
 data class LiveSessionSummary(
