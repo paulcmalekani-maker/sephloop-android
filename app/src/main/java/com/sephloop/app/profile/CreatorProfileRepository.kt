@@ -4,6 +4,7 @@ import com.sephloop.app.data.Profile
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.from
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
