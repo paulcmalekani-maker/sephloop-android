@@ -629,7 +629,7 @@ private fun DirectChatScreen(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (conversation.pinned) "Unpin conversation" else "Pin conversation") }, onClick = { menu = false; onPin() })
                     DropdownMenuItem(text = { Text(if (conversation.muted) "Unmute notifications" else "Mute notifications") }, onClick = { menu = false; onMute() })
-                    DropdownMenuItem(text = { Text("Report account") }, onClick = { menu = false; onReport() })
+                    if (!conversation.isGroup) DropdownMenuItem(text = { Text("Report account") }, onClick = { menu = false; onReport() })
                     DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { menu = false; onDeleteConversation() })
                 }
             }
