@@ -1,6 +1,7 @@
 package com.sephloop.app
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.auth.AuthScreen
+import com.sephloop.app.auth.PasswordResetScreen
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoSelectionScreen
+import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,27 +49,55 @@ private enum class AppDestination(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var passwordRecoveryRequested by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAuthIntent(intent)
         setContent {
             MaterialTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    SephLoopApp()
+                    SephLoopApp(
+                        passwordRecoveryRequested = passwordRecoveryRequested,
+                        onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthIntent(intent)
+    }
+
+    private fun handleAuthIntent(intent: Intent?) {
+        val uri = intent?.data
+        passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
+            uri?.fragment?.contains("type=recovery") == true
+        try {
+            if (intent != null) SupabaseClientProvider.client.handleDeeplinks(intent)
+        } catch (_: Exception) {
+            // A missing local Supabase configuration should not prevent the app opening.
         }
     }
 }
 
 @Composable
-private fun SephLoopApp() {
+private fun SephLoopApp(
+    passwordRecoveryRequested: Boolean,
+    onPasswordRecoveryComplete: () -> Unit
+) {
     var authenticated by remember { mutableStateOf(false) }
-    var checkingSession by remember { mutableStateOf(true) }
+    var checkingSession by remember { mutableStateOf(!passwordRecoveryRequested) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(passwordRecoveryRequested) {
+        if (passwordRecoveryRequested) return@LaunchedEffect
+        checkingSession = true
         try {
             authenticated = withContext(Dispatchers.IO) {
                 SupabaseClientProvider.client.auth.currentSessionOrNull() != null
@@ -76,6 +110,7 @@ private fun SephLoopApp() {
     }
 
     when {
+        passwordRecoveryRequested -> PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
         checkingSession -> LoadingScreen()
         authenticated -> HomeShell(onSignedOut = { authenticated = false })
         else -> AuthScreen(onAuthenticated = { authenticated = true })
