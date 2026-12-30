@@ -173,3 +173,20 @@ revoke all on public.live_guest_requests, public.live_moderators, public.live_ba
 grant select on public.live_guest_requests, public.live_moderators, public.live_comments,
   public.live_reactions, public.live_notifications, public.live_replays to authenticated;
 grant usage, select on sequence public.live_reactions_id_seq to authenticated;
+
+-- Stream inserts/updates only to clients already allowed by the table RLS policies.
+do $$
+begin
+  alter publication supabase_realtime add table public.live_comments;
+exception when duplicate_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.live_guest_requests;
+exception when duplicate_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.live_reactions;
+exception when duplicate_object then null;
+end $$;
