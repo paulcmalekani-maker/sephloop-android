@@ -303,7 +303,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                 ) { Text(if (bookmarked) "Saved" else "Save", color = Color.White) }
             }
             Text(
-                "Views $\{video.viewCount}",
+                "Views ${video.viewCount}",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White
             )
