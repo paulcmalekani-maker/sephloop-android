@@ -4,8 +4,11 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.C
+import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -14,27 +17,61 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
+data class ClipEdit(
+    val source: Uri,
+    val startMs: Long,
+    val endMs: Long,
+    val speed: Float = 1f,
+    val removeAudio: Boolean = false
+) {
+    init {
+        require(startMs >= 0L && endMs > startMs) { "Choose a valid clip trim range." }
+        require(speed in 0.25f..3f) { "Clip speed must be between 0.25x and 3x." }
+    }
+}
+
 class VideoEditor(private val context: Context) {
     suspend fun export(
         source: Uri,
         startMs: Long,
         endMs: Long,
         removeAudio: Boolean
+    ): SelectedVideo = exportSequence(
+        listOf(ClipEdit(source, startMs, endMs, 1f, removeAudio)),
+        "sephloop-edit"
+    )
+
+    /**
+     * Transcodes a sequence of individually trimmed and speed-adjusted clips into one MP4.
+     * The same sequence is used for camera takes and imported gallery clips.
+     */
+    suspend fun exportSequence(
+        clips: List<ClipEdit>,
+        filePrefix: String = "sephloop-montage"
     ): SelectedVideo = suspendCancellableCoroutine { continuation ->
-        require(startMs >= 0 && endMs > startMs) { "Choose a valid trim range." }
-        val output = File(context.cacheDir, "sephloop-edit-${System.currentTimeMillis()}.mp4")
-        val mediaItem = MediaItem.Builder()
-            .setUri(source)
-            .setClippingConfiguration(
-                MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(startMs)
-                    .setEndPositionMs(endMs)
-                    .build()
-            )
-            .build()
-        val editedItem = EditedMediaItem.Builder(mediaItem)
-            .setRemoveAudio(removeAudio)
-            .build()
+        require(clips.isNotEmpty()) { "Add at least one clip to your timeline." }
+        val output = File(context.cacheDir, "$filePrefix-${System.currentTimeMillis()}.mp4")
+        val editedItems = clips.map { clip ->
+            val mediaItem = MediaItem.Builder()
+                .setUri(clip.source)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(clip.startMs)
+                        .setEndPositionMs(clip.endMs)
+                        .build()
+                )
+                .build()
+            val speedProvider = object : SpeedProvider {
+                override fun getSpeed(presentationTimeUs: Long): Float = clip.speed
+                override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = C.TIME_UNSET
+            }
+            EditedMediaItem.Builder(mediaItem)
+                .setRemoveAudio(clip.removeAudio)
+                .setSpeed(speedProvider)
+                .build()
+        }
+        val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
+        val composition = Composition.Builder(sequence).build()
 
         val transformer = Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -51,12 +88,20 @@ class VideoEditor(private val context: Context) {
                             IllegalStateException("The edited video export was empty.")
                         )
                     } else {
+                        val retriever = android.media.MediaMetadataRetriever()
+                        val duration = try {
+                            retriever.setDataSource(output.absolutePath)
+                            retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                ?.toLongOrNull() ?: clips.sumOf { ((it.endMs - it.startMs) / it.speed).toLong() }
+                        } finally {
+                            retriever.release()
+                        }
                         continuation.resume(
                             SelectedVideo(
                                 uri = Uri.fromFile(output),
                                 mimeType = "video/mp4",
                                 sizeBytes = size,
-                                durationMs = endMs - startMs,
+                                durationMs = duration,
                                 displayName = output.name
                             )
                         )
@@ -69,9 +114,7 @@ class VideoEditor(private val context: Context) {
                     exportException: ExportException
                 ) {
                     output.delete()
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(exportException)
-                    }
+                    if (continuation.isActive) continuation.resumeWithException(exportException)
                 }
             })
             .build()
@@ -81,7 +124,7 @@ class VideoEditor(private val context: Context) {
             output.delete()
         }
         try {
-            transformer.start(editedItem, output.absolutePath)
+            transformer.start(composition, output.absolutePath)
         } catch (exception: Exception) {
             output.delete()
             if (continuation.isActive) continuation.resumeWithException(exception)
