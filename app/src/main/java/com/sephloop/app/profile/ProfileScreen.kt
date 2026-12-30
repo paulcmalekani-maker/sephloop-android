@@ -106,6 +106,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var playlistDescription by remember { mutableStateOf("") }
     var highlightTitle by remember { mutableStateOf("") }
     var pendingDeletion by remember { mutableStateOf<Video?>(null) }
+    var videoToAddToPlaylist by remember { mutableStateOf<Video?>(null) }
     var deletingVideo by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -502,8 +503,8 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                                             .padding(horizontal = 6.dp, vertical = 3.dp),
                                         style = MaterialTheme.typography.labelSmall)
                                     if (selectedTab == CreatorTab.VIDEOS) {
-                                        TextButton(onClick = { pendingDeletion = video },
-                                            modifier = Modifier.align(Alignment.TopEnd)) { Text("⋮", color = Color.White) }
+                                        TextButton(onClick = { videoToAddToPlaylist = video }, modifier = Modifier.align(Alignment.TopStart)) { Text("+", color = Color.White) }
+                                        TextButton(onClick = { pendingDeletion = video }, modifier = Modifier.align(Alignment.TopEnd)) { Text("⋮", color = Color.White) }
                                     }
                                 }
                             }
@@ -659,6 +660,27 @@ fun ProfileScreen(onSignOut: () -> Unit) {
             },
             confirmButton = { TextButton(onClick = { showStoryPreview = null }) { Text("Close") } }
         )
+    }
+    videoToAddToPlaylist?.let { video ->
+        AlertDialog(onDismissRequest = { videoToAddToPlaylist = null }, title = { Text("Add to playlist") },
+            text = {
+                if (playlists.isEmpty()) Text("Create a playlist first.")
+                else Column {
+                    playlists.forEach { playlist ->
+                        TextButton(onClick = {
+                            scope.launch {
+                                try {
+                                    creatorRepo.addVideoToPlaylist(playlist.id, video.id)
+                                    playlists = creatorRepo.loadPlaylists(userId!!)
+                                    notice = "Added to " + playlist.title
+                                    videoToAddToPlaylist = null
+                                } catch (e: Exception) { error = e.message ?: "Unable to add video." }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(playlist.title) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { videoToAddToPlaylist = null }) { Text("Close") } })
     }
     pendingDeletion?.let { video ->
         AlertDialog(
