@@ -194,7 +194,7 @@ async function processVideoJob(job: Job): Promise<void> {
       "-movflags", "+faststart", output,
     ]);
     await runFfmpeg([
-      "-y", "-ss", "1", "-i", source,
+      "-y", "-i", source,
       "-frames:v", "1", "-vf", "scale='min(720,iw)':-2",
       "-q:v", "3", thumbnail,
     ]);
