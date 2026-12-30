@@ -47,7 +47,7 @@ private data class TimelineClip(
     val muted: Boolean = false
 )
 
-private data class DrawStroke(val points: List<Pair<Float, Float>>, val color: Color, val width: Float)
+private data class DrawStroke(val points: List<Pair<Float, Float>>, val color: Color, val width: Float, val start: Float, val end: Float)
 
 /** TikTok-inspired multi-track editor. All timeline edits are exported into the final MP4. */
 @Composable
@@ -70,6 +70,9 @@ fun TimelineEditorScreen(
     var stickerMotion by remember { mutableStateOf(0) }
     var stickerStart by remember { mutableFloatStateOf(0f) }
     var stickerEnd by remember { mutableFloatStateOf(600f) }
+    var drawStart by remember { mutableFloatStateOf(0f) }
+    var drawEnd by remember { mutableFloatStateOf(600f) }
+    var previewSecond by remember { mutableFloatStateOf(0f) }
     var drawingEnabled by remember { mutableStateOf(false) }
     var eraseMode by remember { mutableStateOf(false) }
     var strokes by remember { mutableStateOf(listOf<DrawStroke>()) }
@@ -137,10 +140,10 @@ fun TimelineEditorScreen(
                 factory = { ctx -> PlayerView(ctx).apply { useController = true; this.player = player } },
                 update = { it.player = player }
             )
-            if (overlayText.isNotBlank() || sticker.isNotBlank()) {
+            if ((overlayText.isNotBlank() && previewSecond in textStart..textEnd) || (sticker.isNotBlank() && previewSecond in stickerStart..stickerEnd)) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (sticker.isNotBlank()) Text(sticker, style = MaterialTheme.typography.displayMedium)
-                    if (overlayText.isNotBlank()) Text(
+                    if (sticker.isNotBlank() && previewSecond in stickerStart..stickerEnd) Text(sticker, style = MaterialTheme.typography.displayMedium)
+                    if (overlayText.isNotBlank() && previewSecond in textStart..textEnd) Text(
                         overlayText,
                         color = Color.White,
                         style = MaterialTheme.typography.headlineMedium.copy(fontSize = textSize.sp),
@@ -152,7 +155,9 @@ fun TimelineEditorScreen(
                 if (drawingEnabled) detectDragGestures(
                     onDragStart = { currentPoints = listOf(it.x / size.width to it.y / size.height) },
                     onDrag = { change, _ ->
-                        currentPoints = currentPoints + (change.position.x / size.width to change.position.y / size.height)
+                        val point = change.position.x / size.width to change.position.y / size.height
+                        if (eraseMode) strokes = strokes.filterNot { stroke -> stroke.points.any { p -> val dx = p.first - point.first; val dy = p.second - point.second; dx * dx + dy * dy < 0.0064f } }
+                        else currentPoints = currentPoints + point
                     },
                     onDragEnd = {
                         if (eraseMode && currentPoints.isNotEmpty()) {
@@ -170,12 +175,12 @@ fun TimelineEditorScreen(
                                 } ?: Float.MAX_VALUE
                                 if (distance < 0.075f) strokes = strokes.toMutableList().also { it.removeAt(nearest) }
                             }
-                        } else if (currentPoints.size > 1) strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f)
+                        } else if (currentPoints.size > 1) strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd)
                         currentPoints = emptyList()
                     }
                 )
             }) {
-                (strokes + listOfNotNull(if (currentPoints.isNotEmpty()) DrawStroke(currentPoints, Color(0xFFFF3158), 7f) else null)).forEach { stroke ->
+                strokes.filter { previewSecond in it.start..it.end }.forEach { stroke ->
                     val p = Path()
                     stroke.points.forEachIndexed { i, point ->
                         val x = point.first * size.width
@@ -187,6 +192,8 @@ fun TimelineEditorScreen(
             }
         }
 
+        Text("Preview position · ${previewSecond.toInt()}s", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+        Slider(previewSecond.coerceIn(0f, timelineDurationSeconds), { previewSecond = it }, valueRange = 0f..timelineDurationSeconds)
         Text("TIMELINE · ${clips.size} clips", color = Color.White, style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -275,6 +282,9 @@ fun TimelineEditorScreen(
                     Text("Draw on preview", color = Color.White, modifier = Modifier.weight(1f))
                     Switch(drawingEnabled, { drawingEnabled = it })
                 }
+                Text("Drawing timing · ${drawStart.toInt()}s–${drawEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
+                Slider(drawStart.coerceIn(0f, timelineDurationSeconds), { drawStart = it.coerceAtMost(drawEnd) }, valueRange = 0f..timelineDurationSeconds)
+                Slider(drawEnd.coerceIn(drawStart, timelineDurationSeconds), { drawEnd = it.coerceAtLeast(drawStart) }, valueRange = 0f..timelineDurationSeconds)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(!eraseMode, { eraseMode = false }, { Text("Pen") })
                     FilterChip(eraseMode, { eraseMode = true }, { Text("Eraser (drag over stroke)") })
@@ -336,7 +346,7 @@ private fun createTimelineOverlay(text: String, font: Int, size: Float, textStar
                 canvas.restore()
             }
             if (text.isNotBlank() && seconds >= textStart && seconds <= textEnd) text.chunked(24).forEachIndexed { i, line -> canvas.drawText(line, w * 0.5f, h * 0.50f + i * (size * 2f * w / 1080f), paint) }
-            strokes.forEach { stroke ->
+            strokes.filter { seconds >= it.start && seconds <= it.end }.forEach { stroke ->
                 val path = android.graphics.Path()
                 stroke.points.forEachIndexed { i, pt -> if (i == 0) path.moveTo(pt.first * w, pt.second * h) else path.lineTo(pt.first * w, pt.second * h) }
                 val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(255,49,88); style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke.width * w / 540f; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
