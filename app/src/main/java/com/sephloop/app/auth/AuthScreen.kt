@@ -127,6 +127,7 @@ fun AuthScreen(
             Button(
                 onClick = {
                     val cleanEmail = email.trim()
+                    val enteredPassword = password
                     when {
                         cleanEmail.isBlank() || !cleanEmail.contains("@") ->
                             error = "Enter a valid email address."
@@ -144,7 +145,7 @@ fun AuthScreen(
                                     if (isSignUp) {
                                         auth.signUpWith(Email) {
                                             this.this.email = cleanEmail
-                                            this.password = password
+                                            this.password = enteredPassword
                                         }
                                         message = "Account created. Check your email if confirmation is required, then sign in."
                                         isSignUp = false
@@ -152,8 +153,8 @@ fun AuthScreen(
                                         password = ""
                                     } else {
                                         auth.signInWith(Email) {
-                                            email = cleanEmail
-                                            this.password = password
+                                            this.email = cleanEmail
+                                            this.password = enteredPassword
                                         }
                                         onAuthenticated()
                                     }
