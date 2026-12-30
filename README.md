@@ -1,30 +1,59 @@
 # SephLoop Android
 
-Standalone short-video social app built with Kotlin and Jetpack Compose.
+A standalone short-video social platform built with Kotlin and Jetpack Compose, backed by Supabase and Backblaze B2.
 
 ## Architecture
+
 - Android client: Kotlin + Jetpack Compose.
-- Backend: Supabase Auth, PostgreSQL and Edge Functions.
-- Private object storage: Backblaze B2.
-- Video processing: separate FFmpeg worker. Do not transcode in the Android app or Supabase Edge Functions.
+- Authentication and data: Supabase Auth + PostgreSQL with row-level security.
+- Public backend endpoints: Supabase Edge Functions.
+- Private video/object storage: Backblaze B2 (not Cloudflare R2).
+- Video processing: a separate FFmpeg worker. Do not transcode in the Android app or Supabase Edge Functions.
+
+## Supabase project
+
+- Project: `sephloop`
+- Region: `us-east-1`
+- Database: PostgreSQL 17.
+- Core schema: profiles, videos, follows, video_likes, comments, video_views, bookmarks, hashtags, video_hashtags.
+- All public tables have row-level security enabled.
+- New Auth users receive a private-profile row automatically through the auth bootstrap trigger.
+
+Apply and track schema changes in `supabase/migrations/`. The hosted project is the current source of truth until local CLI workflows are established.
 
 ## Local configuration
+
 Create an untracked `local.properties` file:
+
 ```properties
 SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
-SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ```
-Only the public anon/publishable key belongs in the APK. Never add the service-role key, B2 application key, or video processor secret to Android.
+
+Only the public publishable/anon key belongs in the APK. Never add the Supabase service-role key, B2 application key, B2 secret, or video-processor secret to Android or Git.
 
 ## Upload lifecycle
+
 1. Authenticate with Supabase Auth.
 2. Request `create_upload` from the authenticated `video-upload` Edge Function.
-3. PUT the source file to the returned short-lived B2 presigned URL with the returned Content-Type.
+3. PUT the source file to the returned short-lived Backblaze B2 presigned URL with the returned Content-Type.
 4. Call `complete_upload`; the backend verifies the object and queues processing.
 5. A separate FFmpeg worker creates an H.264/AAC MP4 and JPEG thumbnail, uploads both with server-generated URLs, and reports completion.
 6. Read published videos through `video-feed`.
 
-The app must never call the private `video-processing` worker endpoint or contain its shared secret.
+The app must never call the private `video-processing` worker endpoint or contain its shared secret. B2 credentials and signing operations stay server-side.
 
-## Status
-The repository was empty when connected. This initial commit establishes the Android scaffold. Authentication, feed playback, upload UI, and worker deployment remain to be implemented and tested against the live Supabase project.
+## Current implementation status
+
+- [x] Supabase project connected and healthy.
+- [x] Core social schema and row-level security policies created.
+- [x] Auth-user profile bootstrap trigger and feed-oriented indexes added.
+- [x] Android project scaffold and manual-only build workflow.
+- [ ] Android sign-up/sign-in and session restoration.
+- [ ] Profile editing and discovery.
+- [ ] Feed retrieval and vertical video playback.
+- [ ] Likes, comments, follows, bookmarks and view tracking.
+- [ ] B2 upload signing, upload completion and processing worker.
+- [ ] Moderation, reporting, notifications and release hardening.
+
+GitHub Actions builds remain manual-only via `workflow_dispatch`.
