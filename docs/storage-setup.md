@@ -63,4 +63,4 @@ A successful run prints `"result": "PASS"`. If it fails:
 - processing timeout or failed status: check Render worker logs and the Supabase processing queue.
 - playback denied: verify the test video is public and published.
 
-The smoke test creates a real published test video. Remove it from the test account after verification if it is no longer needed.
+The smoke test deletes its test video and all three B2 objects after verifying upload, processing, playback and thumbnail delivery.
