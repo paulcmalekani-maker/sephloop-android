@@ -147,6 +147,7 @@ declare
   low_id uuid;
   high_id uuid;
   existing_id uuid;
+  existing_status text;
   mutual boolean;
   result_id uuid;
 begin
@@ -160,20 +161,25 @@ begin
       on a.follower_id=b.following_id and a.following_id=b.follower_id
     where a.follower_id=me and a.following_id=p_recipient_id
   ) into mutual;
-  select id into existing_id from public.dm_conversations
+  select id,status into existing_id,existing_status from public.dm_conversations
     where participant_low=low_id and participant_high=high_id;
   if existing_id is not null then
-    update public.dm_conversations
-      set status=case when status='rejected' then case when mutual then 'accepted' else 'pending' end else status end,
-          requested_by=case when status='rejected' then me else requested_by end,
-          updated_at=now()
-      where id=existing_id;
+    if existing_status='rejected' then
+      update public.dm_conversations
+        set status=case when mutual then 'accepted' else 'pending' end,
+            requested_by=me,
+            updated_at=now()
+        where id=existing_id;
+    end if;
     return existing_id;
   end if;
   insert into public.dm_conversations(participant_low,participant_high,requested_by,status)
   values(low_id,high_id,me,case when mutual then 'accepted' else 'pending' end)
-  on conflict(participant_low,participant_high) do update set updated_at=now()
   returning id into result_id;
+  return result_id;
+exception when unique_violation then
+  select id into result_id from public.dm_conversations
+    where participant_low=least(me,p_recipient_id) and participant_high=greatest(me,p_recipient_id);
   return result_id;
 end;
 $$;
