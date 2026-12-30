@@ -67,6 +67,7 @@ fun TimelineEditorScreen(
     var textStart by remember { mutableFloatStateOf(0f) }
     var textEnd by remember { mutableFloatStateOf(600f) }
     var sticker by remember { mutableStateOf("") }
+    var stickerMotion by remember { mutableStateOf(0) }
     var stickerStart by remember { mutableFloatStateOf(0f) }
     var stickerEnd by remember { mutableFloatStateOf(600f) }
     var drawingEnabled by remember { mutableStateOf(false) }
@@ -115,7 +116,7 @@ fun TimelineEditorScreen(
                     try {
                         require(timelineDurationSeconds <= 600f) { "Combined video must be 10 minutes or shorter." }
                         val overlay = withContext(Dispatchers.IO) {
-                            createTimelineOverlay(overlayText, fontChoice, textSize, textStart, textEnd, sticker, stickerStart, stickerEnd, strokes)
+                            createTimelineOverlay(overlayText, fontChoice, textSize, textStart, textEnd, sticker, stickerMotion, stickerStart, stickerEnd, strokes)
                         }
                         val edits = clips.map { c ->
                             ClipEdit(c.video.uri, (c.start * 1000).toLong(), (c.end * 1000).toLong(), c.speed, c.muted)
@@ -262,6 +263,7 @@ fun TimelineEditorScreen(
                         }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Pulse", "Bounce", "Spin").forEachIndexed { i, name -> FilterChip(stickerMotion == i, { stickerMotion = i }, { Text(name) }) } }
                 Text("Sticker timing: ${stickerStart.toInt()}s – ${stickerEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
                 Slider(stickerStart.coerceIn(0f, timelineDurationSeconds), { stickerStart = it.coerceAtMost(stickerEnd) }, valueRange = 0f..timelineDurationSeconds)
                 Slider(stickerEnd.coerceIn(stickerStart, timelineDurationSeconds), { stickerEnd = it.coerceAtLeast(stickerStart) }, valueRange = 0f..timelineDurationSeconds)
@@ -306,7 +308,7 @@ private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
     } finally { retriever.release() }
 }
 
-private fun createTimelineOverlay(text: String, font: Int, size: Float, textStart: Float, textEnd: Float, sticker: String, stickerStart: Float, stickerEnd: Float, strokes: List<DrawStroke>): androidx.media3.effect.CanvasOverlay? {
+private fun createTimelineOverlay(text: String, font: Int, size: Float, textStart: Float, textEnd: Float, sticker: String, stickerMotion: Int, stickerStart: Float, stickerEnd: Float, strokes: List<DrawStroke>): androidx.media3.effect.CanvasOverlay? {
     if (text.isBlank() && sticker.isBlank() && strokes.isEmpty()) return null
     return object : androidx.media3.effect.CanvasOverlay(true) {
         override fun onDraw(canvas: android.graphics.Canvas, presentationTimeUs: Long) {
@@ -317,9 +319,21 @@ private fun createTimelineOverlay(text: String, font: Int, size: Float, textStar
                 textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
             }
             if (sticker.isNotBlank() && seconds >= stickerStart && seconds <= stickerEnd) {
-                val scale = (1.0 + 0.14 * kotlin.math.sin(seconds * 2.0 * Math.PI)).toFloat()
-                canvas.save(); canvas.scale(scale, scale, w * 0.5f, h * 0.40f)
-                paint.textSize = 150f * (w / 1080f); canvas.drawText(sticker, w * 0.5f, h * 0.40f, paint); canvas.restore()
+                val phase = seconds * 2.0 * Math.PI
+                val scale = when (stickerMotion) {
+                    1 -> (1.0 + 0.10 * kotlin.math.abs(kotlin.math.sin(phase))).toFloat()
+                    2 -> 1f
+                    else -> (1.0 + 0.14 * kotlin.math.sin(phase)).toFloat()
+                }
+                val centerX = w * 0.5f
+                val centerY = h * 0.40f
+                canvas.save()
+                canvas.scale(scale, scale, centerX, centerY)
+                if (stickerMotion == 1) canvas.translate(0f, (-kotlin.math.abs(kotlin.math.sin(phase)) * h * 0.025f).toFloat())
+                if (stickerMotion == 2) canvas.rotate((seconds * 45f) % 360f, centerX, centerY)
+                paint.textSize = 150f * (w / 1080f)
+                canvas.drawText(sticker, centerX, centerY, paint)
+                canvas.restore()
             }
             if (text.isNotBlank() && seconds >= textStart && seconds <= textEnd) text.chunked(24).forEachIndexed { i, line -> canvas.drawText(line, w * 0.5f, h * 0.50f + i * (size * 2f * w / 1080f), paint) }
             strokes.forEach { stroke ->
