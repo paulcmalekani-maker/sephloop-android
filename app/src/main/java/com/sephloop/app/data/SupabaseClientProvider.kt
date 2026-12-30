@@ -1,0 +1,31 @@
+package com.sephloop.app.data
+
+import com.sephloop.app.BuildConfig
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.functions.Functions
+
+/**
+ * Single application-wide Supabase client.
+ *
+ * Only the public anon/publishable key is read from BuildConfig.
+ * Service-role and Backblaze credentials must remain on trusted servers.
+ */
+object SupabaseClientProvider {
+    val client by lazy {
+        require(BuildConfig.SUPABASE_URL.isNotBlank()) {
+            "SUPABASE_URL is missing. Add it to local.properties."
+        }
+        require(BuildConfig.SUPABASE_ANON_KEY.isNotBlank()) {
+            "SUPABASE_ANON_KEY is missing. Add it to local.properties."
+        }
+
+        createSupabaseClient(
+            supabaseUrl = BuildConfig.SUPABASE_URL,
+            supabaseKey = BuildConfig.SUPABASE_ANON_KEY
+        ) {
+            install(Auth)
+            install(Functions)
+        }
+    }
+}
