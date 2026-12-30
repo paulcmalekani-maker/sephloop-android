@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.sephloop.app.data.FeedMode
+import com.sephloop.app.data.FollowRepository
+import com.sephloop.app.data.FollowRequest
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
@@ -87,6 +89,8 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var savedLoadError by remember { mutableStateOf<String?>(null) }
     var followerCount by remember { mutableStateOf(0) }
     var followingCount by remember { mutableStateOf(0) }
+    var incomingRequests by remember { mutableStateOf<List<Pair<Profile, FollowRequest>>>(emptyList()) }
+    var respondingTo by remember { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableStateOf("videos") }
     var editOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
@@ -119,6 +123,9 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 .select { filter { eq("follower_id", id) } }
                 .decodeList<JsonObject>().size
         }.getOrDefault(0)
+        incomingRequests = FollowRepository().getIncomingRequests(id).mapNotNull { request ->
+            ProfileRepository().getProfile(request.followerId)?.let { requester -> requester to request }
+        }
         try {
             val savedPage = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
             savedVideos = savedPage.videos
@@ -218,6 +225,78 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                     shape = RoundedCornerShape(9.dp)
                 ) { Text("Edit profile") }
+
+                if (incomingRequests.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Follow requests (\${incomingRequests.size})",
+                            color = ProfileText,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        incomingRequests.forEach { (requester, _) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(ProfileSurface, RoundedCornerShape(12.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        requester.displayName?.takeIf { it.isNotBlank() }
+                                            ?: "@\${requester.username}",
+                                        color = ProfileText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text("@\${requester.username}", color = ProfileMuted,
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(
+                                    enabled = respondingTo == null,
+                                    onClick = {
+                                        respondingTo = requester.id
+                                        scope.launch {
+                                            try {
+                                                FollowRepository().rejectRequest(userId!!, requester.id)
+                                                incomingRequests = incomingRequests.filterNot { it.first.id == requester.id }
+                                                notice = "Follow request declined."
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Unable to decline request."
+                                            } finally { respondingTo = null }
+                                        }
+                                    }
+                                ) { Text("Decline", color = ProfileMuted) }
+                                Button(
+                                    enabled = respondingTo == null,
+                                    onClick = {
+                                        respondingTo = requester.id
+                                        scope.launch {
+                                            try {
+                                                FollowRepository().acceptRequest(userId!!, requester.id)
+                                                incomingRequests = incomingRequests.filterNot { it.first.id == requester.id }
+                                                followerCount += 1
+                                                notice = "Follow request accepted."
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Unable to accept request."
+                                            } finally { respondingTo = null }
+                                        }
+                                    }
+                                ) {
+                                    if (respondingTo == requester.id) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else Text("Accept")
+                                }
+                            }
+                        }
+                    }
+                }
 
                 notice?.let { Text(it, color = Color(0xFFB9E8C7), modifier = Modifier.padding(horizontal = 20.dp)) }
                 error?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = 20.dp)) }
