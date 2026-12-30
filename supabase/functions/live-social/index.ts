@@ -326,6 +326,49 @@ Deno.serve(async (req: Request) => {
       return reply(200, { sent: true });
     }
 
+
+    if (action === "send_gift") {
+      const session = await getSession(String(body.live_session_id ?? ""));
+      if (session.status !== "live") return reply(409, { error: "live_session_ended" });
+      await assertCanView(session);
+      if (await isBanned(session.id)) return reply(403, { error: "removed_from_live" });
+      const giftCode = String(body.gift_code ?? "");
+      if (!["heart", "flower", "star", "fire", "crown"].includes(giftCode)) {
+        return reply(400, { error: "invalid_gift" });
+      }
+      const { data: previous } = await admin.from("live_gifts").select("created_at")
+        .eq("live_session_id", session.id).eq("sender_id", me)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (previous && Date.now() - new Date(previous.created_at).getTime() < 1500) {
+        return reply(429, { error: "gift_rate_limited" });
+      }
+      const { data, error } = await admin.from("live_gifts").insert({
+        live_session_id: session.id, sender_id: me, gift_code: giftCode,
+      }).select("id,sender_id,gift_code,created_at").single();
+      if (error) throw error;
+      const { data: profile } = await admin.from("profiles")
+        .select("username,display_name").eq("id", me).maybeSingle();
+      return reply(200, { gift: { ...data, profile } });
+    }
+
+    if (action === "list_gifts") {
+      const session = await getSession(String(body.live_session_id ?? ""));
+      await assertCanView(session);
+      const { data, error } = await admin.from("live_gifts")
+        .select("id,sender_id,gift_code,created_at")
+        .eq("live_session_id", session.id)
+        .order("created_at", { ascending: false }).limit(20);
+      if (error) throw error;
+      const ids = [...new Set((data ?? []).map((g: Record<string, any>) => g.sender_id))];
+      const { data: profiles } = ids.length
+        ? await admin.from("profiles").select("id,username,display_name").in("id", ids)
+        : { data: [] };
+      const profileMap = new Map((profiles ?? []).map((p: Record<string, any>) => [p.id, p]));
+      return reply(200, { gifts: (data ?? []).reverse().map((g: Record<string, any>) => ({
+        ...g, profile: profileMap.get(g.sender_id) ?? null,
+      })) });
+    }
+
     if (action === "hide_comment") {
       const session = await getSession(String(body.live_session_id ?? ""));
       await requireHostOrModerator(session);
