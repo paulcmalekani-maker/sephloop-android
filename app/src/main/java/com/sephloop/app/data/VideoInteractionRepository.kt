@@ -103,7 +103,7 @@ class VideoInteractionRepository {
             )
     }
 
-    suspend fun getComments(videoId: String, limit: Int = 50): List<VideoComment> =
+    suspend fun getComments(videoId: String, maxResults: Int = 50): List<VideoComment> =
         SupabaseClientProvider.client
             .from("comments")
             .select {
@@ -112,7 +112,7 @@ class VideoInteractionRepository {
                     eq("is_deleted", false)
                 }
                 order(column = "created_at", order = Order.ASCENDING)
-                limit(limit.coerceIn(1, 100).toLong())
+                limit(maxResults.coerceIn(1, 100).toLong())
             }
             .decodeList<VideoComment>()
 
