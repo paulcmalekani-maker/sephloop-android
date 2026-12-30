@@ -1,6 +1,6 @@
 # SephLoop video processing worker
 
-This service claims jobs from `video_processing_jobs`, downloads the original video from private Backblaze B2 storage, transcodes it with FFmpeg to H.264/AAC MP4, creates a JPEG thumbnail, uploads both objects to B2, and marks the video as published.
+This service claims jobs from `video_processing_jobs`, downloads the original video from private Backblaze B2 storage, extracts an MP3 for reusable original sound when no sound was selected, and transcodes the video with FFmpeg to H.264/AAC MP4. When a creator reuses another sound, the worker downloads that sound and mixes it with the source audio (source audio at 25%, selected sound at full level). It creates a JPEG thumbnail, uploads processed objects to B2, and marks the video as published.
 
 ## Required environment
 
@@ -54,3 +54,11 @@ Run this process on a computer you control for development and testing, or on a 
 Cloudflare Workers Free is not suitable for this FFmpeg process. The 10 ms CPU limit per request is intended for lightweight edge request handling, not sustained video transcoding. The dashboard-created `sephloop-api` Worker currently remains a standalone Hello World deployment and is not part of the upload, storage or processing path.
 
 Do not put the Supabase service-role key or B2 application credentials in that public Worker. The Android app continues to call the authenticated Supabase Edge Functions directly.
+
+## Reusable sounds
+
+- Each new upload with an audio track gets an Original sound MP3 stored under sounds/<creator>/<video>/original.mp3 and a row in public.sounds.
+- A video created with a selected sound stores its sound_id; the worker applies that audio during processing while preserving quieter source audio when present.
+- The sound row is linked to its source video, and the database trigger increments use_count for each reuse.
+- Sound audio is served to signed-in clients through the sound-library Edge Function using short-lived B2 signed URLs.
+- Original sound rows are retry-safe: a worker retry reuses the existing row and does not mix the source video with its own extracted sound twice.
