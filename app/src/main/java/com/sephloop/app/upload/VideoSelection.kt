@@ -39,7 +39,8 @@ data class SelectedVideo(
     val mimeType: String,
     val sizeBytes: Long,
     val durationMs: Long,
-    val displayName: String?
+    val displayName: String?,
+    val coverUri: Uri? = null
 )
 
 @Composable
