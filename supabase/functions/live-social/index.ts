@@ -168,8 +168,11 @@ Deno.serve(async (req: Request) => {
         ? await admin.from("profiles").select("id,username,display_name,avatar_url").in("id", ids)
         : { data: [] };
       const profileMap = new Map((profiles ?? []).map((p: Record<string, any>) => [p.id, p]));
+      const { data: moderatorRows } = await admin.from("live_moderators").select("user_id")
+        .eq("live_session_id", session.id);
+      const moderatorIds = new Set((moderatorRows ?? []).map((m: { user_id: string }) => m.user_id));
       return reply(200, { requests: (data ?? []).map((r: Record<string, any>) => ({
-        ...r, profile: profileMap.get(r.guest_id) ?? null,
+        ...r, profile: profileMap.get(r.guest_id) ?? null, is_moderator: moderatorIds.has(r.guest_id),
       })) });
     }
 
