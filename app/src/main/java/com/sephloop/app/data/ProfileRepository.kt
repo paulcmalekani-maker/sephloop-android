@@ -15,4 +15,21 @@ class ProfileRepository {
             .decodeList<Profile>()
             .firstOrNull()
     }
+
+    suspend fun updateProfile(
+        userId: String,
+        displayName: String?,
+        bio: String?
+    ) {
+        SupabaseClientProvider.client
+            .from("profiles")
+            .update({
+                set("display_name", displayName)
+                set("bio", bio)
+            }) {
+                filter {
+                    eq("id", userId)
+                }
+            }
+    }
 }
