@@ -170,7 +170,7 @@ class CreatorProfileRepository {
     suspend fun addStory(userId: String, storageKey: String, caption: String?, mediaType: String = "image") {
         client.from("creator_stories").insert(buildJsonObject {
             put("user_id", userId); put("media_url", "private://story-media/$storageKey")
-            put("storage_key", storageKey)
+            put("storage_key", storageKey); put("media_type", mediaType)
             if (!caption.isNullOrBlank()) put("caption", caption)
         })
     }
