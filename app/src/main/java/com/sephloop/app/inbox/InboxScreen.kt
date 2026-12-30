@@ -34,6 +34,7 @@ import coil.decode.GifDecoder
 import coil.compose.AsyncImage
 import com.sephloop.app.data.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
 
