@@ -155,11 +155,12 @@ fun LiveHubScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(activeCredentials) {
+        if (activeCredentials != null) return@LaunchedEffect
         reload()
         while (isActive) {
             delay(12_000)
-            reload()
+            if (activeCredentials == null) reload()
         }
     }
 
@@ -483,6 +484,8 @@ private fun LiveRoomScreen(
             }
         }
     }
+
+    BackHandler(enabled = true) { leaveRoom(credentials.isHost) }
 
     val guestPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
