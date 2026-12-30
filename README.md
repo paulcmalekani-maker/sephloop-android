@@ -18,7 +18,7 @@ SephLoop is a separate product and repository from SephChat.
 - URL: `https://kxodccihnrpokxncoifl.supabase.co`
 - Region: `us-east-1`
 - Database: PostgreSQL 17.
-- Core tables: profiles, videos, follows, video_likes, comments, video_views, video_bookmarks, hashtags and video_hashtags.
+- Core tables: profiles, videos, follows, video_likes, comments, video_views, bookmarks, hashtags, video_hashtags and notifications.
 - Public tables have row-level security enabled.
 - New Auth users receive a profile row through the auth bootstrap trigger.
 
@@ -60,7 +60,7 @@ The Android video picker validates MP4, MOV and WebM files, a maximum source siz
 
 The worker lives in `worker/`. It claims queue jobs through the restricted `claim_video_processing_job()` RPC, reads the source from B2, transcodes it, writes processed MP4/JPEG objects and updates the video/job records.
 
-See [worker/README.md](worker/README.md) for environment variables, local execution and Docker deployment. Worker secrets must be stored only in the worker host's secret manager. Apply the tracked atomic processing migration before deploying the worker; it is committed in this repository but has not been applied to the hosted project from this session.
+See [worker/README.md](worker/README.md) for local execution and container details, and [docs/storage-setup.md](docs/storage-setup.md) for the private B2 setup, Render blueprint and end-to-end smoke test. Worker secrets must be stored only in the worker host's secret manager. The processing queue and atomic claim/complete/fail RPCs are present in the hosted project. The worker still requires a persistent host and its server-only secrets.
 
 ## Current implementation status
 
@@ -72,28 +72,34 @@ See [worker/README.md](worker/README.md) for environment variables, local execut
 - [x] PKCE deep-link handling for email confirmation and password recovery.
 - [x] Password reset email request and new-password screen.
 - [x] Authenticated profile retrieval.
-- [x] Profile display-name and bio editing.
-- [x] Creator username search and public creator profile preview.
+- [x] Profile display-name, bio, HTTPS avatar URL and private-account settings.
+- [x] Creator username search, trending-video discovery and public creator profile preview.
 - [x] Follow/unfollow actions on creator profiles.
 - [x] Public published-video metadata query with loading, empty, error, retry and offset pagination.
 - [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
-- [x] Like/unlike, comment posting/listing, bookmark toggles and view-event client operations.
+- [x] Like/unlike, threaded comment replies, bookmark toggles, notifications and idempotent view-event client operations.
 - [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
 - [x] Device video picker and source MIME/size/duration validation.
-- [x] Upload review, local preview, caption editing and audience visibility selection.
+- [x] Upload review, local preview, caption editing, audience visibility selection, clip trimming and original-audio mute export.
 - [x] Streaming direct-to-B2 presigned PUT client with byte progress and strict Content-Type.
-- [x] Containerized FFmpeg worker source, Dockerfile, output verification and claim heartbeats.
-- [x] Manual-only GitHub Actions workflow for Android and worker compilation.
+- [x] Containerized FFmpeg worker, actual media probing, H.264/AAC conversion, JPEG thumbnails, output verification, claim heartbeats and expired-source cleanup.
+- [x] Manual-only GitHub Actions workflow for Android compilation, worker TypeScript compilation, Docker image build and APK artifact upload.
 
 ### Still requiring backend integration or deployment
 
 - [x] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
 - [x] Android upload signing, direct B2 transfer progress and upload completion.
-- [ ] Configure B2 secrets and deploy the FFmpeg worker to a persistent worker host.
-- [ ] Live verification of social interaction RLS policies and server-side count aggregation.
-- [ ] Creator profile pagination, avatar upload and richer creator analytics.
-- [ ] Inbox, notifications, moderation, reporting and safety controls.
-- [ ] Full integration testing, release signing and production hardening.
+- [ ] Add real B2 secrets to Supabase Edge Functions and Render, then deploy the FFmpeg worker from `render.yaml`.
+- [x] Add social notification table, user-scoped RLS, and automatic follow/like/comment/reply event triggers.
+- [x] Add SQL security regression assertions for public-table RLS, worker RPC privileges and notification boundaries.
+- [ ] Run authenticated social integration tests with real test accounts.
+- [x] Add creator avatar URL and private-account controls.
+- [ ] Add avatar file upload, creator analytics and paginated creator video grids.
+- [x] Add notification inbox with unread state and mark-read actions.
+- [ ] Add moderation, reporting, block/mute and realtime notification delivery.
+- [ ] Complete a successful Android build and worker image build.
+- [ ] Configure B2/worker secrets and complete the end-to-end smoke test.
+- [ ] Complete release signing, moderation and production hardening.
 
 ## Build
 
@@ -117,13 +123,12 @@ npm run build
 ### B2 and worker deployment
 
 - [x] Private B2 storage architecture and server-side signed URL flow.
-- [x] Worker Docker image and restartable Docker Compose service definition.
+- [x] Worker Docker image and persistent Render background-worker blueprint.
 - [x] Safe worker environment template and deployment instructions.
-- [ ] Add real B2 bucket credentials to Supabase Edge Function secrets and the worker host.
+- [ ] Add real B2 bucket credentials to Supabase Edge Function secrets and the Render worker.
 - [ ] Deploy the worker container to a persistent host and verify a real upload-to-playback cycle.
 
-See [B2 and worker deployment](docs/b2-worker-deployment.md). Production
-credentials are intentionally not stored in this repository.
+See [B2 and worker deployment](docs/storage-setup.md). Production credentials are intentionally not stored in this repository.
 
 
 ### Playback and engagement reliability
