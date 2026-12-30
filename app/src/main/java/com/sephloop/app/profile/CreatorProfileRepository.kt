@@ -82,6 +82,13 @@ class CreatorProfileRepository {
         })
     }
 
+    suspend fun loadPlaylistVideos(playlistId: String): List<Video> {
+        val ids = client.from("creator_playlist_videos").select {
+            filter { eq("playlist_id", playlistId) }
+        }.decodeList<JsonObject>().mapNotNull { it["video_id"]?.toString()?.removeSurrounding("\"") }
+        return loadVideosByIds(ids)
+    }
+
     suspend fun addVideoToPlaylist(playlistId: String, videoId: String) {
         client.from("creator_playlist_videos").insert(buildJsonObject {
             put("playlist_id", playlistId); put("video_id", videoId)
@@ -139,9 +146,7 @@ class CreatorProfileRepository {
 
     suspend fun loadAnalytics(userId: String): CreatorAnalytics {
         val videos = loadVideos(userId)
-        val views = client.from("video_views").select {
-            filter { eq("user_id", userId) }
-        }.decodeList<JsonObject>().size.toLong()
+        val views = videos.sumOf { it.viewCount }
         val likes = videos.sumOf { it.likeCount }
         val profileViews = client.from("profile_views").select {
             filter { eq("profile_id", userId) }
