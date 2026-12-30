@@ -549,10 +549,13 @@ private fun LiveRoomScreen(
         if (room == null) return@LaunchedEffect
         suspend fun refreshChat() {
             runCatching { repository.loadChat(credentials.sessionId) }
-                .onSuccess { snapshot ->
-                    comments = snapshot.comments
-                    viewerCount = snapshot.viewerCount
-                    reactionCount = snapshot.reactionCount
+                .onSuccess { snapshot -> comments = snapshot.comments }
+        }
+        suspend fun refreshStats() {
+            runCatching { repository.loadStats(credentials.sessionId) }
+                .onSuccess { stats ->
+                    viewerCount = stats.viewerCount
+                    reactionCount = stats.reactionCount
                 }
         }
         suspend fun refreshGuests() {
@@ -573,11 +576,12 @@ private fun LiveRoomScreen(
             repository.observeLiveGifts(credentials.sessionId).collect { refreshGifts() }
         }
         refreshChat()
+        refreshStats()
         refreshGifts()
         if (credentials.canModerate) refreshGuests()
         while (isActive) {
-            delay(10_000)
-            refreshChat()
+            delay(15_000)
+            refreshStats()
             if (credentials.canModerate) refreshGuests()
             if (credentials.role == "viewer" && guestStatus == "pending") {
                 runCatching { repository.guestStatus(credentials.sessionId) }
