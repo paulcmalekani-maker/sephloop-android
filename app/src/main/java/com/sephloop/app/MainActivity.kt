@@ -90,7 +90,11 @@ class MainActivity : ComponentActivity() {
         passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
             uri?.fragment?.contains("type=recovery") == true
         try {
-            if (intent != null) SupabaseClientProvider.client.handleDeeplinks(intent)
+            if (intent != null) {
+                SupabaseClientProvider.client.handleDeeplinks(intent) {
+                    runOnUiThread { authIntentVersion += 1 }
+                }
+            }
         } catch (_: Exception) {
             // A missing local Supabase configuration should not prevent the app opening.
         }
