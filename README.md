@@ -73,6 +73,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [x] Password reset email request and new-password screen.
 - [x] Authenticated profile retrieval.
 - [x] Profile display-name, bio, HTTPS avatar URL and private-account settings.
+- [x] Database-enforced creator privacy: public videos from private profiles are hidden from non-followers by video-table RLS.
 - [x] Creator video library with owner-confirmed deletion and B2 source/processed-object cleanup.
 - [x] Creator username search, trending-video discovery and public creator profile preview.
 - [x] Follow/unfollow actions on creator profiles.
@@ -134,6 +135,10 @@ npm run build
 
 See [B2 and worker deployment](docs/storage-setup.md). Production credentials are intentionally not stored in this repository.
 
+
+### Account privacy
+
+The `is_private` profile setting is enforced by the `videos` table's row-level security policy. A private creator's videos are visible to that creator and existing followers, even if an individual video is marked public. The current follow model still allows immediate follows; follow-request approval for private accounts is not yet implemented.
 
 ### Playback and engagement reliability
 
