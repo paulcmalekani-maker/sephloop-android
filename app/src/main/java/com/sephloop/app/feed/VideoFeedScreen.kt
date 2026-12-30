@@ -275,6 +275,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
     var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
     var commentsLoading by remember(video.id) { mutableStateOf(false) }
     var commentText by remember(video.id) { mutableStateOf("") }
+    var replyToComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(video.id) {
@@ -486,11 +487,26 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                     if (commentsLoading) CircularProgressIndicator()
                     comments.forEach { comment ->
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(comment.userId.take(8), style = MaterialTheme.typography.labelSmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(comment.userId.take(8), style = MaterialTheme.typography.labelSmall)
+                                TextButton(onClick = { replyToComment = comment }) { Text("Reply") }
+                            }
                             Text(comment.body)
                         }
                     }
                     commentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    replyToComment?.let { target ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Replying to " + target.userId.take(8), style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = { replyToComment = null }) { Text("Cancel reply") }
+                        }
+                    }
                     OutlinedTextField(
                         value = commentText,
                         onValueChange = { commentText = it; commentError = null },
@@ -509,9 +525,10 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                         commentError = null
                         scope.launch {
                             try {
-                                repository.addComment(video.id, userId, commentText)
+                                repository.addComment(video.id, userId, commentText, replyToComment?.id)
                                 comments = repository.getComments(video.id)
                                 commentText = ""
+                                replyToComment = null
                                 commentCount += 1
                             } catch (exception: Exception) {
                                 commentError = exception.message ?: "Unable to post your comment."
