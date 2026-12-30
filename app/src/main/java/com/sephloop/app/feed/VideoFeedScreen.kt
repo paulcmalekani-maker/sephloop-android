@@ -383,7 +383,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
                     comments.forEach { comment ->
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(comment.userId.take(8), style = MaterialTheme.typography.labelSmall)
-                            Text(comment.content)
+                            Text(comment.body)
                         }
                     }
                     commentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
