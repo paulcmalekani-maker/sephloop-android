@@ -29,6 +29,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.decode.GifDecoder
 import coil.compose.AsyncImage
 import com.sephloop.app.data.*
 import kotlinx.coroutines.launch
@@ -579,6 +581,7 @@ private fun DirectChatScreen(
     onDeleteMessage: (DmMessage) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val messageImageLoader = remember { ImageLoader.Builder(context).components { add(GifDecoder.Factory()) }.build() }
     var audioRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceFile by remember { mutableStateOf<File?>(null) }
     var recordingVoice by remember { mutableStateOf(false) }
@@ -667,7 +670,7 @@ private fun DirectChatScreen(
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (message.mediaUrl != null) {
                                 if (message.messageType == "image" || message.messageType == "gif" || message.messageType == "sticker") {
-                                    AsyncImage(model = message.mediaUrl, contentDescription = message.mediaName ?: "Message attachment",
+                                    AsyncImage(model = message.mediaUrl, imageLoader = messageImageLoader, contentDescription = message.mediaName ?: "Message attachment",
                                         modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                                 } else {
                                     TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(message.mediaUrl))) } }) {
