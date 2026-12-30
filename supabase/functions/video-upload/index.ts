@@ -51,6 +51,12 @@ Deno.serve(async (request) => {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) return json(401, { error: "unauthorized" });
 
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceRoleKey) return json(503, { error: "server_not_configured" });
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
     const body = await request.json();
     const action = body?.action;
     const bucket = Deno.env.get("B2_BUCKET");
@@ -88,7 +94,7 @@ Deno.serve(async (request) => {
       });
       const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 600 });
 
-      const { error: insertError } = await supabase.from("videos").insert({
+      const { error: insertError } = await admin.from("videos").insert({
         id: videoId,
         user_id: userData.user.id,
         caption,
@@ -152,7 +158,7 @@ Deno.serve(async (request) => {
       }
 
       const completedAt = new Date().toISOString();
-      const { error: updateError } = await supabase
+      const { error: updateError } = await admin
         .from("videos")
         .update({ upload_completed_at: completedAt, status: "processing" })
         .eq("id", videoId)
