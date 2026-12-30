@@ -86,6 +86,7 @@ fun TimelineEditorScreen(
     }
     if (clips.isEmpty()) return@Column
     val active = clips.getOrNull(selectedIndex.coerceIn(0, clips.lastIndex)) ?: clips.first()
+    val timelineDurationSeconds = clips.sumOf { ((it.end - it.start).coerceAtLeast(0f) / it.speed).toDouble() }.toFloat().coerceAtLeast(0.1f)
     val player = remember(active.video.uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(active.video.uri))
@@ -255,8 +256,8 @@ fun TimelineEditorScreen(
             }
             "Cover" -> Column {
                 Text("Choose cover frame · ${coverSecond.toInt()}s", color = Color.White)
-                Slider(coverSecond.coerceIn(0f, active.video.durationMs / 1000f),
-                    { coverSecond = it }, valueRange = 0f..(active.video.durationMs / 1000f).coerceAtLeast(0.1f))
+                Slider(coverSecond.coerceIn(0f, timelineDurationSeconds),
+                    { coverSecond = it }, valueRange = 0f..timelineDurationSeconds)
                 Text("The selected frame is saved as the video's cover image.", color = Color.LightGray)
             }
         }
