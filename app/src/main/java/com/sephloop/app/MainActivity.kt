@@ -20,6 +20,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -220,14 +228,54 @@ private fun HomeShell(onSignedOut: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                AppDestination.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = destination == item,
-                        onClick = { destination = item },
-                        icon = { Text(item.label.take(1)) },
-                        label = { Text(item.label) }
-                    )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                color = Color.White,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E5E5)),
+                shadowElevation = 0.dp
+            ) {
+                NavigationBar(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF111111),
+                    tonalElevation = 0.dp
+                ) {
+                    AppDestination.entries.forEach { item ->
+                        val icon = when (item) {
+                            AppDestination.HOME -> Icons.Outlined.Home
+                            AppDestination.DISCOVER -> Icons.Outlined.Explore
+                            AppDestination.CREATE -> Icons.Outlined.AddBox
+                            AppDestination.INBOX -> Icons.Outlined.Inbox
+                            AppDestination.PROFILE -> Icons.Outlined.PersonOutline
+                        }
+                        NavigationBarItem(
+                            selected = destination == item,
+                            onClick = { destination = item },
+                            icon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = item.label,
+                                    tint = Color(0xFF111111)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = item.label,
+                                    color = Color(0xFF111111),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            },
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color(0xFF111111),
+                                selectedTextColor = Color(0xFF111111),
+                                unselectedIconColor = Color(0xFF111111),
+                                unselectedTextColor = Color(0xFF111111),
+                                indicatorColor = Color.White
+                            )
+                        )
+                    }
                 }
             }
         }
