@@ -567,13 +567,18 @@ private fun LiveRoomScreen(
                 .onSuccess { gifts = it }
         }
         val commentsJob = launch {
-            repository.observeLiveComments(credentials.sessionId).collect { refreshChat() }
+            repository.observeLiveComments(credentials.sessionId).collect { comment ->
+                if (comment == null) refreshChat()
+                else comments = (comments.filterNot { it.id == comment.id } + comment).takeLast(60)
+            }
         }
         val guestsJob = if (credentials.canModerate) launch {
             repository.observeGuestRequests(credentials.sessionId).collect { refreshGuests() }
         } else null
         val giftsJob = launch {
-            repository.observeLiveGifts(credentials.sessionId).collect { refreshGifts() }
+            repository.observeLiveGifts(credentials.sessionId).collect { gift ->
+                gifts = (gifts.filterNot { it.id == gift.id } + gift).takeLast(20)
+            }
         }
         refreshChat()
         refreshStats()
@@ -874,7 +879,10 @@ private fun LiveRoomScreen(
                         commentSending = true
                         scope.launch {
                             runCatching { repository.sendComment(credentials.sessionId, text) }
-                                .onSuccess { commentText = ""; runCatching { repository.loadChat(credentials.sessionId) }.onSuccess { comments = it.comments } }
+                                .onSuccess { sent ->
+                                comments = (comments.filterNot { it.id == sent.id } + sent).takeLast(60)
+                                commentText = ""
+                            }
                                 .onFailure { actionError = it.message ?: "Comment could not be sent." }
                             commentSending = false
                         }
@@ -904,7 +912,7 @@ private fun LiveRoomScreen(
                         TextButton(onClick = {
                             scope.launch {
                                 runCatching { repository.sendGift(credentials.sessionId, giftCode) }
-                                    .onSuccess { runCatching { repository.loadGifts(credentials.sessionId) }.onSuccess { gifts = it } }
+                                    .onSuccess { actionError = null }
                                     .onFailure { actionError = it.message }
                                 showGiftPicker = false
                             }
