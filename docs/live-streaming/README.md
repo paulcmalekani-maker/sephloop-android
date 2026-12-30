@@ -10,8 +10,8 @@ No LiveKit Cloud account, Agora, ZEGOCLOUD or paid managed streaming SDK is requ
 2. Creator broadcast: title, category, public/followers/private audience, viewer cap, guest seats, runtime camera/microphone permissions, camera switching, mute, camera on/off, start and end.
 3. Viewer: authenticated join, subscribe-only LiveKit token, multi-track video stage, audience count, comments, hearts, report and leave.
 4. Multi-guest: viewers request a stage seat; host/moderator approves or declines; approved viewers obtain publisher tokens; multiple published video tracks render; host can remove guests.
-5. Social and moderation: slow-mode comments, reactions, comment hiding, moderator assignment, guest mute/removal, Live reports and in-app follower notifications.
-6. Recording and replays: optional LiveKit Egress room recording to private B2 storage; the app shows replay status and short-lived signed playback URLs.
+5. Social and moderation: slow-mode comments, hearts, free virtual gifts (no coins or payment), comment hiding, moderator assignment, guest mute/removal, Live reports, shareable deep links and in-app follower notifications.
+6. Recording and replays: optional LiveKit Egress room recording to private B2 storage; the app shows replay status and short-lived signed playback URLs. Replays are currently available in the Live hub; automatic profile-video publishing is a separate follow-up.
 7. Scaling/deployment: self-hosted Docker Compose starter, Redis for Egress/distributed services, TLS reverse proxy, embedded UDP TURN and a documented path to multi-node/SRS distribution.
 
 ## Important boundaries
