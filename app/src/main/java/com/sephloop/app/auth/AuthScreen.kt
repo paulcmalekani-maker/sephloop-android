@@ -29,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.SupabaseClientProvider
-import io.github.jan.supabase.auth.providers.Email
+import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.launch
 
 @Composable
@@ -152,7 +152,7 @@ fun AuthScreen(
                                         confirmPassword = ""
                                         password = ""
                                     } else {
-                                        auth.loginWith(Email) {
+                                        auth.signInWith(Email) {
                                             this.email = cleanEmail
                                             this.password = enteredPassword
                                         }
