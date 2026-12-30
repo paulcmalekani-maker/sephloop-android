@@ -1,0 +1,188 @@
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
+import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+function storageClient() {
+  const endpoint = Deno.env.get("B2_ENDPOINT");
+  const region = Deno.env.get("B2_REGION");
+  const accessKeyId = Deno.env.get("B2_KEY_ID");
+  const secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey || !Deno.env.get("B2_BUCKET")) {
+    throw new Error("Video storage is not configured on the server.");
+  }
+  return new S3Client({
+    region,
+    endpoint,
+    forcePathStyle: true,
+    credentials: { accessKeyId, secretAccessKey },
+  });
+}
+
+function extensionFor(mime: string) {
+  return mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "mp4";
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const authorization = request.headers.get("Authorization");
+    if (!url || !anonKey || !authorization) return json(401, { error: "unauthorized" });
+
+    const supabase = createClient(url, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) return json(401, { error: "unauthorized" });
+
+    const body = await request.json();
+    const action = body?.action;
+    const bucket = Deno.env.get("B2_BUCKET");
+    if (!bucket) return json(503, { error: "storage_not_configured" });
+    const s3 = storageClient();
+
+    if (action === "create_upload") {
+      const fileSize = Number(body.file_size_bytes);
+      const duration = Number(body.duration_seconds);
+      const mime = String(body.mime_type ?? "").toLowerCase();
+      const visibility = String(body.visibility ?? "public");
+      const caption = typeof body.caption === "string" ? body.caption.trim() : null;
+
+      if (!Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 500 * 1024 * 1024) {
+        return json(400, { error: "invalid_file_size", message: "Video must be between 1 byte and 500 MB." });
+      }
+      if (!["video/mp4", "video/quicktime", "video/webm"].includes(mime)) {
+        return json(400, { error: "unsupported_mime_type" });
+      }
+      if (!Number.isFinite(duration) || duration <= 0 || duration > 600) {
+        return json(400, { error: "invalid_duration", message: "Video duration must be at most 10 minutes." });
+      }
+      if (!["public", "followers", "private"].includes(visibility)) {
+        return json(400, { error: "invalid_visibility" });
+      }
+      if (caption && caption.length > 2200) return json(400, { error: "caption_too_long" });
+
+      const videoId = crypto.randomUUID();
+      const storageKey = `videos/${userData.user.id}/${videoId}/source.${extensionFor(mime)}`;
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      const command = new PutObjectCommand({
+        Bucket: bucket,
+        Key: storageKey,
+        ContentType: mime,
+      });
+      const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 600 });
+
+      const { error: insertError } = await supabase.from("videos").insert({
+        id: videoId,
+        user_id: userData.user.id,
+        caption,
+        storage_key: storageKey,
+        duration_seconds: duration,
+        visibility,
+        status: "processing",
+        file_size_bytes: fileSize,
+        mime_type: mime,
+        upload_expires_at: expiresAt,
+      });
+      if (insertError) {
+        console.error("video row insert failed", insertError);
+        return json(500, { error: "video_create_failed" });
+      }
+
+      return json(200, {
+        video_id: videoId,
+        storage_key: storageKey,
+        upload_url: uploadUrl,
+        required_headers: { "Content-Type": mime },
+        expires_in: 600,
+        upload_expires_at: expiresAt,
+      });
+    }
+
+    if (action === "complete_upload") {
+      const videoId = String(body.video_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
+
+      const { data: video, error: selectError } = await supabase
+        .from("videos")
+        .select("id,user_id,storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
+        .eq("id", videoId)
+        .eq("user_id", userData.user.id)
+        .maybeSingle();
+      if (selectError || !video) return json(404, { error: "video_not_found" });
+      if (video.upload_completed_at) return json(200, { video_id: videoId, status: "processing", already_completed: true });
+      if (!video.upload_expires_at || new Date(video.upload_expires_at).getTime() < Date.now()) {
+        return json(410, { error: "upload_url_expired" });
+      }
+
+      const object = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.storage_key }));
+      if (Number(object.ContentLength) !== Number(video.file_size_bytes)) {
+        return json(400, { error: "file_size_mismatch" });
+      }
+      if ((object.ContentType ?? "").toLowerCase() !== String(video.mime_type).toLowerCase()) {
+        return json(400, { error: "content_type_mismatch" });
+      }
+
+      const completedAt = new Date().toISOString();
+      const { error: updateError } = await supabase
+        .from("videos")
+        .update({ upload_completed_at: completedAt, status: "processing" })
+        .eq("id", videoId)
+        .eq("user_id", userData.user.id);
+      if (updateError) {
+        console.error("video completion update failed", updateError);
+        return json(500, { error: "upload_completion_failed" });
+      }
+      return json(200, { video_id: videoId, status: "processing" });
+    }
+
+    if (action === "playback_url") {
+      const videoId = String(body.video_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
+      const { data: video, error: selectError } = await supabase
+        .from("videos")
+        .select("id,status,playback_storage_key,thumbnail_storage_key")
+        .eq("id", videoId)
+        .maybeSingle();
+      if (selectError || !video) return json(404, { error: "video_not_found" });
+      if (video.status !== "published" || !video.playback_storage_key) {
+        return json(409, { error: "video_not_ready" });
+      }
+
+      const playbackUrl = await getSignedUrl(
+        s3,
+        new GetObjectCommand({ Bucket: bucket, Key: video.playback_storage_key }),
+        { expiresIn: 900 },
+      );
+      const thumbnailUrl = video.thumbnail_storage_key
+        ? await getSignedUrl(
+            s3,
+            new GetObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }),
+            { expiresIn: 900 },
+          )
+        : null;
+      return json(200, { video_id: videoId, playback_url: playbackUrl, thumbnail_url: thumbnailUrl, expires_in: 900 });
+    }
+
+    return json(400, { error: "unsupported_action" });
+  } catch (error) {
+    console.error("video-upload error", error);
+    return json(500, { error: error instanceof Error && error.message.includes("not configured") ? "storage_not_configured" : "internal_error" });
+  }
+});
