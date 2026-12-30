@@ -578,6 +578,7 @@ private fun DirectChatScreen(
     onReport: () -> Unit,
     onDeleteMessage: (DmMessage) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var audioRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceFile by remember { mutableStateOf<File?>(null) }
     var recordingVoice by remember { mutableStateOf(false) }
@@ -599,7 +600,6 @@ private fun DirectChatScreen(
         audioRecorder?.release(); audioRecorder = null; recordingVoice = false
         if (file != null && file.exists() && file.length() > 0) onSendVoiceNote(file)
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<String?>(null) }
     val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
