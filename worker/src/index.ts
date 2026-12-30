@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -210,17 +211,31 @@ async function processVideoJob(job: Job): Promise<void> {
 
 async function cleanupExpiredUploads(): Promise<void> {
   const expiredBefore = encodeURIComponent(new Date().toISOString());
-  await supabase<void>(
-    `videos?status=eq.processing&upload_completed_at=is.null&upload_expires_at=lt.${expiredBefore}`,
-    {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        status: "failed",
-        processing_error: "Upload URL expired before upload completion.",
-      }),
-    },
+  const expired = await supabase<Array<{ id: string; storage_key: string }>>(
+    `videos?status=eq.processing&upload_completed_at=is.null&upload_expires_at=lt.${expiredBefore}&select=id,storage_key`,
   );
+
+  for (const video of expired) {
+    try {
+      // Delete first; if B2 is unavailable, leave the row eligible for retry.
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
+      await supabase<void>(
+        `videos?id=eq.${encodeURIComponent(video.id)}&status=eq.processing&upload_completed_at=is.null`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            status: "failed",
+            processing_error: "Upload URL expired before upload completion.",
+          }),
+        },
+      );
+    } catch (error) {
+      process.stderr.write(
+        `Unable to clean up expired upload ${video.id}: ${error instanceof Error ? error.message : String(error)}\\n`,
+      );
+    }
+  }
 }
 
 async function main(): Promise<void> {
