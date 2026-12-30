@@ -1,6 +1,14 @@
 package com.sephloop.app.live
 
 import com.sephloop.app.data.EdgeFunctionGateway
+import com.sephloop.app.data.SupabaseClientProvider
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -209,6 +217,23 @@ class LiveSessionRepository(
             viewerCount = response.int("viewer_count"),
             reactionCount = response.int("reaction_count")
         )
+    }
+
+    fun observeLiveComments(sessionId: String): Flow<Unit> =
+        observeLiveTable("live-comments:$sessionId", "live_comments", sessionId)
+
+    fun observeGuestRequests(sessionId: String): Flow<Unit> =
+        observeLiveTable("live-guest-requests:$sessionId", "live_guest_requests", sessionId)
+
+    private fun observeLiveTable(channelName: String, tableName: String, sessionId: String): Flow<Unit> {
+        val channel = SupabaseClientProvider.client.channel(channelName)
+        val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = tableName
+            filter = "live_session_id=eq.$sessionId"
+        }
+        return changes.map { Unit }
+            .onStart { channel.subscribe() }
+            .onCompletion { channel.unsubscribe() }
     }
 
     suspend fun react(sessionId: String, emoji: String = "❤️") {
