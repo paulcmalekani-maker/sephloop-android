@@ -2,6 +2,7 @@ package com.sephloop.app.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,6 +126,11 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     enabled = !saving && userId != null,
                     onClick = {
                         val id = userId ?: return@Button
+                        val cleanAvatar = avatarUrl.trim()
+                        if (cleanAvatar.isNotEmpty() && !cleanAvatar.startsWith("https://")) {
+                            error = "Profile photo links must start with https://."
+                            return@Button
+                        }
                         saving = true
                         error = null
                         notice = null
@@ -134,7 +140,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                                     userId = id,
                                     displayName = displayName.trim().ifBlank { null },
                                     bio = bio.trim().ifBlank { null },
-                                    avatarUrl = avatarUrl.trim().takeIf { it.startsWith("https://") },
+                                    avatarUrl = cleanAvatar.ifBlank { null },
                                     isPrivate = isPrivate
                                 )
                                 profile = ProfileRepository().getProfile(id)
