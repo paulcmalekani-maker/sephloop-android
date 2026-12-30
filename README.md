@@ -80,6 +80,7 @@ See [worker/README.md](worker/README.md) for environment variables, local execut
 - [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
 - [x] Device video picker and source MIME/size/duration validation.
 - [x] Upload review, local preview, caption editing and audience visibility selection.
+- [x] Streaming direct-to-B2 presigned PUT client with byte progress and strict Content-Type.
 - [x] Containerized FFmpeg worker source, Dockerfile, output verification and claim heartbeats.
 - [x] Manual-only GitHub Actions workflow for Android and worker compilation.
 
