@@ -163,3 +163,26 @@ The Inbox now combines the existing social activity feed with a creator story st
 - Activity: filters existing follow, like, comment, and reply notifications and supports marking items read.
 
 Current scope note: direct messages are text-only one-to-one chats. Group conversations, photo/video attachments inside chats, voice notes, GIF/sticker messaging, push delivery, and live Realtime updates are not included in this implementation. Muted state is persisted for future notification delivery; the app does not yet send DM push notifications.
+
+## Inbox: messaging and moderation
+
+The Inbox includes one-to-one conversations, private group chats (up to 50 members), message requests, activity filters, stories, pinned/muted/hidden conversation settings and a moderator-only direct-message report queue.
+
+- Text messages update conversation previews and unread state.
+- Group creation uses explicit group membership and RLS; removed members lose access to group messages and private attachments.
+- Private message media uses a non-public `dm-media` Storage bucket. Images, animated GIF files, videos and audio files are limited to 50 MB and signed read URLs expire after one hour.
+- Voice notes are recorded on-device as AAC/M4A and uploaded as private audio attachments.
+- A curated in-chat sticker tray sends a fixed set of emoji stickers.
+- Supabase Realtime listens for new message rows while a conversation is open. The Inbox also has a manual refresh control.
+- Reports are reviewed in the Moderation tab only for users whose trusted Supabase Auth `app_metadata.role` is `moderator` or `admin`. Never grant this role through user-editable metadata.
+
+### Inbox deployment requirements and remaining limits
+
+- Direct-message Edge Function `direct-messages` is deployed with JWT verification enabled.
+- The additive Inbox schema is tracked in `supabase/migrations/20261230220000_direct_messages_and_inbox.sql`.
+- Android Firebase Cloud Messaging push delivery is not enabled. It requires a Firebase project, `google-services.json`, Firebase Messaging setup and a server-side FCM service-account credential. Do not place the service-account credential in the APK or Git.
+- Group chat currently supports group creation and messaging; member management, group avatar editing, and group-name editing are not yet exposed in the Android UI.
+- GIF files can be attached from the device; there is no online GIF search catalogue yet.
+- Video and audio attachments open through Android's registered media viewer. In-app video/audio playback controls are not yet included.
+- Realtime message updates are active while a conversation is open; background push delivery and live inbox badge updates while the chat is closed require the FCM integration.
+- Moderator access must be assigned through trusted Auth app metadata in the Supabase Dashboard. The report queue currently covers direct-message reports only.
