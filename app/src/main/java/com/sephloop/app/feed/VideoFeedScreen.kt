@@ -36,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -193,6 +196,7 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun VideoFeedItem(video: Video, active: Boolean) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val repository = remember { VideoInteractionRepository() }
     val playbackUrl = video.playbackUrl
@@ -246,8 +250,19 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         }
     }
 
-    DisposableEffect(player) {
-        onDispose { player?.release() }
+    DisposableEffect(lifecycleOwner, player, active) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (active) player?.play()
+                Lifecycle.Event.ON_STOP -> player?.pause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player?.release()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
