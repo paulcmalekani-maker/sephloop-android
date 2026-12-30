@@ -16,6 +16,20 @@ class ProfileRepository {
             .firstOrNull()
     }
 
+    suspend fun searchCreators(query: String, limit: Int = 20): List<Profile> {
+        val term = query.trim()
+        if (term.isBlank()) return emptyList()
+        return SupabaseClientProvider.client
+            .from("profiles")
+            .select {
+                filter {
+                    ilike("username", "%$term%")
+                }
+                limit(limit.coerceIn(1, 50).toLong())
+            }
+            .decodeList<Profile>()
+    }
+
     suspend fun updateProfile(
         userId: String,
         displayName: String?,
