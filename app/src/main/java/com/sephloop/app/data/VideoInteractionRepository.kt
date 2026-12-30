@@ -101,6 +101,18 @@ class VideoInteractionRepository {
         )
     }
 
+    suspend fun recordWatch(videoId: String, watchedSeconds: Double, completed: Boolean = false) {
+        if (watchedSeconds <= 0.0 && !completed) return
+        SupabaseClientProvider.client.postgrest.rpc(
+            "record_video_watch",
+            buildJsonObject {
+                put("p_video_id", videoId)
+                put("p_watched_seconds", watchedSeconds.coerceAtLeast(0.0))
+                put("p_completed", completed)
+            }
+        )
+    }
+
     suspend fun getComments(videoId: String, maxResults: Int = 50): List<VideoComment> =
         SupabaseClientProvider.client
             .from("comments")
