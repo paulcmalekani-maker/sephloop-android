@@ -53,6 +53,15 @@ class FollowRepository {
                         eq("status", "rejected")
                     }
                 }
+            SupabaseClientProvider.client
+                .from("follow_requests")
+                .delete {
+                    filter {
+                        eq("follower_id", followerId)
+                        eq("following_id", followingId)
+                        eq("status", "pending")
+                    }
+                }
             if (!isFollowing(followerId, followingId)) {
                 SupabaseClientProvider.client
                     .from("follows")
