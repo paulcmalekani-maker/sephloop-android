@@ -147,6 +147,8 @@ fun CameraStudioScreen(
                 runCatching {
                     val provider = providerFuture.get()
                     val preview = Preview.Builder().build()
+                    previewUseCase = preview
+                    previewView?.let { preview.setSurfaceProvider(it.surfaceProvider) }
                     val recorder = Recorder.Builder()
                         .setQualitySelector(QualitySelector.from(Quality.FHD))
                         .build()
