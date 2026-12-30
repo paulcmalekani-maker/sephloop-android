@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -73,14 +75,32 @@ fun VideoSelectionScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+            .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Create a video", style = MaterialTheme.typography.headlineMedium)
+        Text("CREATE", color = Color(0xFFB65CFF),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text("Make something worth sharing", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Text(
             "Choose a video from your device. SephLoop supports MP4, MOV and WebM up to 10 minutes.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+            color = Color(0xFF171A18)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Your video", style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("Select a clip to trim, adjust and publish.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Button(
             onClick = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -89,10 +109,20 @@ fun VideoSelectionScreen(
         ) { Text(if (selected == null) "Choose video" else "Choose another") }
 
         selected?.let { video ->
-            Text(video.displayName ?: "Selected video")
-            Text("Format: ${video.mimeType}")
-            Text("Size: ${video.sizeBytes / (1024 * 1024)} MB")
-            Text("Duration: ${video.durationMs / 1000} seconds")
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF21182A),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(video.displayName ?: "Selected video",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text("${video.mimeType} · ${video.sizeBytes / (1024 * 1024)} MB · ${video.durationMs / 1000}s",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         selected?.let { video ->
             val durationSeconds = (video.durationMs / 1000f).coerceAtLeast(0.1f)
