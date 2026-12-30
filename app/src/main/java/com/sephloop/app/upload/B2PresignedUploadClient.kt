@@ -1,0 +1,76 @@
+package com.sephloop.app.upload
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Streams a selected video directly to a short-lived B2 S3 presigned PUT URL.
+ * The Supabase bearer token is intentionally not sent to the storage host.
+ */
+class B2PresignedUploadClient {
+    suspend fun upload(
+        context: Context,
+        uri: Uri,
+        signedPutUrl: String,
+        contentType: String,
+        expectedSizeBytes: Long,
+        onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ) = withContext(Dispatchers.IO) {
+        require(signedPutUrl.startsWith("https://")) {
+            "The storage upload URL must use HTTPS."
+        }
+        require(expectedSizeBytes in 1..(500L * 1024 * 1024)) {
+            "Video size must be between 1 byte and 500 MB."
+        }
+        require(contentType in setOf("video/mp4", "video/quicktime", "video/webm")) {
+            "Unsupported video content type."
+        }
+
+        val connection = (URL(signedPutUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            doOutput = true
+            connectTimeout = 30_000
+            readTimeout = 0
+            instanceFollowRedirects = false
+            setFixedLengthStreamingMode(expectedSizeBytes)
+            setRequestProperty("Content-Type", contentType)
+        }
+
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("Unable to open the selected video.")
+            input.use { source ->
+                connection.outputStream.use { destination ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE * 16)
+                    var sent = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        destination.write(buffer, 0, count)
+                        sent += count
+                        onProgress(sent, expectedSizeBytes)
+                    }
+                    if (sent != expectedSizeBytes) {
+                        throw IOException("Video size changed while it was being uploaded.")
+                    }
+                }
+            }
+
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) {
+                val details = runCatching {
+                    connection.errorStream?.bufferedReader()?.use { it.readText().take(2000) }
+                }.getOrNull().orEmpty()
+                throw IOException("Backblaze upload failed ($responseCode). $details")
+            }
+            onProgress(expectedSizeBytes, expectedSizeBytes)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
