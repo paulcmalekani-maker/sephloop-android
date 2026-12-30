@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,9 +33,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.Video
+import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import com.sephloop.app.upload.VideoUploadRepository
 
 @Composable
 fun ProfileScreen(onSignOut: () -> Unit) {
@@ -43,6 +49,9 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var bio by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf("") }
     var isPrivate by remember { mutableStateOf(false) }
+    var myVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var pendingDeletion by remember { mutableStateOf<Video?>(null) }
+    var deletingVideo by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -60,6 +69,9 @@ fun ProfileScreen(onSignOut: () -> Unit) {
             bio = loaded?.bio.orEmpty()
             avatarUrl = loaded?.avatarUrl.orEmpty()
             isPrivate = loaded?.isPrivate ?: false
+            myVideos = runCatching {
+                VideoFeedRepository().getFeed(FeedMode.PROFILE, pageSize = 20).videos
+            }.getOrDefault(emptyList())
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load your profile."
         } finally {
@@ -161,8 +173,68 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     ) else Text("Save profile")
                 }
                 Spacer(Modifier.height(8.dp))
+                Text("Your videos · " + myVideos.size, style = MaterialTheme.typography.titleLarge)
+                if (myVideos.isEmpty()) {
+                    Text("Your published videos will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    myVideos.forEach { video ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        video.caption?.takeIf { it.isNotBlank() } ?: "Untitled video",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        video.durationSeconds.toInt().toString() + " seconds · " + video.viewCount + " views",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !deletingVideo,
+                                    onClick = { pendingDeletion = video }
+                                ) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 TextButton(onClick = onSignOut) { Text("Sign out") }
             }
         }
+    }
+    pendingDeletion?.let { video ->
+        AlertDialog(
+            onDismissRequest = { if (!deletingVideo) pendingDeletion = null },
+            title = { Text("Delete this video?") },
+            text = { Text("The video and its stored source, playback file and thumbnail will be permanently deleted.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingVideo,
+                    onClick = {
+                        deletingVideo = true
+                        scope.launch {
+                            try {
+                                VideoUploadRepository().deleteVideo(video.id)
+                                myVideos = myVideos.filterNot { it.id == video.id }
+                                pendingDeletion = null
+                                notice = "Video deleted."
+                            } catch (exception: Exception) {
+                                error = exception.message ?: "Unable to delete this video."
+                            } finally {
+                                deletingVideo = false
+                            }
+                        }
+                    }
+                ) { Text(if (deletingVideo) "Deleting…" else "Delete") }
+            },
+            dismissButton = {
+                TextButton(enabled = !deletingVideo, onClick = { pendingDeletion = null }) { Text("Cancel") }
+            }
+        )
     }
 }
