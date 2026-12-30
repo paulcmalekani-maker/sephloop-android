@@ -430,7 +430,7 @@ begin
  insert into public.dm_conversations(conversation_type,group_name,requested_by,status)
  values('group',trim(p_name),me,'accepted') returning id into group_id;
  insert into public.dm_conversation_members(conversation_id,user_id,role) values(group_id,me,'owner');
- foreach member_id in array (select array_agg(distinct x) from unnest(p_member_ids) x where x<>me) loop
+ foreach member_id in array (select array_agg(distinct members.member_id) from unnest(p_member_ids) as members(member_id) where members.member_id<>me) loop
   if not exists(select 1 from public.profiles where id=member_id) then raise exception 'A selected member does not exist'; end if;
   insert into public.dm_conversation_members(conversation_id,user_id,role) values(group_id,member_id,'member');
  end loop;
@@ -450,3 +450,16 @@ using (bucket_id='dm-media' and (
 ));
 create policy "DM owners delete private attachments" on storage.objects for delete to authenticated
 using (bucket_id='dm-media' and (storage.foldername(name))[2]=(select auth.uid())::text);
+
+
+-- Combine report read access and add the missing FK indexes.
+drop policy if exists "Moderators can review DM reports" on public.dm_reports;
+drop policy if exists "Users view their own DM reports" on public.dm_reports;
+create policy "Reporters and moderators can view DM reports" on public.dm_reports for select to authenticated
+using (reporter_id=(select auth.uid()) or ((select auth.jwt())->'app_metadata'->>'role') in ('moderator','admin'));
+drop policy if exists "Moderators can update DM reports" on public.dm_reports;
+create policy "Moderators can update DM reports" on public.dm_reports for update to authenticated
+using (((select auth.jwt())->'app_metadata'->>'role') in ('moderator','admin'))
+with check (((select auth.jwt())->'app_metadata'->>'role') in ('moderator','admin'));
+create index if not exists dm_conversation_members_user_idx on public.dm_conversation_members(user_id);
+create index if not exists dm_reports_reviewed_by_idx on public.dm_reports(reviewed_by);
