@@ -163,7 +163,7 @@ Deno.serve(async (req: Request) => {
       const session = await getSession(String(body.live_session_id ?? ""));
       await requireHostOrModerator(session);
       const { data, error } = await admin.from("live_guest_requests")
-        .select("id,guest_id,status,created_at").eq("live_session_id", session.id)
+        .select("id,guest_id,status,created_at,is_muted").eq("live_session_id", session.id)
         .in("status", ["pending", "approved"]).order("created_at", { ascending: true });
       if (error) throw error;
       const ids = [...new Set((data ?? []).map((r: Record<string, any>) => r.guest_id))];
@@ -241,6 +241,8 @@ Deno.serve(async (req: Request) => {
         track.type === "AUDIO" || track.type === 0);
       if (!audioTrack) return reply(404, { error: "guest_audio_track_not_found" });
       await roomService.mutePublishedTrack(session.room_name, guestId, audioTrack.sid, body.muted !== false);
+      await admin.from("live_guest_requests").update({ is_muted: body.muted !== false })
+        .eq("live_session_id", session.id).eq("guest_id", guestId).eq("status", "approved");
       return reply(200, { muted: body.muted !== false });
     }
 
