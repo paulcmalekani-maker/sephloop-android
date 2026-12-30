@@ -4,7 +4,7 @@
 
 The main vertical feed exposes four modes:
 
-- **For You** — published public videos from the wider community, newest first.
+- **For You** — published public videos ranked per viewer using recent watch history, completion/watch duration, likes, comments, bookmarks, followed creators, language, country, freshness, engagement and creator diversity.
 - **Following** — published videos from creators the signed-in viewer follows. Public and followers-only videos are eligible when Supabase RLS allows access.
 - **Friends** — videos from mutual follows (accounts the viewer follows that also follow the viewer).
 - **Trending** — public published videos from the last seven days, ordered by view count, then publication time and ID.
@@ -28,4 +28,4 @@ The same Edge Function also supports `profile` and `saved` modes for creator-pro
 
 ## Recommendation scope
 
-For You is currently a public discovery feed sorted newest-first. It is not yet a personalized ranking model. Trending is a simple seven-day view-count ranking, not a full engagement-weighted or anti-spam recommendation system. Those ranking improvements should be treated as a separate recommendation-engine phase.
+For You uses a server-side personalized ranking function. It builds creator affinity from the viewer's recent likes, comments, bookmarks and watch history; adds follow, language and country relevance; considers video engagement and freshness; penalizes videos watched in the last three days; and applies a creator-diversity adjustment. The scoring is deliberately explainable and does not require an external AI API or paid model. New users receive a cold-start blend of fresh, engaging public videos with a small deterministic exploration component. Trending remains a separate seven-day view-count ranking. Future iterations can add explicit skip/dwell signals, share-event history, topic embeddings, safety quality signals and offline evaluation once those events and datasets are available.
