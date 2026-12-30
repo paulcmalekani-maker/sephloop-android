@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.sephloop.app.data.*
 import kotlinx.coroutines.launch
+import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
 
 private val InboxBg = Color(0xFF080A09)
@@ -102,6 +103,25 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
         }
     }
 
+    LaunchedEffect(selected?.id) {
+        val conversationId = selected?.id ?: return@LaunchedEffect
+        val channel = SupabaseClientProvider.client.realtime.createChannel("dm-messages-" + conversationId)
+        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "dm_messages"
+            filter = "conversation_id=eq." + conversationId
+        }
+        try {
+            SupabaseClientProvider.client.realtime.connect()
+            channel.join(blockUntilJoined = true)
+            changes.collect {
+                runCatching { repository.messages(conversationId) }.onSuccess { messages = it }
+            }
+        } catch (exception: Exception) {
+            error = exception.message ?: "Live message connection interrupted."
+        } finally {
+            SupabaseClientProvider.client.realtime.removeChannel(channel)
+        }
+    }
     if (selected != null) {
         val conversation = selected!!
         val me = currentUserId ?: ""
