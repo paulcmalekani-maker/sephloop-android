@@ -579,9 +579,14 @@ private fun LiveRoomScreen(
         refreshStats()
         refreshGifts()
         if (credentials.canModerate) refreshGuests()
+        var fallbackTick = 0
         while (isActive) {
             delay(15_000)
             refreshStats()
+            if (fallbackTick++ % 2 == 0) {
+                refreshChat()
+                refreshGifts()
+            }
             if (credentials.canModerate) refreshGuests()
             if (credentials.role == "viewer" && guestStatus == "pending") {
                 runCatching { repository.guestStatus(credentials.sessionId) }
