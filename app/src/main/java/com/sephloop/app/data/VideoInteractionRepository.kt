@@ -71,7 +71,7 @@ class VideoInteractionRepository {
     suspend fun toggleBookmark(videoId: String, userId: String): Boolean {
         return if (isBookmarked(videoId, userId)) {
             SupabaseClientProvider.client
-                .from("video_bookmarks")
+                .from("bookmarks")
                 .delete {
                     filter {
                         eq("video_id", videoId)
@@ -81,7 +81,7 @@ class VideoInteractionRepository {
             false
         } else {
             SupabaseClientProvider.client
-                .from("video_bookmarks")
+                .from("bookmarks")
                 .insert(
                     buildJsonObject {
                         put("video_id", videoId)
