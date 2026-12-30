@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -61,6 +62,7 @@ import com.sephloop.app.discover.DiscoverScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.inbox.InboxScreen
 import com.sephloop.app.profile.ProfileScreen
+import com.sephloop.app.settings.SettingsPrivacyScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoUploadRepository
@@ -186,6 +188,7 @@ private fun LoadingScreen() {
 @Composable
 private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedClips by remember { mutableStateOf<List<SelectedVideo>>(emptyList()) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
@@ -219,6 +222,14 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (settingsOpen) {
+        SettingsPrivacyScreen(
+            onBack = { settingsOpen = false },
+            onSignOut = requestSignOut
+        )
+        return
     }
 
     selectedCreator?.let { creator ->
@@ -390,7 +401,8 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             AppDestination.INBOX -> InboxScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.PROFILE -> ProfileScreen(
                 onSignOut = requestSignOut,
-                onCreatorSelected = { selectedCreator = it }
+                onCreatorSelected = { selectedCreator = it },
+                onOpenSettings = { settingsOpen = true }
             )
         }
         signOutError?.let {
