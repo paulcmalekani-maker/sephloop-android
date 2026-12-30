@@ -84,7 +84,7 @@ fun TimelineEditorScreen(
             }
         }
     }
-    if (clips.isEmpty()) return@Column
+    if (clips.isEmpty()) return
     val active = clips.getOrNull(selectedIndex.coerceIn(0, clips.lastIndex)) ?: clips.first()
     val timelineDurationSeconds = clips.sumOf { ((it.end - it.start).coerceAtLeast(0f) / it.speed).toDouble() }.toFloat().coerceAtLeast(0.1f)
     val player = remember(active.video.uri) {
