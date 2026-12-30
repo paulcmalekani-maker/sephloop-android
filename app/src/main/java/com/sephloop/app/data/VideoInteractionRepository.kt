@@ -13,7 +13,7 @@ data class VideoComment(
     val id: String,
     @SerialName("video_id") val videoId: String,
     @SerialName("user_id") val userId: String,
-    val content: String,
+    val body: String,
     @SerialName("created_at") val createdAt: String
 )
 
@@ -57,7 +57,7 @@ class VideoInteractionRepository {
 
     suspend fun isBookmarked(videoId: String, userId: String): Boolean =
         SupabaseClientProvider.client
-            .from("video_bookmarks")
+            .from("bookmarks")
             .select {
                 filter {
                     eq("video_id", videoId)
@@ -126,7 +126,7 @@ class VideoInteractionRepository {
                 buildJsonObject {
                     put("video_id", videoId)
                     put("user_id", userId)
-                    put("content", clean)
+                    put("body", clean)
                 }
             )
     }
