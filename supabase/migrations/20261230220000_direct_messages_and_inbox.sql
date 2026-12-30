@@ -58,6 +58,12 @@ grant update(read_at) on public.dm_messages to authenticated;
 grant select,insert,update on public.dm_conversation_settings to authenticated;
 grant insert,select on public.dm_reports to authenticated;
 
+create policy "Users create their own direct conversations" on public.dm_conversations
+for insert to authenticated with check (requested_by=(select auth.uid()) and (select auth.uid()) in (participant_low,participant_high));
+create policy "Requester can retry a rejected request" on public.dm_conversations
+for update to authenticated using (requested_by=(select auth.uid()) and status='rejected')
+with check (requested_by=(select auth.uid()) and status in ('pending','accepted') and (select auth.uid()) in (participant_low,participant_high));
+
 create policy "Conversation participants can view conversations" on public.dm_conversations
 for select to authenticated using ((select auth.uid()) in (participant_low,participant_high));
 create policy "Request recipient can decide" on public.dm_conversations
@@ -133,7 +139,7 @@ for each row execute function private.update_dm_conversation_activity();
 create or replace function public.start_direct_conversation(p_recipient_id uuid)
 returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path=''
 as $$
 declare
