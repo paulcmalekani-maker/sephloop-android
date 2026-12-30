@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "SUPABASE_URL", "\"${localProperties.getProperty("SUPABASE_URL", "")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProperties.getProperty("SUPABASE_ANON_KEY", "")}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"\${localProperties.getProperty("SUPABASE_URL", "")}\\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"\${localProperties.getProperty("SUPABASE_ANON_KEY", "")}\\"")
     }
     buildFeatures {
         compose = true
@@ -56,6 +56,8 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:functions-kt")
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("io.github.jan-tennert.supabase:storage-kt")
+    // Self-hosted LiveKit WebRTC client. API keys and room tokens stay server-side.
+    implementation("io.livekit:livekit-android:2.32.0")
     implementation("com.google.zxing:core:3.5.4")
     implementation("io.ktor:ktor-client-android:3.0.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
