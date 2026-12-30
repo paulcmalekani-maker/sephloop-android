@@ -45,16 +45,17 @@ data class SelectedVideo(
 @Composable
 fun VideoSelectionScreen(
     onBack: () -> Unit,
+    initialVideo: SelectedVideo? = null,
     onContinue: (SelectedVideo, String) -> Unit,
     selectedSoundTitle: String? = null,
     onBrowseSounds: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var selected by remember { mutableStateOf<SelectedVideo?>(null) }
+    var selected by remember(initialVideo) { mutableStateOf<SelectedVideo?>(initialVideo) }
     var caption by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var trimStartSeconds by remember { mutableStateOf(0f) }
-    var trimEndSeconds by remember { mutableStateOf(0f) }
+    var trimEndSeconds by remember { mutableStateOf(initialVideo?.durationMs?.div(1000f) ?: 0f) }
     var muteOriginalAudio by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
