@@ -381,7 +381,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.CREATE -> Unit
-            AppDestination.INBOX -> InboxScreen()
+            AppDestination.INBOX -> InboxScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.PROFILE -> ProfileScreen(
                 onSignOut = requestSignOut,
                 onCreatorSelected = { selectedCreator = it }
