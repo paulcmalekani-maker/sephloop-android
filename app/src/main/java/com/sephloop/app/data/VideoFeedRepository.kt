@@ -12,8 +12,8 @@ class VideoFeedRepository {
                     eq("status", "published")
                     eq("visibility", "public")
                 }
-                order("created_at", Order.DESCENDING)
-                limit(limit.coerceIn(1, 50))
+                order(column = "created_at", order = Order.DESCENDING)
+                limit(count = limit.coerceIn(1, 50).toLong())
             }
             .decodeList<Video>()
     }
