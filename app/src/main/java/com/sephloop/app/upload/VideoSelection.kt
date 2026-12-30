@@ -98,20 +98,24 @@ fun VideoSelectionScreen(
             val durationSeconds = (video.durationMs / 1000f).coerceAtLeast(0.1f)
             val minimumClipSeconds = durationSeconds.coerceAtMost(1f)
             Text("Edit your clip", style = MaterialTheme.typography.titleMedium)
-            Text("Start · " + trimStartSeconds.toInt() + "s")
-            Slider(
-                value = trimStartSeconds.coerceIn(0f, (durationSeconds - minimumClipSeconds).coerceAtLeast(0f)),
-                onValueChange = { trimStartSeconds = it.coerceAtMost(trimEndSeconds - minimumClipSeconds) },
-                valueRange = 0f..(durationSeconds - minimumClipSeconds).coerceAtLeast(0f),
-                enabled = !editing
-            )
-            Text("End · " + trimEndSeconds.toInt() + "s")
-            Slider(
-                value = trimEndSeconds.coerceIn((trimStartSeconds + minimumClipSeconds).coerceAtMost(durationSeconds), durationSeconds),
-                onValueChange = { trimEndSeconds = it.coerceAtLeast(trimStartSeconds + minimumClipSeconds) },
-                valueRange = minimumClipSeconds..durationSeconds,
-                enabled = !editing
-            )
+            if (durationSeconds > 1f) {
+                Text("Start · " + trimStartSeconds.toInt() + "s")
+                Slider(
+                    value = trimStartSeconds.coerceIn(0f, durationSeconds - 1f),
+                    onValueChange = { trimStartSeconds = it.coerceAtMost(trimEndSeconds - 1f) },
+                    valueRange = 0f..(durationSeconds - 1f),
+                    enabled = !editing
+                )
+                Text("End · " + trimEndSeconds.toInt() + "s")
+                Slider(
+                    value = trimEndSeconds.coerceIn(trimStartSeconds + 1f, durationSeconds),
+                    onValueChange = { trimEndSeconds = it.coerceAtLeast(trimStartSeconds + 1f) },
+                    valueRange = 1f..durationSeconds,
+                    enabled = !editing
+                )
+            } else {
+                Text("This clip is too short to trim, but you can still mute its original audio.")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
