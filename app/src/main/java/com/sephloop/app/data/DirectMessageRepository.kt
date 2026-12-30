@@ -21,7 +21,11 @@ data class DmMessage(
     val senderId: String,
     val body: String,
     val createdAt: String,
-    val readAt: String?
+    val readAt: String?,
+    val messageType: String = "text",
+    val mediaUrl: String? = null,
+    val mediaMime: String? = null,
+    val mediaName: String? = null
 )
 
 data class InboxStory(
@@ -79,7 +83,11 @@ class DirectMessageRepository {
                 item.string("sender_id") ?: "",
                 item.string("body") ?: "",
                 item.string("created_at") ?: "",
-                item.string("read_at")
+                item.string("read_at"),
+                item.string("message_type") ?: "text",
+                item.string("media_url"),
+                item.string("media_mime"),
+                item.string("media_name")
             )
         } ?: emptyList()
     }
@@ -123,6 +131,27 @@ class DirectMessageRepository {
             item.string("created_at") ?: "",
             item.string("read_at")
         )
+    }
+
+    suspend fun sendAttachment(conversationId: String, bytes: ByteArray, fileName: String, mimeType: String, messageType: String): DmMessage {
+        require(bytes.isNotEmpty() && bytes.size <= 50 * 1024 * 1024) { "Attachment must be under 50 MB." }
+        require(messageType in setOf("image", "video", "audio", "gif", "sticker"))
+        val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id ?: error("Sign in to send attachments.")
+        val safeName = fileName.substringAfterLast('/').take(100).ifBlank { "attachment" }
+        val path = conversationId + "/" + userId + "/" + java.util.UUID.randomUUID() + "-" + safeName
+        SupabaseClientProvider.client.storage.from("dm-media").upload(path, bytes) {
+            contentType = io.ktor.http.ContentType.parse(mimeType)
+        }
+        val result = gateway.invoke("direct-messages", payload("send_media") {
+            put("conversation_id", conversationId); put("media_path", path); put("media_mime", mimeType)
+            put("media_name", safeName); put("message_type", messageType)
+        })
+        val item = result["message"]?.jsonObject ?: error("Attachment message was not returned.")
+        return DmMessage(item.string("id") ?: error("Message ID missing."),
+            item.string("conversation_id") ?: conversationId, item.string("sender_id") ?: userId,
+            item.string("body") ?: "", item.string("created_at") ?: "", item.string("read_at"),
+            item.string("message_type") ?: messageType, item.string("media_url"),
+            item.string("media_mime") ?: mimeType, item.string("media_name") ?: safeName)
     }
 
     suspend fun decide(conversationId: String, accepted: Boolean) {
