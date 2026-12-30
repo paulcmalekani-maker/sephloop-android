@@ -52,6 +52,7 @@ import androidx.media3.ui.PlayerView
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.auth.PasswordResetScreen
 import com.sephloop.app.data.Profile
+import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
@@ -75,6 +76,7 @@ private enum class AppDestination(val label: String) {
 class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
     private var authIntentVersion by mutableStateOf(0)
+    private var pendingProfileUsername by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,6 +100,7 @@ class MainActivity : ComponentActivity() {
                     SephLoopApp(
                         passwordRecoveryRequested = passwordRecoveryRequested,
                         authIntentVersion = authIntentVersion,
+                        profileUsername = pendingProfileUsername,
                         onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
                     )
                 }
@@ -114,6 +117,9 @@ class MainActivity : ComponentActivity() {
     private fun handleAuthIntent(intent: Intent?) {
         authIntentVersion += 1
         val uri = intent?.data
+        if (uri?.scheme == "sephloop" && uri.host == "profile") {
+            pendingProfileUsername = uri.pathSegments.firstOrNull()
+        }
         passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
             uri?.fragment?.contains("type=recovery") == true
         try {
@@ -155,7 +161,7 @@ private fun SephLoopApp(
     when {
         passwordRecoveryRequested -> PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
         checkingSession -> LoadingScreen()
-        authenticated -> HomeShell(onSignedOut = { authenticated = false })
+        authenticated -> HomeShell(profileUsername = profileUsername, onSignedOut = { authenticated = false })
         else -> AuthScreen(onAuthenticated = { authenticated = true })
     }
 }
@@ -174,7 +180,7 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun HomeShell(onSignedOut: () -> Unit) {
+private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
