@@ -15,6 +15,8 @@ class LiveRoomManager {
     suspend fun connect(context: Context, credentials: LiveSessionCredentials): Room {
         disconnect()
         val activeRoom = LiveKit.create(context.applicationContext)
+        activeRoom.adaptiveStream = true
+        activeRoom.dynacast = true
         try {
             activeRoom.connect(credentials.serverUrl, credentials.participantToken)
             if (credentials.canPublish) {
@@ -28,7 +30,10 @@ class LiveRoomManager {
             room = activeRoom
             return activeRoom
         } catch (error: Exception) {
-            runCatching { activeRoom.disconnect() }
+            runCatching {
+                activeRoom.disconnect()
+                activeRoom.release()
+            }
             throw error
         }
     }
@@ -49,6 +54,7 @@ class LiveRoomManager {
         val active = room
         room = null
         active?.disconnect()
+        active?.release()
     }
 
     fun currentRoom(): Room? = room
