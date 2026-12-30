@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,10 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 @Composable
@@ -35,6 +40,8 @@ fun ProfileScreen(onSignOut: () -> Unit) {
     var userId by remember { mutableStateOf<String?>(null) }
     var displayName by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
+    var avatarUrl by remember { mutableStateOf("") }
+    var isPrivate by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -50,6 +57,8 @@ fun ProfileScreen(onSignOut: () -> Unit) {
             profile = loaded
             displayName = loaded?.displayName.orEmpty()
             bio = loaded?.bio.orEmpty()
+            avatarUrl = loaded?.avatarUrl.orEmpty()
+            isPrivate = loaded?.isPrivate ?: false
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load your profile."
         } finally {
@@ -73,6 +82,21 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     profile?.username?.let { "@$it" } ?: "Creator account",
                     style = MaterialTheme.typography.titleMedium
                 )
+                if (avatarUrl.startsWith("https://")) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = "Profile photo",
+                        modifier = Modifier.height(96.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                OutlinedTextField(
+                    value = avatarUrl,
+                    onValueChange = { avatarUrl = it; notice = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Profile photo URL (HTTPS)") },
+                    singleLine = true
+                )
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it; notice = null },
@@ -88,6 +112,13 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     minLines = 3,
                     maxLines = 5
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Private account")
+                    Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                }
                 notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
@@ -102,7 +133,9 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                                 ProfileRepository().updateProfile(
                                     userId = id,
                                     displayName = displayName.trim().ifBlank { null },
-                                    bio = bio.trim().ifBlank { null }
+                                    bio = bio.trim().ifBlank { null },
+                                    avatarUrl = avatarUrl.trim().takeIf { it.startsWith("https://") },
+                                    isPrivate = isPrivate
                                 )
                                 profile = ProfileRepository().getProfile(id)
                                 notice = "Profile updated."
