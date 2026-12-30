@@ -297,7 +297,7 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
         if (active && player != null && userId != null && !viewRecorded) {
             viewRecorded = true
             try {
-                repository.recordView(video.id, userId)
+                repository.recordView(video.id)
             } catch (_: Exception) {
                 viewRecorded = false
             }
