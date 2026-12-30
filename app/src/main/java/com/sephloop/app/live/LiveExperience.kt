@@ -472,7 +472,7 @@ private fun LiveRoomScreen(
                 if (credentials.isHost && endBroadcast) {
                     if (recording) runCatching { repository.stopRecording(credentials.sessionId) }
                     repository.endLive(credentials.sessionId)
-                } else if (credentials.role == "guest") {
+                } else if (credentials.canPublish && !credentials.isHost) {
                     runCatching { repository.leaveGuest(credentials.sessionId) }
                 }
                 onExit()
@@ -534,7 +534,7 @@ private fun LiveRoomScreen(
                 viewerCount = snapshot.viewerCount
                 reactionCount = snapshot.reactionCount
             } catch (_: Exception) { }
-            if (credentials.isHost) {
+            if (credentials.canModerate) {
                 runCatching { repository.listGuestRequests(credentials.sessionId) }
                     .onSuccess { guestRequests = it }
             } else if (credentials.role == "viewer" && guestStatus == "pending") {
@@ -553,7 +553,7 @@ private fun LiveRoomScreen(
             pendingGuestRefresh = false
             try {
                 val guestCredentials = repository.joinLive(credentials.sessionId)
-                if (guestCredentials.role == "guest") {
+                if (guestCredentials.canPublish) {
                     credentials = guestCredentials
                     room = manager.connect(context, guestCredentials)
                     cameraOn = true
@@ -720,10 +720,12 @@ private fun LiveRoomScreen(
                         Icon(Icons.Default.Favorite, contentDescription = "Send heart", tint = LiveRed)
                     }
                     Text(reactionCount.toString(), color = LiveMuted, style = MaterialTheme.typography.labelSmall)
-                    if (credentials.isHost) {
+                    if (credentials.canModerate) {
                         TextButton(onClick = { showGuests = true }) {
                             Text("Guests ${guestRequests.count { it.status == "pending" }}")
                         }
+                    }
+                    if (credentials.isHost) {
                         TextButton(onClick = {
                             scope.launch {
                                 if (recording) {
@@ -738,7 +740,7 @@ private fun LiveRoomScreen(
                             }
                         }) { Text(if (recording) "Stop REC" else "Record") }
                         Button(onClick = { leaveRoom(true) }, enabled = !leaving) { Text("End") }
-                    } else if (credentials.role == "guest") {
+                    } else if (credentials.canPublish) {
                         TextButton(onClick = { leaveRoom(false) }) { Text("Leave stage") }
                     } else {
                         TextButton(onClick = { showReport = true }) { Text("Report") }
@@ -767,7 +769,7 @@ private fun LiveRoomScreen(
                                 style = MaterialTheme.typography.labelSmall)
                             Text(comment.body, color = Color.White, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f))
-                            if (credentials.isHost) {
+                            if (credentials.canModerate) {
                                 IconButton(onClick = {
                                     scope.launch {
                                         runCatching { repository.hideComment(credentials.sessionId, comment.id) }
@@ -839,6 +841,15 @@ private fun LiveRoomScreen(
                                     }
                                 }) { Text("Decline") }
                             } else if (request.status == "approved") {
+                                if (credentials.isHost) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            runCatching { repository.setModerator(credentials.sessionId, request.guestId, true) }
+                                                .onSuccess { actionError = "Moderator assigned." }
+                                                .onFailure { actionError = it.message }
+                                        }
+                                    }) { Text("Make mod") }
+                                }
                                 TextButton(onClick = {
                                     scope.launch {
                                         runCatching { repository.kickGuest(credentials.sessionId, request.guestId) }
