@@ -74,13 +74,13 @@ See [worker/README.md](worker/README.md) for environment variables, local execut
 - [x] Profile display-name and bio editing.
 - [x] Creator username search and public creator profile preview.
 - [x] Follow/unfollow actions on creator profiles.
-- [x] Public published-video metadata query with loading, empty, error and retry states.
+- [x] Public published-video metadata query with loading, empty, error, retry and offset pagination.
 - [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
 - [x] Like/unlike, comment posting/listing, bookmark toggles and view-event client operations.
 - [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
 - [x] Device video picker and source MIME/size/duration validation.
-- [x] Upload review and caption editing UI.
-- [x] Containerized FFmpeg worker source and Dockerfile.
+- [x] Upload review, local preview, caption editing and audience visibility selection.
+- [x] Containerized FFmpeg worker source, Dockerfile, output verification and claim heartbeats.
 - [x] Manual-only GitHub Actions workflow for Android and worker compilation.
 
 ### Still requiring backend integration or deployment
