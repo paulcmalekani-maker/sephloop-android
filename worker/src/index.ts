@@ -123,58 +123,26 @@ async function uploadFile(
 }
 
 async function complete(videoId: string, playbackKey: string, thumbnailKey: string): Promise<void> {
-  const now = new Date().toISOString();
-  await supabase(
-    `videos?id=eq.${encodeURIComponent(videoId)}`,
-    {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        status: "published",
-        playback_storage_key: playbackKey,
-        thumbnail_storage_key: thumbnailKey,
-        processing_error: null,
-        processing_completed_at: now,
-      }),
-    },
-  );
-  await supabase(
-    `video_processing_jobs?video_id=eq.${encodeURIComponent(videoId)}`,
-    {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "completed", last_error: null, claimed_at: null }),
-    },
-  );
+  await supabase<void>("rpc/complete_video_processing_job", {
+    method: "POST",
+    body: JSON.stringify({
+      p_video_id: videoId,
+      p_playback_storage_key: playbackKey,
+      p_thumbnail_storage_key: thumbnailKey,
+    }),
+  });
 }
 
 async function fail(job: Job, error: unknown): Promise<void> {
   const message = (error instanceof Error ? error.message : String(error)).slice(0, 4000);
-  const terminal = job.attempts >= 3;
-  const now = new Date().toISOString();
-  await supabase(
-    `video_processing_jobs?video_id=eq.${encodeURIComponent(job.video_id)}`,
-    {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        status: terminal ? "failed" : "pending",
-        last_error: message,
-        claimed_at: null,
-        updated_at: now,
-      }),
-    },
-  );
-  if (terminal) {
-    await supabase(
-      `videos?id=eq.${encodeURIComponent(job.video_id)}`,
-      {
-        method: "PATCH",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ status: "failed", processing_error: message }),
-      },
-    );
-  }
+  await supabase<void>("rpc/fail_video_processing_job", {
+    method: "POST",
+    body: JSON.stringify({
+      p_video_id: job.video_id,
+      p_error: message,
+      p_terminal: job.attempts >= 3,
+    }),
+  });
 }
 
 async function renewClaim(videoId: string): Promise<void> {
