@@ -42,6 +42,8 @@ Deploy these authenticated functions:
 - live-token
 - live-social
 
+After the migration files are reviewed and the Supabase project is linked, apply them with the Supabase CLI (supabase db push), then deploy both functions (supabase functions deploy live-token and supabase functions deploy live-social). Set the listed secrets with supabase secrets set. Do not set placeholder LiveKit credentials; wait until the self-hosted server has been provisioned.
+
 Set Edge Function secrets:
 - LIVEKIT_URL=wss://live.example.com
 - LIVEKIT_API_KEY
