@@ -190,7 +190,9 @@ private fun HomeShell(onSignedOut: () -> Unit) {
         UploadReviewScreen(
             video = selectedVideo,
             caption = selectedCaption,
+            visibility = selectedVisibility,
             onCaptionChange = { selectedCaption = it },
+            onVisibilityChange = { selectedVisibility = it },
             onBack = { showUploadReview = false },
             onCancel = {
                 showUploadReview = false
