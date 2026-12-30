@@ -1,56 +1,48 @@
 package com.sephloop.app.profile
 
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.outlined.PersonAddAlt1
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FollowRequest
@@ -63,117 +55,199 @@ import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import java.util.UUID
 
 private val ProfileBackground = Color(0xFF080A09)
 private val ProfileSurface = Color(0xFF171A18)
 private val ProfileText = Color(0xFFF5F5F5)
 private val ProfileMuted = Color(0xFF9A9F9B)
 private val ProfileAccent = Color(0xFFB65CFF)
+private enum class CreatorTab(val label: String) {
+    VIDEOS("Videos"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
+}
 
 @Composable
 fun ProfileScreen(onSignOut: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val creatorRepo = remember { CreatorProfileRepository() }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var userId by remember { mutableStateOf<String?>(null) }
     var displayName by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf("") }
+    var coverUrl by remember { mutableStateOf("") }
     var isPrivate by remember { mutableStateOf(false) }
-    var myVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var reposts by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var likedVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var savedVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
-    var savedNextCursor by remember { mutableStateOf<String?>(null) }
-    var savedHasMore by remember { mutableStateOf(false) }
-    var savedLoading by remember { mutableStateOf(false) }
-    var savedLoaded by remember { mutableStateOf(false) }
-    var savedLoadError by remember { mutableStateOf<String?>(null) }
-    var followerCount by remember { mutableStateOf(0) }
-    var followingCount by remember { mutableStateOf(0) }
+    var playlists by remember { mutableStateOf<List<CreatorPlaylist>>(emptyList()) }
+    var highlights by remember { mutableStateOf<List<CreatorHighlight>>(emptyList()) }
+    var activeStories by remember { mutableStateOf<List<CreatorStory>>(emptyList()) }
+    var analytics by remember { mutableStateOf(CreatorAnalytics()) }
+    var followers by remember { mutableStateOf<List<CreatorPerson>>(emptyList()) }
+    var following by remember { mutableStateOf<List<CreatorPerson>>(emptyList()) }
     var incomingRequests by remember { mutableStateOf<List<Pair<Profile, FollowRequest>>>(emptyList()) }
     var respondingTo by remember { mutableStateOf<String?>(null) }
-    var selectedTab by remember { mutableStateOf("videos") }
+    var selectedTab by remember { mutableStateOf(CreatorTab.VIDEOS) }
     var editOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
+    var showAnalytics by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
+    var peopleDialog by remember { mutableStateOf<String?>(null) }
+    var showPlaylistDialog by remember { mutableStateOf(false) }
+    var showHighlightDialog by remember { mutableStateOf(false) }
+    var showStoryPreview by remember { mutableStateOf<CreatorHighlight?>(null) }
+    var playlistTitle by remember { mutableStateOf("") }
+    var playlistDescription by remember { mutableStateOf("") }
+    var highlightTitle by remember { mutableStateOf("") }
     var pendingDeletion by remember { mutableStateOf<Video?>(null) }
     var deletingVideo by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
-    suspend fun loadProfile() {
+    suspend fun loadAll() {
         val id = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             ?: throw IllegalStateException("Your session has expired. Please sign in again.")
         userId = id
         val loaded = ProfileRepository().getProfile(id)
+            ?: throw IllegalStateException("Your creator profile could not be found.")
         profile = loaded
-        displayName = loaded?.displayName.orEmpty()
-        bio = loaded?.bio.orEmpty()
-        avatarUrl = loaded?.avatarUrl.orEmpty()
-        isPrivate = loaded?.isPrivate ?: false
-        myVideos = VideoFeedRepository().getFeed(FeedMode.PROFILE, pageSize = 30).videos
-        followerCount = runCatching {
-            SupabaseClientProvider.client.from("follows")
-                .select { filter { eq("following_id", id) } }
-                .decodeList<JsonObject>().size
-        }.getOrDefault(0)
-        followingCount = runCatching {
-            SupabaseClientProvider.client.from("follows")
-                .select { filter { eq("follower_id", id) } }
-                .decodeList<JsonObject>().size
-        }.getOrDefault(0)
+        displayName = loaded.displayName.orEmpty()
+        bio = loaded.bio.orEmpty()
+        avatarUrl = loaded.avatarUrl.orEmpty()
+        coverUrl = loaded.coverUrl.orEmpty()
+        isPrivate = loaded.isPrivate
+        videos = creatorRepo.loadVideos(id)
+        playlists = creatorRepo.loadPlaylists(id)
+        highlights = creatorRepo.loadHighlights(id)
+        activeStories = creatorRepo.loadActiveStories(id)
         incomingRequests = FollowRepository().getIncomingRequests(id).mapNotNull { request ->
-            ProfileRepository().getProfile(request.followerId)?.let { requester -> requester to request }
+            ProfileRepository().getProfile(request.followerId)?.let { it to request }
         }
-        try {
-            val savedPage = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
-            savedVideos = savedPage.videos
-            savedNextCursor = savedPage.nextCursor
-            savedHasMore = savedPage.hasMore
-            savedLoaded = true
-            savedLoadError = null
-        } catch (e: Exception) {
-            savedLoadError = e.message ?: "Unable to load saved videos."
+        analytics = creatorRepo.loadAnalytics(id)
+        followers = creatorRepo.loadPeople(id, true)
+        following = creatorRepo.loadPeople(id, false)
+        runCatching { reposts = creatorRepo.loadReposted(id) }
+        runCatching { likedVideos = creatorRepo.loadLiked(id) }
+        runCatching {
+            savedVideos = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 30).videos
         }
     }
 
     LaunchedEffect(Unit) {
-        try { loadProfile() }
-        catch (exception: Exception) { error = exception.message ?: "Unable to load your profile." }
+        try { loadAll() }
+        catch (e: Exception) { error = e.message ?: "Unable to load your profile." }
         finally { loading = false }
+    }
+
+    suspend fun uploadProfileImage(uri: Uri, kind: String) {
+        val id = userId ?: return
+        uploading = true
+        error = null
+        try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Could not read the selected image.")
+            require(bytes.size <= 10 * 1024 * 1024) { "Choose an image smaller than 10 MB." }
+            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+            require(mime in listOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPG, PNG or WebP image." }
+            val extension = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+            val path = "$id/$kind-${UUID.randomUUID()}.$extension"
+            val bucket = SupabaseClientProvider.client.storage.from("profile-media")
+            bucket.upload(path, bytes) { upsert = false }
+            val publicUrl = bucket.publicUrl(path)
+            SupabaseClientProvider.client.from("profiles").update({
+                if (kind == "avatar") set("avatar_url", publicUrl) else set("cover_url", publicUrl)
+            }) { filter { eq("id", id) } }
+            if (kind == "avatar") avatarUrl = publicUrl else coverUrl = publicUrl
+            profile = ProfileRepository().getProfile(id)
+            notice = if (kind == "avatar") "Profile photo updated." else "Profile cover updated."
+        } catch (e: Exception) {
+            error = e.message ?: "Image upload failed."
+        } finally { uploading = false }
+    }
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { uploadProfileImage(uri, "avatar") }
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { uploadProfileImage(uri, "cover") }
+    }
+    val storyPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val id = userId ?: return@launch
+            uploading = true
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Could not read the selected story.")
+                require(bytes.size <= 10 * 1024 * 1024) { "Choose an image smaller than 10 MB." }
+                val path = "$id/story-${UUID.randomUUID()}.jpg"
+                val bucket = SupabaseClientProvider.client.storage.from("profile-media")
+                bucket.upload(path, bytes) { upsert = false }
+                creatorRepo.addStory(id, bucket.publicUrl(path), null)
+                activeStories = creatorRepo.loadActiveStories(id)
+                notice = "Story added. It will be available for 24 hours."
+            } catch (e: Exception) { error = e.message ?: "Unable to upload story." }
+            finally { uploading = false }
+        }
+    }
+
+    val visibleVideos = when (selectedTab) {
+        CreatorTab.VIDEOS -> videos
+        CreatorTab.REPOSTS -> reposts
+        CreatorTab.LIKED -> likedVideos
+        CreatorTab.SAVED -> savedVideos
     }
 
     Column(
         modifier = Modifier.fillMaxSize().background(ProfileBackground)
-            .verticalScroll(rememberScrollState()).padding(bottom = 24.dp)
+            .verticalScroll(rememberScrollState()).padding(bottom = 18.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(profile?.username?.let { "@$it" } ?: "Profile", color = ProfileText,
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Box {
-                IconButton(onClick = { optionsOpen = true }) {
-                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "Profile options", tint = ProfileText)
+            Text(profile?.username?.let { "@$it" } ?: "Profile",
+                color = ProfileText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showAnalytics = true }) {
+                    Icon(Icons.Outlined.Analytics, "Creator analytics", tint = ProfileText)
                 }
-                if (optionsOpen) {
-                    androidx.compose.material3.DropdownMenu(
-                        expanded = true, onDismissRequest = { optionsOpen = false },
-                        modifier = Modifier.background(ProfileSurface)
-                    ) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Sign out", color = ProfileText) },
-                            onClick = { optionsOpen = false; onSignOut() }
-                        )
+                Box {
+                    IconButton(onClick = { optionsOpen = true }) {
+                        Icon(Icons.Outlined.MoreHoriz, "Profile options", tint = ProfileText)
+                    }
+                    DropdownMenu(expanded = optionsOpen, onDismissRequest = { optionsOpen = false },
+                        modifier = Modifier.background(ProfileSurface)) {
+                        DropdownMenuItem(text = { Text("Share profile") }, onClick = {
+                            optionsOpen = false
+                            val handle = profile?.username ?: return@DropdownMenuItem
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: @$handle")
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share profile"))
+                        })
+                        DropdownMenuItem(text = { Text("My QR code") }, onClick = {
+                            optionsOpen = false; showQr = true
+                        }, leadingIcon = { Icon(Icons.Outlined.QrCode2, null) })
+                        DropdownMenuItem(text = { Text("Creator analytics") }, onClick = {
+                            optionsOpen = false; showAnalytics = true
+                        })
+                        DropdownMenuItem(text = { Text("Sign out") }, onClick = {
+                            optionsOpen = false; onSignOut()
+                        })
                     }
                 }
             }
         }
         when {
-            loading -> Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+            loading -> Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = ProfileAccent)
             }
             error != null && profile == null -> Column(Modifier.padding(24.dp)) {
@@ -181,278 +255,255 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 TextButton(onClick = {
                     loading = true
                     scope.launch {
-                        try { error = null; loadProfile() }
-                        catch (e: Exception) { error = e.message ?: "Unable to load your profile." }
+                        try { error = null; loadAll() }
+                        catch (e: Exception) { error = e.message ?: "Unable to load profile." }
                         finally { loading = false }
                     }
-                }) { Text("Try again", color = ProfileText) }
+                }) { Text("Try again") }
             }
             else -> {
+                // Profile cover is a real uploaded image, with a clear edit affordance.
+                Box(Modifier.fillMaxWidth().height(126.dp).padding(horizontal = 12.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(ProfileSurface)
+                    .clickable { coverPicker.launch("image/*") }) {
+                    if (coverUrl.isNotBlank()) AsyncImage(coverUrl, "Profile cover",
+                        Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Box(Modifier.fillMaxSize().background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(Color(0xFF342044), Color(0xFF171A18), Color(0xFF26313B))
+                        )), contentAlignment = Alignment.Center) {
+                        Text("Add a profile cover", color = ProfileMuted)
+                    }
+                    Text("Edit cover", color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                            .background(Color.Black.copy(alpha = .55f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (avatarUrl.startsWith("https://")) {
-                        AsyncImage(
-                            model = avatarUrl, contentDescription = "Profile photo",
-                            modifier = Modifier.size(92.dp).clip(CircleShape),
+                    Box(Modifier.size(104.dp).clip(CircleShape)
+                        .background(ProfileAccent).padding(3.dp).clip(CircleShape)
+                        .background(ProfileBackground).padding(3.dp).clip(CircleShape)
+                        .clickable { avatarPicker.launch("image/*") }) {
+                        if (avatarUrl.startsWith("https://")) AsyncImage(
+                            avatarUrl, "Profile photo", Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Box(Modifier.size(92.dp).clip(CircleShape).background(ProfileSurface),
+                        ) else Box(Modifier.fillMaxSize().clip(CircleShape).background(ProfileSurface),
                             contentAlignment = Alignment.Center) {
                             Text((displayName.ifBlank { profile?.username.orEmpty() }.take(1)).uppercase(),
-                                color = ProfileText, style = MaterialTheme.typography.headlineMedium)
+                                color = ProfileText, style = MaterialTheme.typography.headlineLarge)
+                        }
+                        Box(Modifier.align(Alignment.BottomEnd).size(28.dp).clip(CircleShape)
+                            .background(ProfileAccent), contentAlignment = Alignment.Center) {
+                            Text("+", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(Modifier.size(18.dp))
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        ProfileStat(myVideos.size.toString(), "Posts")
-                        ProfileStat(followerCount.toString(), "Followers")
-                        ProfileStat(followingCount.toString(), "Following")
+                    Spacer(Modifier.width(12.dp))
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        ProfileStat(videos.size.toString(), "Posts", Modifier.weight(1f))
+                        ProfileStat(analytics.followers.toString(), "Followers", Modifier.weight(1f)) {
+                            peopleDialog = "Followers"
+                        }
+                        ProfileStat(analytics.following.toString(), "Following", Modifier.weight(1f)) {
+                            peopleDialog = "Following"
+                        }
                     }
                 }
+
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
-                        color = ProfileText, fontWeight = FontWeight.Bold)
-                    Text(profile?.username?.let { "@$it" } ?: "", color = ProfileMuted,
-                        style = MaterialTheme.typography.bodySmall)
-                    if (bio.isNotBlank()) Text(bio, color = ProfileText, style = MaterialTheme.typography.bodyMedium)
-                    if (isPrivate) Text("Private account", color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
+                        color = ProfileText, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge)
+                    Text(profile?.username?.let { "@$it" } ?: "", color = ProfileMuted)
+                    if (bio.isNotBlank()) Text(bio, color = ProfileText)
+                    if (isPrivate) Text("Private account", color = ProfileMuted,
+                        style = MaterialTheme.typography.labelSmall)
                 }
-                Button(
-                    onClick = { editOpen = true },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                    shape = RoundedCornerShape(9.dp)
-                ) { Text("Edit profile") }
+
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { editOpen = true }, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(9.dp)) { Text("Edit profile") }
+                    OutlinedButton(onClick = {
+                        val handle = profile?.username ?: return@OutlinedButton
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: @$handle")
+                        }
+                        context.startActivity(Intent.createChooser(send, "Share profile"))
+                    }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, Color(0xFF414642))) {
+                        Icon(Icons.Outlined.Share, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Share")
+                    }
+                    OutlinedButton(onClick = { showQr = true }, shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, Color(0xFF414642))) {
+                        Icon(Icons.Outlined.QrCode2, "QR code")
+                    }
+                }
+
+                // Story rings and highlight circles.
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    StoryCircle("+", "Add story", true) { storyPicker.launch("image/*") }
+                    activeStories.take(8).forEach { story ->
+                        StoryCircle("", "Your story", false, story.mediaUrl) { notice = "Your story is live for 24 hours." }
+                    }
+                    highlights.forEach { highlight ->
+                        StoryCircle("", highlight.title, false,
+                            highlight.coverUrl ?: highlight.stories.firstOrNull()?.mediaUrl) {
+                            showStoryPreview = highlight
+                        }
+                    }
+                    StoryCircle("+", "New highlight", true) { showHighlightDialog = true }
+                }
 
                 if (incomingRequests.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "Follow requests (${incomingRequests.size})",
-                            color = ProfileText,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Follow requests (${incomingRequests.size})", color = ProfileText,
+                            fontWeight = FontWeight.Bold)
                         incomingRequests.forEach { (requester, _) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(ProfileSurface, RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        requester.displayName?.takeIf { it.isNotBlank() }
-                                            ?: "@${requester.username}",
-                                        color = ProfileText,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(ProfileSurface).padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(requester.displayName?.ifBlank { null } ?: "@${requester.username}",
+                                        color = ProfileText, fontWeight = FontWeight.SemiBold)
                                     Text("@${requester.username}", color = ProfileMuted,
                                         style = MaterialTheme.typography.labelSmall)
                                 }
-                                TextButton(
-                                    enabled = respondingTo == null,
-                                    onClick = {
-                                        respondingTo = requester.id
-                                        scope.launch {
-                                            try {
-                                                FollowRepository().rejectRequest(userId!!, requester.id)
-                                                incomingRequests = incomingRequests.filterNot { it.first.id == requester.id }
-                                                notice = "Follow request declined."
-                                            } catch (e: Exception) {
-                                                error = e.message ?: "Unable to decline request."
-                                            } finally { respondingTo = null }
-                                        }
+                                TextButton(enabled = respondingTo == null, onClick = {
+                                    respondingTo = requester.id
+                                    scope.launch {
+                                        try {
+                                            FollowRepository().rejectRequest(userId!!, requester.id)
+                                            incomingRequests = incomingRequests.filterNot { it.first.id == requester.id }
+                                        } catch (e: Exception) { error = e.message }
+                                        finally { respondingTo = null }
                                     }
-                                ) { Text("Decline", color = ProfileMuted) }
-                                Button(
-                                    enabled = respondingTo == null,
-                                    onClick = {
-                                        respondingTo = requester.id
-                                        scope.launch {
-                                            try {
-                                                FollowRepository().acceptRequest(userId!!, requester.id)
-                                                incomingRequests = incomingRequests.filterNot { it.first.id == requester.id }
-                                                followerCount += 1
-                                                notice = "Follow request accepted."
-                                            } catch (e: Exception) {
-                                                error = e.message ?: "Unable to accept request."
-                                            } finally { respondingTo = null }
-                                        }
+                                }) { Text("Decline") }
+                                Button(enabled = respondingTo == null, onClick = {
+                                    respondingTo = requester.id
+                                    scope.launch {
+                                        try {
+                                            FollowRepository().acceptRequest(userId!!, requester.id)
+                                            incomingRequests = incomingRequests.filterNot { it.first.id == requester.id }
+                                            analytics = analytics.copy(followers = analytics.followers + 1)
+                                        } catch (e: Exception) { error = e.message }
+                                        finally { respondingTo = null }
                                     }
-                                ) {
-                                    if (respondingTo == requester.id) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else Text("Accept")
-                                }
+                                }) { Text("Accept") }
                             }
                         }
                     }
                 }
 
-                notice?.let { Text(it, color = Color(0xFFB9E8C7), modifier = Modifier.padding(horizontal = 20.dp)) }
-                error?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = 20.dp)) }
+                if (notice != null) Text(notice.orEmpty(), color = Color(0xFFB9E8C7),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                if (error != null) Text(error.orEmpty(), color = Color(0xFFFF8A80),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = ProfileAccent)
 
-                Divider(color = Color(0xFF292D2A))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ProfileTab("Videos", selectedTab == "videos", Icons.Outlined.GridOn) { selectedTab = "videos" }
-                    ProfileTab("Saved", selectedTab == "saved", Icons.Outlined.BookmarkBorder) { selectedTab = "saved" }
-                }
-                Divider(color = Color(0xFF292D2A))
-                if (selectedTab == "videos") {
-                    if (myVideos.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
-                            Text("Your published videos will appear here.", color = ProfileMuted)
-                        }
-                    } else {
-                        myVideos.chunked(3).forEach { rowVideos ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                rowVideos.forEach { video ->
-                                    Box(
-                                        Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.72f)
-                                            .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)
-                                    ) {
-                                        if (!video.thumbnailUrl.isNullOrBlank()) {
-                                            AsyncImage(video.thumbnailUrl, contentDescription = "Video thumbnail",
-                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        } else {
-                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                Icon(Icons.Outlined.GridOn, null, tint = ProfileMuted)
-                                            }
-                                        }
-                                        Text("▶ ${video.viewCount}", color = Color.White,
-                                            modifier = Modifier.align(Alignment.BottomStart)
-                                                .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 3.dp),
-                                            style = MaterialTheme.typography.labelSmall)
-                                        TextButton(
-                                            onClick = { pendingDeletion = video },
-                                            modifier = Modifier.align(Alignment.TopEnd)
-                                        ) { Text("⋮", color = Color.White) }
-                                    }
-                                }
-                                repeat(3 - rowVideos.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
+                // Creator playlists appear above the content grid.
+                if (playlists.isNotEmpty() || videos.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Playlists", color = ProfileText, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showPlaylistDialog = true }) { Text("＋ Create") }
                     }
-                } else if (savedVideos.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (savedLoading) CircularProgressIndicator(color = ProfileAccent)
-                            else Icon(Icons.Outlined.BookmarkBorder, null, tint = ProfileMuted, modifier = Modifier.size(34.dp))
-                            Text(
-                                savedLoadError ?: if (savedLoaded) "No saved videos yet." else "Loading saved videos…",
-                                color = ProfileMuted
-                            )
-                            Text("Videos you bookmark are private to your account.", color = ProfileMuted,
-                                style = MaterialTheme.typography.bodySmall)
-                            if (savedHasMore) {
-                                TextButton(
-                                    enabled = !savedLoading,
-                                    onClick = {
-                                        savedLoading = true
-                                        scope.launch {
-                                            try {
-                                                val page = VideoFeedRepository().getFeed(
-                                                    FeedMode.SAVED, cursor = savedNextCursor, pageSize = 20
-                                                )
-                                                savedVideos = savedVideos + page.videos
-                                                savedNextCursor = page.nextCursor
-                                                savedHasMore = page.hasMore
-                                                savedLoadError = null
-                                            } catch (e: Exception) {
-                                                savedLoadError = e.message ?: "Unable to load more saved videos."
-                                            } finally { savedLoading = false }
-                                        }
-                                    }
-                                ) { Text("Load more", color = ProfileText) }
-                            } else if (savedLoadError != null) {
-                                TextButton(
-                                    enabled = !savedLoading,
-                                    onClick = {
-                                        savedLoading = true
-                                        scope.launch {
-                                            try {
-                                                val page = VideoFeedRepository().getFeed(FeedMode.SAVED, pageSize = 20)
-                                                savedVideos = page.videos
-                                                savedNextCursor = page.nextCursor
-                                                savedHasMore = page.hasMore
-                                                savedLoaded = true
-                                                savedLoadError = null
-                                            } catch (e: Exception) {
-                                                savedLoadError = e.message ?: "Unable to load saved videos."
-                                            } finally { savedLoading = false }
-                                        }
-                                    }
-                                ) { Text("Retry", color = ProfileText) }
+                    if (playlists.isNotEmpty()) Row(Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        playlists.forEach { playlist ->
+                            Surface(color = ProfileSurface, shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.width(150.dp).clickable {
+                                    notice = "${playlist.title} · ${playlist.videoCount} videos"
+                                }) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Icon(Icons.Outlined.VideoLibrary, null, tint = ProfileAccent)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(playlist.title, color = ProfileText, fontWeight = FontWeight.SemiBold)
+                                    Text("${playlist.videoCount} videos", color = ProfileMuted,
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
                 } else {
-                    savedVideos.chunked(3).forEach { rowVideos ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showPlaylistDialog = true }) { Text("＋ Create playlist") }
+                    }
+                }
+
+                Divider(color = Color(0xFF292D2A), modifier = Modifier.padding(top = 10.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                    CreatorTab.entries.forEach { tab ->
+                        Column(Modifier.clickable { selectedTab = tab }.padding(horizontal = 15.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            val icon = when (tab) {
+                                CreatorTab.VIDEOS -> Icons.Outlined.GridOn
+                                CreatorTab.REPOSTS -> Icons.Outlined.Repeat
+                                CreatorTab.LIKED -> Icons.Outlined.PersonAddAlt1
+                                CreatorTab.SAVED -> Icons.Outlined.BookmarkBorder
+                            }
+                            Icon(icon, tab.label, tint = if (selectedTab == tab) ProfileAccent else ProfileMuted)
+                            Text(tab.label, color = if (selectedTab == tab) ProfileText else ProfileMuted,
+                                style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.height(5.dp))
+                            Box(Modifier.width(46.dp).height(2.dp)
+                                .background(if (selectedTab == tab) ProfileAccent else Color.Transparent))
+                        }
+                    }
+                }
+                Divider(color = Color(0xFF292D2A))
+
+                if (visibleVideos.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(when (selectedTab) {
+                                CreatorTab.SAVED -> Icons.Outlined.BookmarkBorder
+                                CreatorTab.REPOSTS -> Icons.Outlined.Repeat
+                                else -> Icons.Outlined.VideoLibrary
+                            }, null, tint = ProfileMuted, modifier = Modifier.size(34.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text(when (selectedTab) {
+                                CreatorTab.VIDEOS -> "Your published videos will appear here."
+                                CreatorTab.REPOSTS -> "Videos you repost will appear here."
+                                CreatorTab.LIKED -> "Videos you like will appear here."
+                                CreatorTab.SAVED -> "Videos you save will appear here."
+                            }, color = ProfileMuted)
+                        }
+                    }
+                } else {
+                    visibleVideos.chunked(3).forEach { rowVideos ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             rowVideos.forEach { video ->
-                                Box(
-                                    Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.72f)
-                                        .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)
-                                ) {
-                                    if (!video.thumbnailUrl.isNullOrBlank()) {
-                                        AsyncImage(video.thumbnailUrl, contentDescription = "Saved video thumbnail",
-                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    } else {
-                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Outlined.BookmarkBorder, null, tint = ProfileMuted)
-                                        }
+                                Box(Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.72f)
+                                    .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)) {
+                                    if (!video.thumbnailUrl.isNullOrBlank()) AsyncImage(
+                                        video.thumbnailUrl, "Video thumbnail", Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop)
+                                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Outlined.VideoLibrary, null, tint = ProfileMuted)
                                     }
                                     Text("▶ ${video.viewCount}", color = Color.White,
                                         modifier = Modifier.align(Alignment.BottomStart)
-                                            .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 3.dp),
+                                            .background(Color.Black.copy(alpha = .6f))
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
                                         style = MaterialTheme.typography.labelSmall)
+                                    if (selectedTab == CreatorTab.VIDEOS) {
+                                        TextButton(onClick = { pendingDeletion = video },
+                                            modifier = Modifier.align(Alignment.TopEnd)) { Text("⋮", color = Color.White) }
+                                    }
                                 }
                             }
                             repeat(3 - rowVideos.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    if (savedLoadError != null) {
-                        Text(savedLoadError.orEmpty(), color = Color(0xFFFF8A80),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                    }
-                    if (savedHasMore) {
-                        Button(
-                            onClick = {
-                                if (!savedLoading) {
-                                    savedLoading = true
-                                    scope.launch {
-                                        try {
-                                            val page = VideoFeedRepository().getFeed(
-                                                FeedMode.SAVED,
-                                                cursor = savedNextCursor,
-                                                pageSize = 20
-                                            )
-                                            savedVideos = savedVideos + page.videos
-                                            savedNextCursor = page.nextCursor
-                                            savedHasMore = page.hasMore
-                                            savedLoadError = null
-                                        } catch (e: Exception) {
-                                            savedLoadError = e.message ?: "Unable to load more saved videos."
-                                        } finally { savedLoading = false }
-                                    }
-                                }
-                            },
-                            enabled = !savedLoading,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                            shape = RoundedCornerShape(9.dp)
-                        ) {
-                            if (savedLoading) CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp), strokeWidth = 2.dp
-                            ) else Text("Load more saved videos")
                         }
                     }
                 }
@@ -460,47 +511,151 @@ fun ProfileScreen(onSignOut: () -> Unit) {
         }
     }
 
-    if (editOpen) {
+    if (editOpen) AlertDialog(
+        onDismissRequest = { if (!saving) editOpen = false },
+        title = { Text("Edit profile") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true)
+                OutlinedTextField(bio, { bio = it }, label = { Text("Bio") }, minLines = 3)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Private account"); Switch(isPrivate, { isPrivate = it })
+                }
+                OutlinedButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Upload profile photo")
+                }
+                OutlinedButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Upload profile cover")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving && userId != null, onClick = {
+                val id = userId ?: return@TextButton
+                saving = true
+                scope.launch {
+                    try {
+                        ProfileRepository().updateProfile(id, displayName.trim().ifBlank { null },
+                            bio.trim().ifBlank { null }, avatarUrl.ifBlank { null }, isPrivate)
+                        SupabaseClientProvider.client.from("profiles").update({
+                            set("cover_url", coverUrl.ifBlank { null })
+                        }) { filter { eq("id", id) } }
+                        profile = ProfileRepository().getProfile(id)
+                        notice = "Profile updated."
+                        editOpen = false
+                    } catch (e: Exception) { error = e.message ?: "Unable to save profile." }
+                    finally { saving = false }
+                }
+            }) { Text(if (saving) "Saving…" else "Save") }
+        },
+        dismissButton = { TextButton(onClick = { editOpen = false }, enabled = !saving) { Text("Cancel") } }
+    )
+
+    if (showPlaylistDialog) AlertDialog(
+        onDismissRequest = { showPlaylistDialog = false },
+        title = { Text("Create playlist") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(playlistTitle, { playlistTitle = it }, label = { Text("Playlist name") })
+                OutlinedTextField(playlistDescription, { playlistDescription = it }, label = { Text("Description (optional)") })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = playlistTitle.isNotBlank(), onClick = {
+                scope.launch {
+                    try {
+                        creatorRepo.createPlaylist(userId!!, playlistTitle, playlistDescription)
+                        playlists = creatorRepo.loadPlaylists(userId!!)
+                        playlistTitle = ""; playlistDescription = ""; showPlaylistDialog = false
+                    } catch (e: Exception) { error = e.message ?: "Unable to create playlist." }
+                }
+            }) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text("Cancel") } }
+    )
+
+    if (showHighlightDialog) AlertDialog(
+        onDismissRequest = { showHighlightDialog = false },
+        title = { Text("Create story highlight") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(highlightTitle, { highlightTitle = it }, label = { Text("Highlight name") })
+                Text("Available stories: ${activeStories.size}", color = ProfileMuted)
+                Text("Stories are saved to your profile highlights. Add a story first if this list is empty.",
+                    color = ProfileMuted, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = highlightTitle.isNotBlank() && activeStories.isNotEmpty(), onClick = {
+                scope.launch {
+                    try {
+                        creatorRepo.createHighlight(userId!!, highlightTitle,
+                            activeStories.map { it.id })
+                        highlights = creatorRepo.loadHighlights(userId!!)
+                        highlightTitle = ""; showHighlightDialog = false
+                    } catch (e: Exception) { error = e.message ?: "Unable to create highlight." }
+                }
+            }) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = { showHighlightDialog = false }) { Text("Cancel") } }
+    )
+
+    showAnalytics.takeIf { it }?.let {
+        CreatorAnalyticsDialog(analytics, videos, onDismiss = { showAnalytics = false })
+    }
+    showQr.takeIf { it }?.let {
+        val handle = profile?.username ?: "sephloop"
+        QrProfileDialog(handle, onDismiss = { showQr = false })
+    }
+    peopleDialog?.let { label ->
+        val list = if (label == "Followers") followers else following
         AlertDialog(
-            onDismissRequest = { if (!saving) editOpen = false },
-            title = { Text("Edit profile") },
+            onDismissRequest = { peopleDialog = null },
+            title = { Text(label) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(avatarUrl, { avatarUrl = it }, label = { Text("Profile photo URL (HTTPS)") }, singleLine = true)
-                    OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true)
-                    OutlinedTextField(bio, { bio = it }, label = { Text("Bio") }, minLines = 3)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Private account")
-                        Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                if (list.isEmpty()) Text("No ${label.lowercase()} to show yet.")
+                else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(list) { person ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (!person.profile.avatarUrl.isNullOrBlank()) AsyncImage(
+                                person.profile.avatarUrl, null, Modifier.size(42.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop)
+                            else Box(Modifier.size(42.dp).clip(CircleShape).background(ProfileSurface),
+                                contentAlignment = Alignment.Center) {
+                                Text(person.profile.username.take(1).uppercase(), color = ProfileText)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(person.profile.displayName?.ifBlank { null } ?: "@${person.profile.username}",
+                                    color = ProfileText)
+                                Text("@${person.profile.username}", color = ProfileMuted,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(enabled = !saving && userId != null, onClick = {
-                    val id = userId ?: return@TextButton
-                    val cleanAvatar = avatarUrl.trim()
-                    if (cleanAvatar.isNotEmpty() && !cleanAvatar.startsWith("https://")) {
-                        error = "Profile photo links must start with https://."
-                        return@TextButton
-                    }
-                    saving = true
-                    error = null
-                    scope.launch {
-                        try {
-                            ProfileRepository().updateProfile(id, displayName.trim().ifBlank { null },
-                                bio.trim().ifBlank { null }, cleanAvatar.ifBlank { null }, isPrivate)
-                            profile = ProfileRepository().getProfile(id)
-                            notice = "Profile updated."
-                            editOpen = false
-                        } catch (e: Exception) { error = e.message ?: "Unable to save profile." }
-                        finally { saving = false }
-                    }
-                }) { Text(if (saving) "Saving…" else "Save") }
-            },
-            dismissButton = { TextButton(onClick = { editOpen = false }, enabled = !saving) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { peopleDialog = null }) { Text("Close") } }
         )
     }
-
+    showStoryPreview?.let { highlight ->
+        AlertDialog(
+            onDismissRequest = { showStoryPreview = null },
+            title = { Text(highlight.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    highlight.stories.forEach { story ->
+                        AsyncImage(story.mediaUrl, "Story", Modifier.fillMaxWidth().height(180.dp)
+                            .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                        story.caption?.let { Text(it) }
+                    }
+                    if (highlight.stories.isEmpty()) Text("No stories in this highlight.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStoryPreview = null }) { Text("Close") } }
+        )
+    }
     pendingDeletion?.let { video ->
         AlertDialog(
             onDismissRequest = { if (!deletingVideo) pendingDeletion = null },
@@ -512,35 +667,127 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                     scope.launch {
                         try {
                             VideoUploadRepository().deleteVideo(video.id)
-                            myVideos = myVideos.filterNot { it.id == video.id }
-                            pendingDeletion = null
-                            notice = "Video deleted."
-                        } catch (e: Exception) { error = e.message ?: "Unable to delete this video." }
+                            videos = videos.filterNot { it.id == video.id }
+                            pendingDeletion = null; notice = "Video deleted."
+                        } catch (e: Exception) { error = e.message ?: "Unable to delete video." }
                         finally { deletingVideo = false }
                     }
                 }) { Text(if (deletingVideo) "Deleting…" else "Delete") }
             },
-            dismissButton = { TextButton(enabled = !deletingVideo, onClick = { pendingDeletion = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { pendingDeletion = null }) { Text("Cancel") } }
         )
     }
 }
 
 @Composable
-private fun ProfileStat(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = ProfileText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = ProfileText, fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLarge)
         Text(label, color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
+    }
+    if (label != "Posts") Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFF3A3F3B)))
+}
+
+@Composable
+private fun StoryCircle(title: String, label: String, add: Boolean, image: String? = null, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(68.dp).clickable(onClick = onClick)) {
+        Box(Modifier.size(62.dp).clip(CircleShape).background(
+            if (add) ProfileSurface else ProfileAccent).padding(3.dp)
+            .clip(CircleShape).background(ProfileBackground).padding(3.dp)
+            .clip(CircleShape).background(ProfileSurface), contentAlignment = Alignment.Center) {
+            if (!image.isNullOrBlank()) AsyncImage(image, label, Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = ContentScale.Crop)
+            else Text(if (add) "+" else "S", color = if (add) ProfileAccent else ProfileText,
+                style = MaterialTheme.typography.titleLarge)
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(label, color = ProfileMuted, style = MaterialTheme.typography.labelSmall,
+            maxLines = 1)
     }
 }
 
 @Composable
-private fun ProfileTab(label: String, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 30.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(icon, contentDescription = label, tint = if (selected) ProfileAccent else ProfileMuted)
-        Text(label, color = if (selected) ProfileText else ProfileMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-        if (selected) Spacer(Modifier.fillMaxWidth().height(2.dp).background(ProfileAccent))
+private fun CreatorAnalyticsDialog(
+    analytics: CreatorAnalytics,
+    videos: List<Video>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Creator analytics") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("All-time account performance", color = ProfileMuted,
+                    style = MaterialTheme.typography.bodySmall)
+                AnalyticsMetric("Video views", analytics.videoViews.toString())
+                AnalyticsMetric("Likes", analytics.likes.toString())
+                AnalyticsMetric("Profile views", analytics.profileViews.toString())
+                AnalyticsMetric("Followers", analytics.followers.toString())
+                Divider()
+                Text("Top videos", fontWeight = FontWeight.Bold)
+                videos.sortedByDescending { it.viewCount }.take(5).forEach { video ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(video.caption?.take(24)?.ifBlank { "Video" } ?: "Video",
+                            color = ProfileText, modifier = Modifier.weight(1f))
+                        Text("${video.viewCount} views", color = ProfileMuted)
+                    }
+                }
+                Text("Counts reflect data currently recorded by SephLoop. Historical audience trends are not available yet.",
+                    color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
+}
+
+@Composable
+private fun AnalyticsMetric(label: String, value: String) {
+    Surface(color = ProfileSurface, shape = RoundedCornerShape(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = ProfileMuted); Text(value, color = ProfileText, fontWeight = FontWeight.Bold)
+        }
     }
+}
+
+@Composable
+private fun QrProfileDialog(username: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val payload = remember(username) { "sephloop://profile/$username" }
+    val bitmap = remember(payload) {
+        runCatching {
+            val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 720, 720)
+            Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).apply {
+                for (x in 0 until 720) for (y in 0 until 720) {
+                    setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+                }
+            }
+        }.getOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Your SephLoop QR code") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()) {
+                bitmap?.let { androidx.compose.foundation.Image(it.asImageBitmap(), "Profile QR code",
+                    Modifier.size(220.dp)) }
+                Spacer(Modifier.height(10.dp))
+                Text("@$username", fontWeight = FontWeight.Bold)
+                Text("Scan to find this profile", color = ProfileMuted,
+                    style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, payload)
+                    }
+                    context.startActivity(Intent.createChooser(send, "Share profile QR link"))
+                }) { Text("Share QR link") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
 }
