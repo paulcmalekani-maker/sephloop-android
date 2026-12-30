@@ -158,7 +158,6 @@ Deno.serve(async (request) => {
       if (ban) return json(403, { error: "removed_from_live" });
 
       let isGuest = false;
-      let isSessionModerator = false;
       if (!isHost) {
         const { data: guestRequest } = await admin.from("live_guest_requests")
           .select("status").eq("live_session_id", session.id).eq("guest_id", userId).maybeSingle();
