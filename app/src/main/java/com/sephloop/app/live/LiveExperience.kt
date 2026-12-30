@@ -644,7 +644,7 @@ private fun LiveRoomScreen(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (credentials.isHost) "You are hosting"
-                        else if (credentials.role == "guest") "You are on stage"
+                        else if (credentials.canPublish) "You are on stage"
                         else "Watching Live",
                         color = LiveMuted, style = MaterialTheme.typography.labelSmall
                     )
@@ -947,6 +947,15 @@ private fun LiveRoomScreen(
                                         }
                                     }) { Text(if (request.isModerator) "Remove mod" else "Make mod") }
                                 }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            repository.muteGuest(credentials.sessionId, request.guestId, !request.isMuted)
+                                        }.onSuccess {
+                                            guestRequests = repository.listGuestRequests(credentials.sessionId)
+                                        }.onFailure { actionError = it.message }
+                                    }
+                                }) { Text(if (request.isMuted) "Unmute" else "Mute") }
                                 TextButton(onClick = {
                                     scope.launch {
                                         runCatching { repository.kickGuest(credentials.sessionId, request.guestId) }
