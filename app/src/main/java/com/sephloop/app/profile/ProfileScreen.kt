@@ -316,13 +316,13 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
                     }
                     Spacer(Modifier.width(12.dp))
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        ProfileStat(videos.size.toString(), "Posts", Modifier.weight(1f))
-                        ProfileStat(analytics.followers.toString(), "Followers", Modifier.weight(1f)) {
-                            peopleDialog = "Followers"
-                        }
                         ProfileStat(analytics.following.toString(), "Following", Modifier.weight(1f)) {
                             peopleDialog = "Following"
                         }
+                        ProfileStat(analytics.followers.toString(), "Followers", Modifier.weight(1f)) {
+                            peopleDialog = "Followers"
+                        }
+                        ProfileStat(analytics.likes.toString(), "Likes", Modifier.weight(1f))
                     }
                 }
 
@@ -732,7 +732,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
 
 @Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    if (label != "Posts") Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFF3A3F3B))); Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    if (label != "Following") Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFF3A3F3B))); Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = ProfileText, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleLarge)
