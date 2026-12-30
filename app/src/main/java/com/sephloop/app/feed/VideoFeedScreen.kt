@@ -7,11 +7,16 @@ import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.PersonAddAlt1
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.VerticalPager
@@ -63,6 +69,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
@@ -75,7 +82,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun VideoFeedScreen(onSignOut: () -> Unit) {
+fun VideoFeedScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var selectedMode by remember { mutableStateOf(FeedMode.FOR_YOU) }
@@ -203,7 +210,7 @@ fun VideoFeedScreen(onSignOut: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         key = { page -> videos[page].id }
                     ) { page ->
-                        VideoFeedItem(video = videos[page], active = pagerState.currentPage == page)
+                        VideoFeedItem(video = videos[page], active = pagerState.currentPage == page, onCreatorSelected = onCreatorSelected)
                     }
                     if (loadingMore) {
                         Text(
@@ -235,7 +242,7 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun VideoFeedItem(video: Video, active: Boolean) {
+private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Profile) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -276,6 +283,8 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
 
     var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
     var liked by remember(video.id) { mutableStateOf(false) }
+    var followingCreator by remember(video.id) { mutableStateOf(false) }
+    var followBusy by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
@@ -295,6 +304,9 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
             if (userId != null) {
                 liked = repository.isLiked(video.id, userId)
                 bookmarked = repository.isBookmarked(video.id, userId)
+                video.creator?.let { creator ->
+                    if (creator.id != userId) followingCreator = FollowRepository().isFollowing(userId, creator.id)
+                }
             }
         } catch (_: Exception) {
             // The feed remains viewable if interaction state cannot be loaded.
@@ -434,6 +446,54 @@ private fun VideoFeedItem(video: Video, active: Boolean) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            video.creator?.let { creator ->
+                Box(
+                    modifier = Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF242424))
+                        .clickable {
+                            onCreatorSelected(Profile(
+                                id = creator.id,
+                                username = creator.username,
+                                displayName = creator.displayName,
+                                avatarUrl = creator.avatarUrl
+                            ))
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!creator.avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = creator.avatarUrl,
+                            contentDescription = "Open creator profile",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(creator.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (currentUserId != null && currentUserId != creator.id) {
+                    IconButton(
+                        enabled = !followBusy,
+                        onClick = {
+                            val userId = currentUserId ?: return@IconButton
+                            followBusy = true
+                            scope.launch {
+                                try {
+                                    followingCreator = FollowRepository().toggleFollow(userId, creator.id)
+                                } catch (_: Exception) {
+                                } finally {
+                                    followBusy = false
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            if (followingCreator) Icons.Outlined.Check else Icons.Outlined.PersonAddAlt1,
+                            contentDescription = if (followingCreator) "Following creator" else "Follow creator",
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
             IconButton(enabled = !actionBusy && currentUserId != null, onClick = {
                 val userId = currentUserId ?: return@IconButton
                 actionBusy = true
