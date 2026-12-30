@@ -340,8 +340,13 @@ private fun saveCoverFrame(context: Context, uri: Uri, second: Float): Uri {
         retriever.getFrameAtTime((second * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             ?: throw IllegalStateException("Could not capture the selected cover frame.")
     } finally { retriever.release() }
+    val scaled = if (bitmap.width > 720) {
+        val targetHeight = (bitmap.height * (720f / bitmap.width)).toInt().coerceAtLeast(1)
+        android.graphics.Bitmap.createScaledBitmap(bitmap, 720, targetHeight, true)
+    } else bitmap
     val file = File(context.cacheDir, "sephloop-cover-${System.currentTimeMillis()}.jpg")
-    FileOutputStream(file).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+    FileOutputStream(file).use { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+    if (scaled !== bitmap) scaled.recycle()
     bitmap.recycle()
     return Uri.fromFile(file)
 }
