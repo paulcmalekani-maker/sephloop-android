@@ -63,6 +63,7 @@ import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
+import com.sephloop.app.upload.VideoSelectionScreen
 import com.sephloop.app.upload.SoundLibraryScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
