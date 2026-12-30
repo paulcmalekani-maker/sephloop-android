@@ -98,9 +98,15 @@ async function runFfmpeg(args: string[]): Promise<void> {
   });
 }
 
-async function uploadFile(path: string, key: string, contentType: string): Promise<void> {
+async function uploadFile(
+  path: string,
+  key: string,
+  contentType: string,
+  maximumBytes: number,
+): Promise<void> {
   const info = await stat(path);
   if (info.size <= 0) throw new Error(`FFmpeg created an empty file: ${key}`);
+  if (info.size > maximumBytes) throw new Error(`Processed object exceeds the size limit: ${key}`);
   await s3.send(new PutObjectCommand({
     Bucket: bucket,
     Key: key,
@@ -204,8 +210,8 @@ async function processVideoJob(job: Job): Promise<void> {
       "-q:v", "3", thumbnail,
     ]);
 
-    await uploadFile(output, playbackKey, "video/mp4");
-    await uploadFile(thumbnail, thumbnailKey, "image/jpeg");
+    await uploadFile(output, playbackKey, "video/mp4", maxInputBytes);
+    await uploadFile(thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
     await complete(video.id, playbackKey, thumbnailKey);
     process.stdout.write(`Published video ${video.id}\n`);
   } finally {
