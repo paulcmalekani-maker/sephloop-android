@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.SupabaseClientProvider
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -117,6 +119,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
 
 @Composable
 fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
     var following by remember(profile.id) { mutableStateOf(false) }
     var loadingFollow by remember(profile.id) { mutableStateOf(true) }
@@ -154,7 +157,7 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                     val userId = currentUserId ?: return@Button
                     loadingFollow = true
                     followError = null
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    scope.launch {
                         try {
                             following = FollowRepository().toggleFollow(userId, profile.id)
                         } catch (exception: Exception) {
