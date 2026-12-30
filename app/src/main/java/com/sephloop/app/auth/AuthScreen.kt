@@ -152,7 +152,7 @@ fun AuthScreen(
                                         confirmPassword = ""
                                         password = ""
                                     } else {
-                                        auth.signInWith(Email) {
+                                        auth.loginWith(Email) {
                                             this.email = cleanEmail
                                             this.password = enteredPassword
                                         }
