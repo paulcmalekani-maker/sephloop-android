@@ -15,7 +15,8 @@ enum class FeedMode(val key: String, val label: String) {
     FOR_YOU("for_you", "For You"),
     FOLLOWING("following", "Following"),
     FRIENDS("friends", "Friends"),
-    TRENDING("trending", "Trending")
+    TRENDING("trending", "Trending"),
+    PROFILE("profile", "My videos")
 }
 
 class VideoFeedRepository {
