@@ -44,5 +44,7 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('story-media','story-media',false,52428800,array['image/jpeg','image/png','image/webp','video/mp4','video/webm'])
 on conflict(id) do update set public=false,file_size_limit=52428800,allowed_mime_types=array['image/jpeg','image/png','image/webp','video/mp4','video/webm'];
 drop policy if exists "Owners manage highlight items" on public.creator_story_highlight_items;
+drop policy if exists "Owners insert highlight items" on public.creator_story_highlight_items;
 create policy "Owners insert highlight items" on public.creator_story_highlight_items for insert to authenticated with check(exists(select 1 from public.creator_story_highlights h where h.id=highlight_id and h.user_id=(select auth.uid())));
+drop policy if exists "Owners delete highlight items" on public.creator_story_highlight_items;
 create policy "Owners delete highlight items" on public.creator_story_highlight_items for delete to authenticated using(exists(select 1 from public.creator_story_highlights h where h.id=highlight_id and h.user_id=(select auth.uid())));
