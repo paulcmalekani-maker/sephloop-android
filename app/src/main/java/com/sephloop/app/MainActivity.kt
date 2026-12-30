@@ -304,7 +304,7 @@ private fun UploadReviewScreen(
         )
         Text("Who can view this video?", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("public", "followers", "private", "unlisted").forEach { option ->
+            listOf("public", "followers", "private").forEach { option ->
                 androidx.compose.material3.FilterChip(
                     selected = visibility == option,
                     onClick = { onVisibilityChange(option) },
