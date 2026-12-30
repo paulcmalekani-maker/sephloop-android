@@ -60,7 +60,7 @@ Deno.serve(async (request) => {
 
     const body = await request.json();
     const mode = String(body.mode ?? "for_you");
-    const allowedModes = ["for_you", "following", "friends", "trending", "profile"];
+    const allowedModes = ["for_you", "following", "friends", "trending", "profile", "saved"];
     if (!allowedModes.includes(mode)) return json(400, { error: "invalid_feed_mode" });
     const limit = Math.max(1, Math.min(20, Number.isInteger(body.limit) ? body.limit : 10));
     const cursor = decodeCursor(body.cursor, mode);
@@ -90,19 +90,39 @@ Deno.serve(async (request) => {
       }
     }
 
-    let query = supabase.from("videos").select(
-      "id,user_id,caption,storage_key,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at",
-    ).eq("status", "published");
+    const videoColumns = "id,user_id,caption,storage_key,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at";
+    let page: Record<string, unknown>[] = [];
+    let hasMore = false;
+    let nextCursor: string | null = null;
 
-    if (mode === "for_you" || mode === "trending") {
-      query = query.eq("visibility", "public");
-    } else if (mode === "following" || mode === "friends") {
-      query = query.in("user_id", creatorIds ?? []).in("visibility", ["public", "followers"]);
-    } else if (mode === "profile" && profileId) {
-      query = query.eq("user_id", profileId);
-    }
+    if (mode === "saved") {
+      let bookmarkQuery = supabase.from("bookmarks").select("video_id,created_at").eq("user_id", userData.user.id);
+      if (cursor?.created_at && cursor.id) {
+        bookmarkQuery = bookmarkQuery.or("created_at.lt." + cursor.created_at + ",and(created_at.eq." + cursor.created_at + ",video_id.lt." + cursor.id + ")");
+      }
+      const { data: bookmarks, error: bookmarkError } = await bookmarkQuery
+        .order("created_at", { ascending: false }).order("video_id", { ascending: false }).limit(limit + 1);
+      if (bookmarkError) throw bookmarkError;
+      const bookmarkPage = (bookmarks ?? []).slice(0, limit) as { video_id: string; created_at: string }[];
+      hasMore = (bookmarks ?? []).length > limit;
+      if (bookmarkPage.length) {
+        const ids = bookmarkPage.map((bookmark) => bookmark.video_id);
+        const { data: savedRows, error: savedError } = await supabase.from("videos")
+          .select(videoColumns).in("id", ids).eq("status", "published");
+        if (savedError) throw savedError;
+        const savedMap = new Map((savedRows ?? []).map((video: Record<string, unknown>) => [String(video.id), video]));
+        page = bookmarkPage.map((bookmark) => savedMap.get(bookmark.video_id))
+          .filter((video): video is Record<string, unknown> => Boolean(video));
+        const lastBookmark = bookmarkPage[bookmarkPage.length - 1];
+        nextCursor = hasMore ? encodeCursor({ mode, created_at: lastBookmark.created_at, id: lastBookmark.video_id }) : null;
+      }
+    } else {
+      let query = supabase.from("videos").select(videoColumns).eq("status", "published");
+      if (mode === "for_you" || mode === "trending") query = query.eq("visibility", "public");
+      else if (mode === "following" || mode === "friends") query = query.in("user_id", creatorIds ?? []).in("visibility", ["public", "followers"]);
+      else if (mode === "profile" && profileId) query = query.eq("user_id", profileId);
 
-    if (mode === "trending") {
+      if (mode === "trending") {
       const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       query = query.gte("created_at", cutoff);
     }
@@ -119,17 +139,17 @@ Deno.serve(async (request) => {
       }
     }
 
-    if (mode === "trending") {
-      query = query.order("view_count", { ascending: false })
-        .order("created_at", { ascending: false }).order("id", { ascending: false });
-    } else {
-      query = query.order("created_at", { ascending: false }).order("id", { ascending: false });
+      if (mode === "trending") query = query.order("view_count", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false });
+      else query = query.order("created_at", { ascending: false }).order("id", { ascending: false });
+      const { data: rows, error: feedError } = await query.limit(limit + 1);
+      if (feedError) throw feedError;
+      hasMore = (rows ?? []).length > limit;
+      page = ((rows ?? []).slice(0, limit)) as Record<string, unknown>[];
+      if (page.length) {
+        const last = page[page.length - 1];
+        nextCursor = hasMore ? encodeCursor({ mode, created_at: String(last.created_at), id: String(last.id), ...(mode === "trending" ? { view_count: Number(last.view_count) } : {}) }) : null;
+      }
     }
-
-    const { data: rows, error: feedError } = await query.limit(limit + 1);
-    if (feedError) throw feedError;
-    const hasMore = (rows ?? []).length > limit;
-    const page = (rows ?? []).slice(0, limit);
     if (!page.length) return json(200, { mode, videos: [], next_cursor: null, has_more: false });
 
     const creatorIdsOnPage = [...new Set(page.map((video: { user_id: string }) => video.user_id))];
@@ -166,16 +186,6 @@ Deno.serve(async (request) => {
         creator: creatorMap.get(video.user_id as string) ?? null,
       };
     }));
-
-    const last = page[page.length - 1] as Record<string, unknown>;
-    const nextCursor = hasMore
-      ? encodeCursor({
-          mode,
-          created_at: String(last.created_at),
-          id: String(last.id),
-          ...(mode === "trending" ? { view_count: Number(last.view_count) } : {}),
-        })
-      : null;
 
     return json(200, { mode, videos, next_cursor: nextCursor, has_more: hasMore });
   } catch (error) {
