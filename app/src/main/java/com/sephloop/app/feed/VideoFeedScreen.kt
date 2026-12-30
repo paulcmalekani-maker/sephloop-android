@@ -78,6 +78,8 @@ import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -340,16 +342,54 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
         }
     }
 
-    LaunchedEffect(active, currentUserId, player) {
+    LaunchedEffect(active, currentUserId, player, video.id) {
         if (active) player?.play() else player?.pause()
-        val userId = currentUserId
-        if (active && player != null && userId != null && !viewRecorded) {
+        if (!active || player == null || currentUserId == null) return@LaunchedEffect
+
+        if (!viewRecorded) {
             viewRecorded = true
             try {
                 repository.recordView(video.id)
             } catch (_: Exception) {
                 viewRecorded = false
             }
+        }
+
+        var lastPositionMs = player.currentPosition.coerceAtLeast(0L)
+        var lastObservedPositionMs = lastPositionMs
+        var unreportedWatchMs = 0L
+
+        while (isActive) {
+            if (player.isPlaying) {
+                val positionMs = player.currentPosition.coerceAtLeast(0L)
+                val durationMs = player.duration.takeIf { it > 0L }
+                    ?: (video.durationSeconds * 1000.0).toLong()
+
+                // Media3 restarts the clip when repeat-one reaches the end.
+                // A position reset therefore records a completed viewing cycle.
+                if (lastObservedPositionMs > positionMs + 1500L) {
+                    val finalSegmentMs = (durationMs - lastObservedPositionMs).coerceAtLeast(0L)
+                    val watchedMs = unreportedWatchMs + finalSegmentMs
+                    if (watchedMs > 0L) {
+                        runCatching {
+                            repository.recordWatch(video.id, watchedMs / 1000.0, completed = true)
+                        }
+                    }
+                    unreportedWatchMs = 0L
+                    lastPositionMs = positionMs
+                } else {
+                    unreportedWatchMs += (positionMs - lastPositionMs).coerceAtLeast(0L)
+                    lastPositionMs = positionMs
+                    if (unreportedWatchMs >= 5000L) {
+                        runCatching {
+                            repository.recordWatch(video.id, unreportedWatchMs / 1000.0)
+                        }
+                        unreportedWatchMs = 0L
+                    }
+                }
+                lastObservedPositionMs = positionMs
+            }
+            delay(1000L)
         }
     }
 
