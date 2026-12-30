@@ -49,7 +49,7 @@ class NotificationRepository {
                 set("read_at", java.time.Instant.now().toString())
             }) {
                 filter {
-                    isNull("read_at")
+                    exact("read_at", null)
                 }
             }
     }
