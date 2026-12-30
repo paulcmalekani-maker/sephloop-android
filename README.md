@@ -131,3 +131,8 @@ credentials are intentionally not stored in this repository.
 - [x] Refresh expired/failed 15-minute B2 playback URLs through the authenticated upload Edge Function.
 - [x] Count at most one authenticated view per video per UTC day through a server-side RPC.
 - [x] Keep comment counters accurate when comments are soft-deleted or restored.
+
+
+- [x] Refresh signed B2 playback URLs when a feed URL expires or playback fails.
+- [x] Reject and delete B2 uploads whose actual size or MIME type fails server verification.
+- [x] Retry cleanup of abandoned expired source uploads from the worker.
