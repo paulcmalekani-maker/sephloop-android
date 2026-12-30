@@ -49,4 +49,18 @@ class VideoUploadRepository {
             throw IllegalStateException("The server did not accept the uploaded video for processing.")
         }
     }
+    suspend fun deleteVideo(videoId: String) {
+        val response = gateway.invoke(
+            "video-upload",
+            buildJsonObject {
+                put("action", "delete_video")
+                put("video_id", videoId)
+            }
+        )
+        val deleted = response["deleted"]?.jsonPrimitive?.contentOrNull
+        if (deleted != "true") {
+            throw IllegalStateException("The server did not confirm video deletion.")
+        }
+    }
+
 }
