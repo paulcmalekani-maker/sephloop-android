@@ -451,7 +451,7 @@ fun ProfileScreen(onSignOut: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
                     CreatorTab.entries.forEach { tab ->
-                        Column(Modifier.clickable { selectedTab = tab }.padding(horizontal = 15.dp, vertical = 12.dp),
+                        Column(Modifier.clickable { selectedTab = tab; selectedPlaylist = null }.padding(horizontal = 15.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             val icon = when (tab) {
                                 CreatorTab.VIDEOS -> Icons.Outlined.GridOn
