@@ -180,6 +180,35 @@ Deno.serve(async (req: Request) => {
       return reply(200, { settings: data });
     }
 
+    if (action === "moderation_access") {
+      const role = String(user.app_metadata?.role ?? "");
+      return reply(200, { allowed: role === "moderator" || role === "admin" });
+    }
+
+    if (action === "moderation_list") {
+      const role = String(user.app_metadata?.role ?? "");
+      if (role !== "moderator" && role !== "admin") return reply(403, { error: "moderator_access_required" });
+      const { data, error } = await client.from("dm_reports")
+        .select("id,conversation_id,reporter_id,reported_user_id,reason,status,created_at,reviewed_at,moderation_note")
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return reply(200, { reports: data ?? [] });
+    }
+
+    if (action === "moderation_decide") {
+      const role = String(user.app_metadata?.role ?? "");
+      if (role !== "moderator" && role !== "admin") return reply(403, { error: "moderator_access_required" });
+      const reportId = String(body.report_id ?? "");
+      const status = String(body.status ?? "");
+      const note = String(body.note ?? "").trim().slice(0, 500);
+      if (!["reviewing","resolved","dismissed"].includes(status)) return reply(400, { error: "invalid_moderation_status" });
+      const { data, error } = await client.from("dm_reports").update({
+        status, reviewed_by: me, reviewed_at: new Date().toISOString(), moderation_note: note || null
+      }).eq("id", reportId).select("id,status,reviewed_at").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(404, { error: "report_not_found" });
+      return reply(200, { report: data });
+    }
     if (action === "report") {
       const conversationId = String(body.conversation_id ?? "");
       const reportedUser = String(body.reported_user_id ?? "");
