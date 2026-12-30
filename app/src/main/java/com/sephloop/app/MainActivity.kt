@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -455,6 +457,14 @@ private fun UploadReviewScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (video?.coverUri != null) {
+            AsyncImage(
+                model = video.coverUri,
+                contentDescription = "Selected video cover",
+                modifier = Modifier.fillMaxWidth().height(150.dp),
+                contentScale = ContentScale.Crop
+            )
+        }
         if (player != null) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(260.dp),
@@ -549,6 +559,17 @@ private fun UploadReviewScreen(
                             scope.launch(Dispatchers.Main) {
                                 uploadProgress = (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                             }
+                        }
+                        if (selected.coverUri != null && ticket.coverUploadUrl != null) {
+                            val coverSize = context.contentResolver.openAssetFileDescriptor(selected.coverUri, "r")?.use { it.length }
+                                ?: throw IllegalStateException("Unable to read the selected cover image.")
+                            B2PresignedUploadClient().upload(
+                                context = context,
+                                uri = selected.coverUri,
+                                signedPutUrl = ticket.coverUploadUrl,
+                                contentType = "image/jpeg",
+                                expectedSizeBytes = coverSize
+                            )
                         }
                         repository.completeUpload(ticket.videoId)
                         onPublished()
