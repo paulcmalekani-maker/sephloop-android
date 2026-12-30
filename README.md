@@ -1,6 +1,6 @@
 # SephLoop Android
 
-A standalone short-video social platform built with Kotlin and Jetpack Compose, backed by Supabase and private Backblaze B2 object storage.
+A standalone short-video social platform built with Kotlin and Jetpack Compose, backed by Supabase and private Backblaze B2 object storage. **Backblaze B2 is the selected and implemented video-storage provider; Cloudflare R2 is not used by SephLoop.**
 
 ## Architecture
 
@@ -106,7 +106,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 
 ## Build
 
-The GitHub Actions workflow is intentionally manual-only. Run **Android and worker build** from the repository's Actions tab to compile both components.
+The GitHub Actions workflow runs automatically when changes are pushed to `main`, and can also be started manually with `workflow_dispatch`. Run **Android and worker build** from the repository's Actions tab to compile both components.
 
 For a local Android debug build, use Android Studio or Gradle 8.13 with JDK 17 and Android SDK 36:
 
