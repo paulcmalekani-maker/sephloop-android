@@ -63,7 +63,7 @@ import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
-import com.sephloop.app.upload.VideoSelectionScreen
+import com.sephloop.app.upload.TimelineEditorScreen
 import com.sephloop.app.upload.SoundLibraryScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
@@ -236,18 +236,18 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     }
 
     if (destination == AppDestination.CREATE && showLegacyEditor && !showUploadReview) {
-        VideoSelectionScreen(
-            onBack = { showLegacyEditor = false },
-            initialVideo = selectedVideo,
-            selectedSoundTitle = selectedSoundTitle,
-            onBrowseSounds = { showSoundLibrary = true },
-            onContinue = { video, caption ->
-                selectedVideo = video
-                selectedCaption = caption
-                showLegacyEditor = false
-                showUploadReview = true
-            }
-        )
+        selectedVideo?.let { source ->
+            TimelineEditorScreen(
+                initialVideo = source,
+                onBack = { showLegacyEditor = false },
+                onContinue = { video, caption ->
+                    selectedVideo = video
+                    selectedCaption = caption
+                    showLegacyEditor = false
+                    showUploadReview = true
+                }
+            )
+        }
         return
     }
 
