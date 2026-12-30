@@ -31,8 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.data.SupabaseClientProvider
-import com.sephloop.app.feed.FeedScreen
-import com.sephloop.app.feed.FeedTab
+import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoSelectionScreen
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +98,6 @@ private fun LoadingScreen() {
 @Composable
 private fun HomeShell(onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
-    var feedTab by remember { mutableStateOf(FeedTab.FOR_YOU) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
     var showUploadReview by remember { mutableStateOf(false) }
@@ -147,14 +145,7 @@ private fun HomeShell(onSignedOut: () -> Unit) {
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         when (destination) {
-            AppDestination.HOME -> FeedScreen(
-                videos = emptyList(),
-                selectedTab = feedTab,
-                onTabSelected = { feedTab = it },
-                loading = false,
-                error = "The video feed service is not connected yet.",
-                onRefresh = { }
-            )
+            AppDestination.HOME -> VideoFeedScreen(onSignOut = onSignedOut)
             AppDestination.DISCOVER -> PlaceholderScreen(
                 title = "Discover",
                 subtitle = "Find creators, hashtags and videos from across the community."
