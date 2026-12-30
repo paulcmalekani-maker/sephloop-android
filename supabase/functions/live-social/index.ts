@@ -262,6 +262,7 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
         await admin.from("live_notifications").upsert({
           user_id: targetId, actor_id: me, live_session_id: session.id, kind: "moderator_added",
+          read_at: null,
         }, { onConflict: "user_id,live_session_id,kind" });
       }
       return reply(200, { updated: true });
@@ -431,6 +432,7 @@ Deno.serve(async (req: Request) => {
     if (action === "start_recording") {
       const session = await getSession(String(body.live_session_id ?? ""));
       if (session.creator_id !== me) return reply(403, { error: "only_host_can_record" });
+      if (session.status !== "live") return reply(409, { error: "live_session_ended" });
       if (!egress || !liveUrl || !liveKey || !liveSecret) return reply(503, { error: "live_recording_not_configured" });
       if (session.recording_egress_id) return reply(409, { error: "recording_already_active" });
       const s3 = getS3();
