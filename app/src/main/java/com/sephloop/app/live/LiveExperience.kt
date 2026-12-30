@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -527,25 +528,41 @@ private fun LiveRoomScreen(
     }
 
     LaunchedEffect(room, credentials.sessionId, credentials.role) {
-        while (isActive && room != null) {
-            try {
-                val snapshot = repository.loadChat(credentials.sessionId)
-                comments = snapshot.comments
-                viewerCount = snapshot.viewerCount
-                reactionCount = snapshot.reactionCount
-            } catch (_: Exception) { }
-            if (credentials.canModerate) {
-                runCatching { repository.listGuestRequests(credentials.sessionId) }
-                    .onSuccess { guestRequests = it }
-            } else if (credentials.role == "viewer" && guestStatus == "pending") {
+        if (room == null) return@LaunchedEffect
+        suspend fun refreshChat() {
+            runCatching { repository.loadChat(credentials.sessionId) }
+                .onSuccess { snapshot ->
+                    comments = snapshot.comments
+                    viewerCount = snapshot.viewerCount
+                    reactionCount = snapshot.reactionCount
+                }
+        }
+        suspend fun refreshGuests() {
+            runCatching { repository.listGuestRequests(credentials.sessionId) }
+                .onSuccess { guestRequests = it }
+        }
+        val commentsJob = launch {
+            repository.observeLiveComments(credentials.sessionId).collect { refreshChat() }
+        }
+        val guestsJob = if (credentials.canModerate) launch {
+            repository.observeGuestRequests(credentials.sessionId).collect { refreshGuests() }
+        } else null
+        refreshChat()
+        if (credentials.canModerate) refreshGuests()
+        while (isActive) {
+            delay(10_000)
+            refreshChat()
+            if (credentials.canModerate) refreshGuests()
+            if (credentials.role == "viewer" && guestStatus == "pending") {
                 runCatching { repository.guestStatus(credentials.sessionId) }
                     .onSuccess { status ->
                         guestStatus = status
                         if (status == "approved") pendingGuestRefresh = true
                     }
             }
-            delay(2500)
         }
+        commentsJob.cancel()
+        guestsJob?.cancel()
     }
 
     LaunchedEffect(pendingGuestRefresh) {
@@ -802,7 +819,7 @@ private fun LiveRoomScreen(
                         commentSending = true
                         scope.launch {
                             runCatching { repository.sendComment(credentials.sessionId, text) }
-                                .onSuccess { comments = (comments + it).takeLast(60); commentText = "" }
+                                .onSuccess { commentText = ""; runCatching { repository.loadChat(credentials.sessionId) }.onSuccess { comments = it.comments } }
                                 .onFailure { actionError = it.message ?: "Comment could not be sent." }
                             commentSending = false
                         }
