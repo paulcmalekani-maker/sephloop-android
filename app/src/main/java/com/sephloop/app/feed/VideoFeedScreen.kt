@@ -34,7 +34,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -601,73 +602,126 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
     }
 
     if (showComments) {
-        AlertDialog(
+        val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        ModalBottomSheet(
             onDismissRequest = { showComments = false },
-            title = { Text("Comments") },
-            text = {
+            sheetState = commentsSheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = 300.dp, max = 560.dp)
+                    .padding(horizontal = 18.dp)
+            ) {
+                Text(
+                    "Comments · $commentCount",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                    modifier = Modifier.weight(1f, fill = false)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (commentsLoading) CircularProgressIndicator()
+                    if (commentsLoading && comments.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator() }
+                    }
+                    if (!commentsLoading && comments.isEmpty() && commentError == null) {
+                        Text(
+                            "Be the first to comment.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 18.dp)
+                        )
+                    }
                     comments.forEach { comment ->
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(comment.userId.take(8), style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    comment.userId.take(8),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 TextButton(onClick = { replyToComment = comment }) { Text("Reply") }
                             }
-                            Text(comment.body)
+                            Text(comment.body, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    commentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    commentError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
                     replyToComment?.let { target ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Replying to " + target.userId.take(8), style = MaterialTheme.typography.labelSmall)
-                            TextButton(onClick = { replyToComment = null }) { Text("Cancel reply") }
+                            Text(
+                                "Replying to " + target.userId.take(8),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            TextButton(onClick = { replyToComment = null }) { Text("Cancel") }
                         }
                     }
-                    OutlinedTextField(
-                        value = commentText,
-                        onValueChange = { commentText = it; commentError = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Write a comment") },
-                        minLines = 2
-                    )
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = commentText.isNotBlank() && !commentsLoading && currentUserId != null,
-                    onClick = {
-                        val userId = currentUserId ?: return@TextButton
-                        commentsLoading = true
-                        commentError = null
-                        scope.launch {
-                            try {
-                                repository.addComment(video.id, userId, commentText, replyToComment?.id)
-                                comments = repository.getComments(video.id)
-                                commentText = ""
-                                replyToComment = null
-                                commentCount += 1
-                            } catch (exception: Exception) {
-                                commentError = exception.message ?: "Unable to post your comment."
-                            } finally {
-                                commentsLoading = false
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = { commentText = it; commentError = null },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    label = { Text("Add a comment…") },
+                    minLines = 1,
+                    maxLines = 3
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = { showComments = false },
+                        enabled = !commentsLoading
+                    ) { Text("Close") }
+                    Button(
+                        enabled = commentText.isNotBlank() && !commentsLoading && currentUserId != null,
+                        onClick = {
+                            val userId = currentUserId ?: return@Button
+                            commentsLoading = true
+                            commentError = null
+                            scope.launch {
+                                try {
+                                    repository.addComment(video.id, userId, commentText, replyToComment?.id)
+                                    comments = repository.getComments(video.id)
+                                    commentText = ""
+                                    replyToComment = null
+                                    commentCount += 1
+                                } catch (exception: Exception) {
+                                    commentError = exception.message ?: "Unable to post your comment."
+                                } finally {
+                                    commentsLoading = false
+                                }
                             }
                         }
+                    ) {
+                        if (commentsLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Post")
+                        }
                     }
-                ) { Text("Post") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showComments = false }) { Text("Close") }
+                }
             }
-        )
+        }
     }
 }
