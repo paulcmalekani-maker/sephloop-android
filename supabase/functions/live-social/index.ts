@@ -273,18 +273,21 @@ Deno.serve(async (req: Request) => {
       if (previous && slowMode > 0 && Date.now() - new Date(previous.created_at).getTime() < slowMode * 1000) {
         return reply(429, { error: "live_slow_mode", retry_after_seconds: slowMode });
       }
+      const { data: profile } = await admin.from("profiles")
+        .select("username,display_name,avatar_url").eq("id", me).maybeSingle();
       const { data, error } = await admin.from("live_comments").insert({
         live_session_id: session.id, user_id: me, body: text,
-      }).select("id,user_id,body,created_at").single();
+        sender_name: profile?.display_name ?? profile?.username ?? "Viewer",
+        sender_username: profile?.username ?? "",
+      }).select("id,user_id,body,created_at,sender_name,sender_username").single();
       if (error) throw error;
-      const { data: profile } = await admin.from("profiles").select("username,display_name,avatar_url").eq("id", me).maybeSingle();
       return reply(200, { comment: { ...data, profile } });
     }
 
     if (action === "list_comments") {
       const session = await getSession(String(body.live_session_id ?? ""));
       await assertCanView(session);
-      const { data, error } = await admin.from("live_comments").select("id,user_id,body,created_at")
+      const { data, error } = await admin.from("live_comments").select("id,user_id,body,created_at,sender_name,sender_username")
         .eq("live_session_id", session.id).eq("is_hidden", false)
         .order("created_at", { ascending: false }).limit(60);
       if (error) throw error;
@@ -374,7 +377,7 @@ Deno.serve(async (req: Request) => {
       const session = await getSession(String(body.live_session_id ?? ""));
       await assertCanView(session);
       const { data, error } = await admin.from("live_gifts")
-        .select("id,sender_id,gift_code,created_at")
+        .select("id,sender_id,gift_code,created_at,sender_name,sender_username")
         .eq("live_session_id", session.id)
         .order("created_at", { ascending: false }).limit(20);
       if (error) throw error;
