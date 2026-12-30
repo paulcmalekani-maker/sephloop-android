@@ -1,6 +1,3 @@
--- Keep videos.comment_count equal to visible (non-deleted) comments.
--- Comments use soft deletion, so the INSERT/DELETE-only engagement trigger
--- otherwise leaves the counter inflated after a comment is hidden.
 create or replace function private.bump_video_engagement()
 returns trigger
 language plpgsql
