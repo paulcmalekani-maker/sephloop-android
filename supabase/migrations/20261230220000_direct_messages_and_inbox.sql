@@ -171,6 +171,9 @@ begin
             updated_at=now()
         where id=existing_id;
     end if;
+    insert into public.dm_conversation_settings(conversation_id,user_id,is_hidden)
+      values(existing_id,me,false)
+      on conflict(conversation_id,user_id) do update set is_hidden=false,updated_at=now();
     return existing_id;
   end if;
   insert into public.dm_conversations(participant_low,participant_high,requested_by,status)
