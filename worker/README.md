@@ -43,4 +43,4 @@ Deploy one or more replicas on a persistent worker service. The database claim f
 - FFmpeg output is normalized to MP4/H.264/AAC with fast-start metadata.
 - Failed jobs are returned to pending until the queue's three-attempt limit is reached.
 - Monitor container logs and Supabase Edge/Postgres logs. Configure restart-on-failure at the hosting provider.
-- This worker expects the existing `claim_video_processing_job()` RPC and the `video_processing_jobs` / `videos` columns documented in the repository's backend migrations.
+- This worker expects `claim_video_processing_job()`, `complete_video_processing_job()` and `fail_video_processing_job()` RPCs, plus the `video_processing_jobs` / `videos` columns documented in the repository's backend migrations. Apply the tracked migrations to the hosted project before deploying this worker. The completion and failure RPCs update the video and queue state atomically.
