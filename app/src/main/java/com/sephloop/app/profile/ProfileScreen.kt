@@ -705,7 +705,15 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     )
 
     showAnalytics.takeIf { it }?.let {
-        CreatorAnalyticsDialog(analytics, videos, dailyAnalytics, onRangeSelected = { days ->\n            analyticsDays = days\n            scope.launch {\n                val id = userId ?: return@launch\n                val end = java.time.LocalDate.now(java.time.ZoneOffset.UTC)\n                runCatching { dailyAnalytics = creatorRepo.loadDailyAnalytics(id, end.minusDays(days.toLong() - 1).toString(), end.toString()) }\n                    .onFailure { error = it.message ?: "Unable to load analytics history." }\n            }\n        }, onDismiss = { showAnalytics = false })
+        CreatorAnalyticsDialog(analytics, videos, dailyAnalytics, onRangeSelected = { days ->
+            analyticsDays = days
+            scope.launch {
+                val id = userId ?: return@launch
+                val end = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                runCatching { dailyAnalytics = creatorRepo.loadDailyAnalytics(id, end.minusDays(days.toLong() - 1).toString(), end.toString()) }
+                    .onFailure { error = it.message ?: "Unable to load analytics history." }
+            }
+        }, onDismiss = { showAnalytics = false })
     }
     showQr.takeIf { it }?.let {
         val handle = profile?.username ?: "sephloop"
