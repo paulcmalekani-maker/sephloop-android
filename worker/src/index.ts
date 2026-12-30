@@ -217,11 +217,18 @@ async function main(): Promise<void> {
         await new Promise(resolve => setTimeout(resolve, pollMs));
         continue;
       }
+      const heartbeat = setInterval(() => {
+        void renewClaim(job.video_id).catch(error => {
+          process.stderr.write(`Unable to renew claim for ${job.video_id}: ${String(error)}\n`);
+        });
+      }, 5 * 60 * 1000);
       try {
         await processVideoJob(job);
       } catch (error) {
         process.stderr.write(`Video ${job.video_id} failed: ${String(error)}\n`);
         await fail(job, error);
+      } finally {
+        clearInterval(heartbeat);
       }
     } catch (error) {
       process.stderr.write(`Worker loop error: ${String(error)}\n`);
