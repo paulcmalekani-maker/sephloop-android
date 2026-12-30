@@ -104,6 +104,10 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     var showQr by remember { mutableStateOf(false) }
     var peopleDialog by remember { mutableStateOf<String?>(null) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
+    var managePlaylist by remember { mutableStateOf<CreatorPlaylist?>(null) }
+    var managePlaylistTitle by remember { mutableStateOf("") }
+    var managePlaylistDescription by remember { mutableStateOf("") }
+    var managePlaylistPublic by remember { mutableStateOf(true) }
     var showHighlightDialog by remember { mutableStateOf(false) }
     var showStoryPreview by remember { mutableStateOf<CreatorHighlight?>(null) }
     var selectedStory by remember { mutableStateOf<CreatorStory?>(null) }
@@ -446,6 +450,12 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
                                     Text(playlist.title, color = ProfileText, fontWeight = FontWeight.SemiBold)
                                     Text("${playlist.videoCount} videos", color = ProfileMuted,
                                         style = MaterialTheme.typography.labelSmall)
+                                    TextButton(onClick = {
+                                        managePlaylist = playlist
+                                        managePlaylistTitle = playlist.title
+                                        managePlaylistDescription = playlist.description.orEmpty()
+                                        managePlaylistPublic = playlist.isPublic
+                                    }) { Text("Manage") }
                                 }
                             }
                         }
@@ -569,6 +579,44 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
         dismissButton = { TextButton(onClick = { editOpen = false }, enabled = !saving) { Text("Cancel") } }
     )
 
+    managePlaylist?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { managePlaylist = null },
+            title = { Text("Manage playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(managePlaylistTitle, { managePlaylistTitle = it }, label = { Text("Playlist name") })
+                    OutlinedTextField(managePlaylistDescription, { managePlaylistDescription = it }, label = { Text("Description") })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Public playlist", modifier = Modifier.weight(1f))
+                        Switch(managePlaylistPublic, { managePlaylistPublic = it })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { scope.launch {
+                    runCatching {
+                        creatorRepo.updatePlaylist(playlist.id, managePlaylistTitle, managePlaylistDescription, managePlaylistPublic)
+                        playlists = creatorRepo.loadPlaylists(userId!!)
+                    }.onFailure { error = it.message ?: "Unable to update playlist." }
+                    managePlaylist = null
+                } }) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { scope.launch {
+                        runCatching {
+                            creatorRepo.deletePlaylist(playlist.id)
+                            playlists = creatorRepo.loadPlaylists(userId!!)
+                            if (selectedPlaylist?.id == playlist.id) { selectedPlaylist = null; playlistVideos = emptyList() }
+                        }.onFailure { error = it.message ?: "Unable to delete playlist." }
+                        managePlaylist = null
+                    } }) { Text("Delete") }
+                    TextButton(onClick = { managePlaylist = null }) { Text("Close") }
+                }
+            }
+        )
+    }
     if (showPlaylistDialog) AlertDialog(
         onDismissRequest = { showPlaylistDialog = false },
         title = { Text("Create playlist") },
