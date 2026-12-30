@@ -138,8 +138,16 @@ Deno.serve(async (request) => {
       if (session.status !== "live") return json(409, { error: "live_session_ended" });
 
       const isHost = session.creator_id === userId;
-      if (!isHost && session.visibility === "private") return json(403, { error: "live_session_private" });
-      if (!isHost && session.visibility === "followers") {
+      let isSessionModerator = false;
+      if (!isHost) {
+        const { data: moderator } = await admin.from("live_moderators").select("user_id")
+          .eq("live_session_id", session.id).eq("user_id", userId).maybeSingle();
+        isSessionModerator = Boolean(moderator);
+      }
+      if (!isHost && !isSessionModerator && session.visibility === "private") {
+        return json(403, { error: "live_session_private" });
+      }
+      if (!isHost && !isSessionModerator && session.visibility === "followers") {
         const { data: follow, error: followError } = await admin.from("follows")
           .select("follower_id").eq("follower_id", userId).eq("following_id", session.creator_id).maybeSingle();
         if (followError || !follow) return json(403, { error: "live_session_followers_only" });
@@ -155,9 +163,6 @@ Deno.serve(async (request) => {
         const { data: guestRequest } = await admin.from("live_guest_requests")
           .select("status").eq("live_session_id", session.id).eq("guest_id", userId).maybeSingle();
         isGuest = guestRequest?.status === "approved";
-        const { data: moderator } = await admin.from("live_moderators").select("user_id")
-          .eq("live_session_id", session.id).eq("user_id", userId).maybeSingle();
-        isSessionModerator = Boolean(moderator);
       }
 
       const displayName = String(
