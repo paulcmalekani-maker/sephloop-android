@@ -91,6 +91,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     var highlights by remember { mutableStateOf<List<CreatorHighlight>>(emptyList()) }
     var activeStories by remember { mutableStateOf<List<CreatorStory>>(emptyList()) }
     var analytics by remember { mutableStateOf(CreatorAnalytics()) }
+    var dailyAnalytics by remember { mutableStateOf<List<CreatorDailyAnalytics>>(emptyList()) }
+    var analyticsDays by remember { mutableStateOf(30) }
     var followers by remember { mutableStateOf<List<CreatorPerson>>(emptyList()) }
     var following by remember { mutableStateOf<List<CreatorPerson>>(emptyList()) }
     var incomingRequests by remember { mutableStateOf<List<Pair<Profile, FollowRequest>>>(emptyList()) }
@@ -137,6 +139,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
             ProfileRepository().getProfile(request.followerId)?.let { it to request }
         }
         analytics = creatorRepo.loadAnalytics(id)
+        val endDay = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        dailyAnalytics = creatorRepo.loadDailyAnalytics(id, endDay.minusDays(analyticsDays.toLong() - 1).toString(), endDay.toString())
         followers = creatorRepo.loadPeople(id, true)
         following = creatorRepo.loadPeople(id, false)
         runCatching { reposts = creatorRepo.loadReposted(id) }
@@ -184,7 +188,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch { uploadProfileImage(uri, "cover") }
     }
-    val storyPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val storyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val id = userId ?: return@launch
             uploading = true
@@ -200,7 +204,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
                 val path = "$id/story-${UUID.randomUUID()}.$extension"
                 val bucket = SupabaseClientProvider.client.storage.from("story-media")
                 bucket.upload(path, bytes) { upsert = false }
-                creatorRepo.addStory(id, path, null)
+                creatorRepo.addStory(id, path, null, mediaType)
                 activeStories = creatorRepo.loadActiveStories(id)
                 notice = "Story added. It will be available for 24 hours."
             } catch (e: Exception) { error = e.message ?: "Unable to upload story." }
@@ -360,7 +364,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    StoryCircle("+", "Add story", true) { storyPicker.launch("image/*") }
+                    StoryCircle("+", "Add story", true) { storyPicker.launch(arrayOf("image/*", "video/mp4", "video/webm")) }
                     activeStories.take(8).forEach { story ->
                         StoryCircle("", "Your story", false, story.mediaUrl) { selectedStory = story }
                     }
@@ -614,7 +618,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit) {
     )
 
     showAnalytics.takeIf { it }?.let {
-        CreatorAnalyticsDialog(analytics, videos, onDismiss = { showAnalytics = false })
+        CreatorAnalyticsDialog(analytics, videos, dailyAnalytics, onRangeSelected = { days ->\n            analyticsDays = days\n            scope.launch {\n                val id = userId ?: return@launch\n                val end = java.time.LocalDate.now(java.time.ZoneOffset.UTC)\n                runCatching { dailyAnalytics = creatorRepo.loadDailyAnalytics(id, end.minusDays(days.toLong() - 1).toString(), end.toString()) }\n                    .onFailure { error = it.message ?: "Unable to load analytics history." }\n            }\n        }, onDismiss = { showAnalytics = false })
     }
     showQr.takeIf { it }?.let {
         val handle = profile?.username ?: "sephloop"
@@ -786,7 +790,7 @@ private fun CreatorAnalyticsDialog(
                         Text("${video.viewCount} views", color = ProfileMuted)
                     }
                 }
-                Text("Counts reflect data currently recorded by SephLoop. Historical audience trends are not available yet.",
+                Text("Daily analytics start when tracking is enabled; no older daily data is fabricated.",
                     color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
             }
         },
