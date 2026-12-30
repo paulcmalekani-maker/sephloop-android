@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.FollowRepository
+import com.sephloop.app.data.SupabaseClientProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -115,6 +117,25 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
 
 @Composable
 fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
+    var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
+    var following by remember(profile.id) { mutableStateOf(false) }
+    var loadingFollow by remember(profile.id) { mutableStateOf(true) }
+    var followError by remember(profile.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(profile.id) {
+        try {
+            val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
+            currentUserId = userId
+            if (userId != null && userId != profile.id) {
+                following = FollowRepository().isFollowing(userId, profile.id)
+            }
+        } catch (exception: Exception) {
+            followError = exception.message ?: "Unable to load follow status."
+        } finally {
+            loadingFollow = false
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -126,12 +147,31 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
         )
         Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         profile.bio?.takeIf { it.isNotBlank() }?.let { Text(it) }
+        if (currentUserId != null && currentUserId != profile.id) {
+            androidx.compose.material3.Button(
+                enabled = !loadingFollow,
+                onClick = {
+                    val userId = currentUserId ?: return@Button
+                    loadingFollow = true
+                    followError = null
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                        try {
+                            following = FollowRepository().toggleFollow(userId, profile.id)
+                        } catch (exception: Exception) {
+                            followError = exception.message ?: "Unable to update follow status."
+                        } finally {
+                            loadingFollow = false
+                        }
+                    }
+                }
+            ) {
+                Text(if (loadingFollow) "Please wait…" else if (following) "Following" else "Follow")
+            }
+        }
+        followError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text("Creator profile", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Creator profile",
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            "Public video list and follow actions will be connected with the social interaction API.",
+            "Public videos will appear here as the creator publishes them.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
