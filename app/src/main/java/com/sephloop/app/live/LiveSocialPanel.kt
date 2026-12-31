@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -126,11 +127,53 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 items(comments, key = { it.id }) { comment ->
-                    Text(
-                        text = "${comment.userId.take(8)}: ${comment.body}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "${comment.userId.take(8)}: ${comment.body}",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isHost) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        gateway.invoke("live-social", buildJsonObject {
+                                            put("action", "hide_comment")
+                                            put("stream_id", streamId)
+                                            put("comment_id", comment.id)
+                                        })
+                                        refresh()
+                                    }.onFailure { message = it.message }
+                                }
+                            }) { Text("Hide") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        gateway.invoke("live-social", buildJsonObject {
+                                            put("action", "ban_user")
+                                            put("stream_id", streamId)
+                                            put("user_id", comment.userId)
+                                            put("reason", "Removed by the host")
+                                        })
+                                        message = "Viewer banned from this LIVE."
+                                    }.onFailure { message = it.message }
+                                }
+                            }) { Text("Ban") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        gateway.invoke("live-social", buildJsonObject {
+                                            put("action", "add_moderator")
+                                            put("stream_id", streamId)
+                                            put("user_id", comment.userId)
+                                        })
+                                        message = "Moderator added."
+                                    }.onFailure { message = it.message }
+                                }
+                            }) { Text("Mod") }
+                        }
+                    }
                 }
                 if (comments.isEmpty()) item {
                     Text("Be the first to say something.", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -240,6 +283,61 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                             }
                         }
                     ) { Text(emoji) }
+                }
+            }
+            if (isHost) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0, 2, 5, 10).forEach { seconds ->
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    gateway.invoke("live-social", buildJsonObject {
+                                        put("action", "set_slow_mode")
+                                        put("stream_id", streamId)
+                                        put("seconds", seconds)
+                                    })
+                                    message = "Slow mode set to ${seconds}s."
+                                }.onFailure { message = it.message }
+                            }
+                        }) { Text("${seconds}s") }
+                    }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                gateway.invoke("live-social", buildJsonObject {
+                                    put("action", "send_gift")
+                                    put("stream_id", streamId)
+                                    put("gift_code", "star")
+                                })
+                            }.onFailure { message = it.message }
+                        }
+                    }) { Text("Gift ⭐") }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                gateway.invoke("live-social", buildJsonObject {
+                                    put("action", "send_gift")
+                                    put("stream_id", streamId)
+                                    put("gift_code", "star")
+                                })
+                            }.onFailure { message = it.message }
+                        }
+                    }) { Text("Send ⭐ gift") }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                gateway.invoke("live-social", buildJsonObject {
+                                    put("action", "report_live")
+                                    put("stream_id", streamId)
+                                    put("reason", "Inappropriate content")
+                                })
+                                message = "Report submitted."
+                            }.onFailure { message = it.message }
+                        }
+                    }) { Text("Report") }
                 }
             }
         }
