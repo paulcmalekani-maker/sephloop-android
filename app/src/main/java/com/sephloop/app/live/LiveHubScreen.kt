@@ -296,10 +296,19 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
     val canPublish = connection.role == "host" || connection.role == "guest"
+    var mediaPermissionsGranted by remember(connection.token) {
+        mutableStateOf(
+            isHost || (
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                )
+        )
+    }
     val guestPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         if (grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true) {
+            mediaPermissionsGranted = true
             scope.launch {
                 room.localParticipant.setMicrophoneEnabled(true)
                 room.localParticipant.setCameraEnabled(true)
@@ -310,9 +319,9 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
         }
     }
 
-    DisposableEffect(canPublish, connected) {
+    DisposableEffect(canPublish, connected, mediaPermissionsGranted) {
         val serviceIntent = Intent(context, LiveStreamingForegroundService::class.java)
-        if (canPublish && connected) {
+        if (canPublish && connected && mediaPermissionsGranted) {
             ContextCompat.startForegroundService(context, serviceIntent)
         }
         onDispose {
@@ -346,6 +355,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
                 val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 val audioGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (cameraGranted && audioGranted) {
+                    mediaPermissionsGranted = true
                     room.localParticipant.setMicrophoneEnabled(true)
                     room.localParticipant.setCameraEnabled(true)
                     videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
