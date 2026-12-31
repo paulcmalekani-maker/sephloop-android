@@ -9,6 +9,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -244,8 +245,60 @@ async function runFfmpeg(args: string[]): Promise<void> {
   });
 }
 
+async function deleteAllObjectVersions(
+  storage: StorageConnection,
+  objectKey: string,
+): Promise<number> {
+  const versions: Array<{ versionId: string; sizeBytes: number }> = [];
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  do {
+    const page = await storage.client.send(new ListObjectVersionsCommand({
+      Bucket: storage.bucket,
+      Prefix: objectKey,
+      KeyMarker: keyMarker,
+      VersionIdMarker: versionIdMarker,
+      MaxKeys: 1000,
+    }));
+
+    for (const version of page.Versions ?? []) {
+      if (version.Key === objectKey && version.VersionId) {
+        versions.push({
+          versionId: version.VersionId,
+          sizeBytes: Number(version.Size ?? 0),
+        });
+      }
+    }
+    for (const marker of page.DeleteMarkers ?? []) {
+      if (marker.Key === objectKey && marker.VersionId) {
+        versions.push({ versionId: marker.VersionId, sizeBytes: 0 });
+      }
+    }
+
+    if (!page.IsTruncated) break;
+    keyMarker = page.NextKeyMarker ?? undefined;
+    versionIdMarker = page.NextVersionIdMarker ?? undefined;
+    if (!keyMarker && !versionIdMarker) {
+      throw new Error("B2 returned an incomplete object-version pagination cursor.");
+    }
+  } while (true);
+
+  let removedBytes = 0;
+  for (const version of versions) {
+    await storage.client.send(new DeleteObjectCommand({
+      Bucket: storage.bucket,
+      Key: objectKey,
+      VersionId: version.versionId,
+    }));
+    removedBytes += version.sizeBytes;
+  }
+  return removedBytes;
+}
+
 async function uploadFile(
   storage: StorageConnection,
+  storageAccountId: string,
   path: string,
   key: string,
   contentType: string,
@@ -254,6 +307,10 @@ async function uploadFile(
   const info = await stat(path);
   if (info.size <= 0) throw new Error(`FFmpeg created an empty file: ${key}`);
   if (info.size > maximumBytes) throw new Error(`Processed object exceeds the size limit: ${key}`);
+  // A retry reuses deterministic keys. Remove old B2 versions before writing
+  // a replacement so hidden versions do not accumulate indefinitely.
+  await deleteAllObjectVersions(storage, key);
+  await markStorageObjectsDeleted(storageAccountId, [key]);
   await storage.client.send(new PutObjectCommand({
     Bucket: storage.bucket,
     Key: key,
@@ -395,7 +452,7 @@ async function processVideoJob(job: Job): Promise<void> {
       const originalSoundKey = existing[0]?.audio_storage_key || ("sounds/" + video.user_id + "/" + video.id + "/original.mp3");
       if (!existing.length) {
         await runFfmpeg(["-y", "-i", source, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k", "-t", String(metadata.duration), extractedSound]);
-        const extractedSoundBytes = await uploadFile(storage, extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
+        const extractedSoundBytes = await uploadFile(storage, video.storage_account_id, extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
         await recordStorageObject(video.storage_account_id, originalSoundKey, "sound_audio", extractedSoundBytes, "audio/mpeg", video.id);
         const created = await supabase<Array<{ id: string }>>("sounds", {
           method: "POST",
@@ -436,7 +493,7 @@ async function processVideoJob(job: Job): Promise<void> {
     await runFfmpeg(args);
     await runFfmpeg(["-y", "-i", source, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "3", thumbnail]);
 
-    const playbackBytes = await uploadFile(storage, output, playbackKey, "video/mp4", maxInputBytes);
+    const playbackBytes = await uploadFile(storage, video.storage_account_id, output, playbackKey, "video/mp4", maxInputBytes);
     await recordStorageObject(video.storage_account_id, playbackKey, "video_playback", playbackBytes, "video/mp4", video.id);
 
     // A creator-selected cover is uploaded before processing starts. Never replace it
@@ -455,7 +512,7 @@ async function processVideoJob(job: Job): Promise<void> {
       }
       publishedThumbnailKey = video.thumbnail_storage_key;
     } else {
-      const thumbnailBytes = await uploadFile(storage, thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
+      const thumbnailBytes = await uploadFile(storage, video.storage_account_id, thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
       await recordStorageObject(video.storage_account_id, thumbnailKey, "video_thumbnail", thumbnailBytes, "image/jpeg", video.id);
     }
     await complete(video.id, playbackKey, publishedThumbnailKey);
@@ -482,9 +539,9 @@ async function cleanupExpiredUploads(): Promise<void> {
       const keys = [...new Set([video.storage_key, video.thumbnail_storage_key].filter(
         (key): key is string => typeof key === "string" && key.length > 0,
       ))];
-      await Promise.all(keys.map((key) =>
-        storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: key }))
-      ));
+      for (const key of keys) {
+        await deleteAllObjectVersions(storage, key);
+      }
       await markStorageObjectsDeleted(video.storage_account_id, keys);
       await releaseStorageReservation(video.storage_reservation_id);
       await supabase<void>(
