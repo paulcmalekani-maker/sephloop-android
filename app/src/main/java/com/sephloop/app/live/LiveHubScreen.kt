@@ -206,6 +206,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     connection?.let { active ->
         LiveRoomScreen(
             connection = active,
+            errorMessage = error,
             onLeave = {
                 scope.launch {
                     val leaveResult = runCatching {
@@ -320,7 +321,11 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
 }
 
 @Composable
-private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
+private fun LiveRoomScreen(
+    connection: LiveConnection,
+    errorMessage: String?,
+    onLeave: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val room = remember(connection.token) { LiveKit.create(context.applicationContext) }
@@ -458,6 +463,9 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             }
         }
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        errorMessage?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
+        }
         LiveReplayControls(streamId = connection.stream.id, isHost = isHost)
         LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, isModerator = isModerator, canRequestGuest = connection.role == "viewer")
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
