@@ -633,6 +633,10 @@ private fun DirectChatScreen(
     var gifQuery by remember { mutableStateOf("") }
     var gifResults by remember { mutableStateOf<List<DmGif>>(emptyList()) }
     var gifError by remember { mutableStateOf<String?>(null) }
+    val dmRepository = remember { DirectMessageRepository() }
+    val chatScope = rememberCoroutineScope()
+    var groupBusy by remember { mutableStateOf(false) }
+    var groupError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(gifQuery, showGifPicker) {
         if (!showGifPicker) return@LaunchedEffect
         kotlinx.coroutines.delay(350)
@@ -640,8 +644,7 @@ private fun DirectChatScreen(
             .onSuccess { gifResults = it; gifError = null }
             .onFailure { gifResults = emptyList(); gifError = it.message }
     }
-    val dmRepository = remember { DirectMessageRepository() }
-    val chatScope = rememberCoroutineScope()
+
     var showGroupInfo by remember { mutableStateOf(false) }
     var groupNameInput by remember(conversation.id) { mutableStateOf(conversation.otherProfile.displayName ?: conversation.otherProfile.username) }
     var groupMembers by remember { mutableStateOf<List<DmGroupMember>>(emptyList()) }
@@ -660,8 +663,6 @@ private fun DirectChatScreen(
     }
     var groupSearch by remember { mutableStateOf("") }
     var groupSearchResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    var groupBusy by remember { mutableStateOf(false) }
-    var groupError by remember { mutableStateOf<String?>(null) }
     var myGroupRole by remember { mutableStateOf("member") }
     LaunchedEffect(groupSearch, showGroupInfo) {
         val query = groupSearch.trim()
