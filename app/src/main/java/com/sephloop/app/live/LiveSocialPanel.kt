@@ -58,6 +58,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     val scope = rememberCoroutineScope()
     var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
     var guestRequests by remember(streamId) { mutableStateOf<List<LiveGuestRequest>>(emptyList()) }
+    var bannedUsers by remember(streamId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var moderators by remember(streamId) { mutableStateOf<List<String>>(emptyList()) }
     var draft by remember(streamId) { mutableStateOf("") }
     var busy by remember(streamId) { mutableStateOf(false) }
     var message by remember(streamId) { mutableStateOf<String?>(null) }
@@ -99,6 +101,24 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     put("stream_id", streamId)
                 })
                 guestRequests = guests["requests"]?.jsonArray?.let(::parseGuestRequests).orEmpty()
+                val bans = gateway.invoke("live-social", buildJsonObject {
+                    put("action", "list_bans")
+                    put("stream_id", streamId)
+                })
+                bannedUsers = bans["bans"]?.jsonArray?.mapNotNull { item ->
+                    runCatching {
+                        val row = item.jsonObject
+                        row["user_id"]?.jsonPrimitive?.content.orEmpty() to
+                            row["reason"]?.jsonPrimitive?.content.orEmpty()
+                    }.getOrNull()
+                }.orEmpty()
+                val mods = gateway.invoke("live-social", buildJsonObject {
+                    put("action", "list_moderators")
+                    put("stream_id", streamId)
+                })
+                moderators = mods["moderators"]?.jsonArray?.mapNotNull { item ->
+                    runCatching { item.jsonObject["user_id"]?.jsonPrimitive?.content }.getOrNull()
+                }.filterNotNull()
             }
             message = null
         } catch (e: Exception) {
@@ -199,6 +219,47 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (canModerate) {
+                    item { Text("Banned viewers", style = MaterialTheme.typography.labelLarge) }
+                    items(bannedUsers, key = { it.first }) { banned ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(banned.first.take(12), style = MaterialTheme.typography.labelSmall)
+                                if (banned.second.isNotBlank()) Text(banned.second, style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        gateway.invoke("live-social", buildJsonObject {
+                                            put("action", "unban_user")
+                                            put("stream_id", streamId)
+                                            put("user_id", banned.first)
+                                        })
+                                        refresh()
+                                    }.onFailure { message = it.message }
+                                }
+                            }) { Text("Unban") }
+                        }
+                    }
+                    if (isHost) {
+                        item { Text("Moderators", style = MaterialTheme.typography.labelLarge) }
+                        items(moderators, key = { it }) { moderatorId ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(moderatorId.take(12), style = MaterialTheme.typography.labelSmall)
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "remove_moderator")
+                                                put("stream_id", streamId)
+                                                put("user_id", moderatorId)
+                                            })
+                                            refresh()
+                                        }.onFailure { message = it.message }
+                                    }
+                                }) { Text("Remove") }
+                            }
+                        }
+                    }
                     items(guestRequests.filter { it.status == "approved" }, key = { it.id }) { request ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Guest · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
