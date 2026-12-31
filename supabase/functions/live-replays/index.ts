@@ -138,8 +138,20 @@ Deno.serve(async (request) => {
       }
     }
 
+    if (action === "stop_stream_recording") {
+      const { data: activeReplay, error: activeReplayError } = await admin.from("live_replays")
+        .select("id,host_id,egress_id,status").eq("stream_id", streamId).maybeSingle();
+      if (activeReplayError) throw activeReplayError;
+      if (!activeReplay) return reply(200, { status: "none" });
+      if (activeReplay.host_id !== user.id) return reply(403, { error: "host_only_action" });
+      if (activeReplay.status === "recording" && activeReplay.egress_id) {
+        await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: activeReplay.egress_id });
+        await admin.from("live_replays").update({ status: "processing" }).eq("id", activeReplay.id);
+      }
+      return reply(200, { replay_id: activeReplay.id, status: "processing" });
+    }
     const { data: replay, error: replayError } = await admin.from("live_replays")
-      .select("id,stream_id,host_id,storage_account_id,reservation_id,object_key,egress_id,status")
+      .select("id,stream_id,host_id,storage_account_id,reservation_id,object_key,egress_id,status,started_at")
       .eq(action === "list_replays" ? "stream_id" : "id", streamId).maybeSingle();
     if (action === "list_replays") {
       const { data: stream, error: streamError } = await admin.from("live_streams")
