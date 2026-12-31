@@ -48,6 +48,8 @@ private data class TimelineClip(
 )
 
 private data class DrawStroke(val points: List<Pair<Float, Float>>, val color: Color, val width: Float, val start: Float, val end: Float)
+private data class TextOverlay(val id: Int, val text: String, val font: Int = 0, val size: Float = 42f, val start: Float, val end: Float)
+private data class StickerOverlay(val id: Int, val sticker: String, val motion: Int = 0, val start: Float, val end: Float)
 
 /** TikTok-inspired multi-track editor. All timeline edits are exported into the final MP4. */
 @Composable
@@ -61,15 +63,11 @@ fun TimelineEditorScreen(
     var clips by remember(initialVideos.map { it.uri }) { mutableStateOf(initialVideos.map { TimelineClip(it) }) }
     var selectedIndex by remember { mutableIntStateOf(0) }
     var caption by remember { mutableStateOf("") }
-    var overlayText by remember { mutableStateOf("") }
-    var fontChoice by remember { mutableStateOf(0) }
-    var textSize by remember { mutableFloatStateOf(42f) }
-    var textStart by remember { mutableFloatStateOf(0f) }
-    var textEnd by remember { mutableFloatStateOf(600f) }
-    var sticker by remember { mutableStateOf("") }
-    var stickerMotion by remember { mutableStateOf(0) }
-    var stickerStart by remember { mutableFloatStateOf(0f) }
-    var stickerEnd by remember { mutableFloatStateOf(600f) }
+    var textOverlays by remember { mutableStateOf(listOf<TextOverlay>()) }
+    var selectedTextId by remember { mutableStateOf<Int?>(null) }
+    var stickerOverlays by remember { mutableStateOf(listOf<StickerOverlay>()) }
+    var selectedStickerId by remember { mutableStateOf<Int?>(null) }
+    var nextOverlayId by remember { mutableIntStateOf(1) }
     var drawStart by remember { mutableFloatStateOf(0f) }
     var drawEnd by remember { mutableFloatStateOf(600f) }
     var previewSecond by remember { mutableFloatStateOf(0f) }
@@ -95,6 +93,8 @@ fun TimelineEditorScreen(
     }
     if (clips.isEmpty()) return
     val active = clips.getOrNull(selectedIndex.coerceIn(0, clips.lastIndex)) ?: clips.first()
+    val selectedText = textOverlays.firstOrNull { it.id == selectedTextId }
+    val selectedSticker = stickerOverlays.firstOrNull { it.id == selectedStickerId }
     val timelineDurationSeconds = clips.sumOf { ((it.end - it.start).coerceAtLeast(0f) / it.speed).toDouble() }.toFloat().coerceAtLeast(0.1f)
     val player = remember(active.video.uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -119,7 +119,7 @@ fun TimelineEditorScreen(
                     try {
                         require(timelineDurationSeconds <= 600f) { "Combined video must be 10 minutes or shorter." }
                         val overlay = withContext(Dispatchers.IO) {
-                            createTimelineOverlay(overlayText, fontChoice, textSize, textStart, textEnd, sticker, stickerMotion, stickerStart, stickerEnd, strokes)
+                            createTimelineOverlay(textOverlays, stickerOverlays, strokes)
                         }
                         val edits = clips.map { c ->
                             ClipEdit(c.video.uri, (c.start * 1000).toLong(), (c.end * 1000).toLong(), c.speed, c.muted)
@@ -140,15 +140,14 @@ fun TimelineEditorScreen(
                 factory = { ctx -> PlayerView(ctx).apply { useController = true; this.player = player } },
                 update = { it.player = player }
             )
-            if ((overlayText.isNotBlank() && previewSecond in textStart..textEnd) || (sticker.isNotBlank() && previewSecond in stickerStart..stickerEnd)) {
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (sticker.isNotBlank() && previewSecond in stickerStart..stickerEnd) Text(sticker, style = MaterialTheme.typography.displayMedium)
-                    if (overlayText.isNotBlank() && previewSecond in textStart..textEnd) Text(
-                        overlayText,
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = textSize.sp),
-                        fontFamily = when(fontChoice) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif }
-                    )
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                stickerOverlays.filter { previewSecond in it.start..it.end }.forEach { item ->
+                    Text(item.sticker, style = MaterialTheme.typography.displayMedium)
+                }
+                textOverlays.filter { it.text.isNotBlank() && previewSecond in it.start..it.end }.forEach { item ->
+                    Text(item.text, color = Color.White,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = item.size.sp),
+                        fontFamily = when(item.font) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif })
                 }
             }
             Canvas(Modifier.fillMaxSize().pointerInput(drawingEnabled, eraseMode) {
@@ -233,33 +232,72 @@ fun TimelineEditorScreen(
                     OutlinedButton(onClick = { if (selectedIndex < clips.lastIndex) { val list = clips.toMutableList(); val a = list[selectedIndex + 1]; list[selectedIndex + 1] = list[selectedIndex]; list[selectedIndex] = a; clips = list; selectedIndex++ } }) { Text("Move right") }
                 }
             }
-            "Text" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(overlayText, { overlayText = it }, label = { Text("Text overlay") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Sans", "Serif", "Mono").forEachIndexed { i, name -> FilterChip(fontChoice == i, { fontChoice = i }, { Text(name) }) }
+            "Text" -> Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Text layers · ${textOverlays.size}", color = Color.White, modifier = Modifier.weight(1f))
+                    Button(onClick = {
+                        val id = nextOverlayId++
+                        textOverlays = textOverlays + TextOverlay(id, "Your text", start = 0f, end = timelineDurationSeconds)
+                        selectedTextId = id
+                    }) { Text("+ Add text") }
                 }
-                Text("Text size · ${textSize.toInt()}", color = Color.White)
-                Slider(textSize, { textSize = it }, valueRange = 22f..76f)
-                Text("Text timing: ${textStart.toInt()}s – ${textEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
-                Slider(textStart.coerceIn(0f, timelineDurationSeconds), { textStart = it.coerceAtMost(textEnd) }, valueRange = 0f..timelineDurationSeconds)
-                Slider(textEnd.coerceIn(textStart, timelineDurationSeconds), { textEnd = it.coerceAtLeast(textStart) }, valueRange = 0f..timelineDurationSeconds)
+                if (textOverlays.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(textOverlays, key = { _, item -> item.id }) { _, item ->
+                        FilterChip(selected = selectedTextId == item.id, onClick = { selectedTextId = item.id }, label = { Text(item.text.take(12).ifBlank { "Text layer" }) })
+                    }
+                }
+                if (selectedText != null) {
+                    OutlinedTextField(selectedText.text, { value -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(text = value) else it } }, label = { Text("Selected text") }, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Sans", "Serif", "Mono").forEachIndexed { i, name ->
+                            FilterChip(selectedText.font == i, { textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(font = i) else it } }, { Text(name) })
+                        }
+                    }
+                    Text("Text size · ${selectedText.size.toInt()}", color = Color.White)
+                    Slider(selectedText.size, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(size = v) else it } }, valueRange = 22f..76f)
+                    Text("Timing · ${selectedText.start.toInt()}s – ${selectedText.end.toInt()}s", color = Color.LightGray)
+                    Slider(selectedText.start.coerceIn(0f, timelineDurationSeconds), { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(start = v.coerceAtMost(it.end)) else it } }, valueRange = 0f..timelineDurationSeconds)
+                    Slider(selectedText.end.coerceIn(selectedText.start, timelineDurationSeconds), { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(end = v.coerceAtLeast(it.start)) else it } }, valueRange = 0f..timelineDurationSeconds)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { val id = nextOverlayId++; textOverlays = textOverlays + selectedText.copy(id = id); selectedTextId = id }) { Text("Duplicate") }
+                        TextButton(onClick = { textOverlays = textOverlays.filterNot { it.id == selectedText.id }; selectedTextId = textOverlays.lastOrNull()?.id }) { Text("Delete layer") }
+                    }
+                } else Text("Add a text layer to begin.", color = Color.LightGray)
                 OutlinedTextField(caption, { caption = it }, label = { Text("Post caption") }, modifier = Modifier.fillMaxWidth())
             }
-            "Stickers" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Animated sticker collection", color = Color.White)
+            "Stickers" -> Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sticker layers · ${stickerOverlays.size}", color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("❤️", "😂", "🔥", "✨", "🌍", "🇿🇲", "💯", "🎉", "👑", "🙌").forEach { item ->
-                        Surface(onClick = { sticker = item }, color = Color(0xFF24262B), shape = RoundedCornerShape(12.dp)) {
+                        Surface(onClick = {
+                            val id = nextOverlayId++
+                            stickerOverlays = stickerOverlays + StickerOverlay(id, item, start = 0f, end = timelineDurationSeconds)
+                            selectedStickerId = id
+                        }, color = Color(0xFF24262B), shape = RoundedCornerShape(12.dp)) {
                             Text(item, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Pulse", "Bounce", "Spin").forEachIndexed { i, name -> FilterChip(stickerMotion == i, { stickerMotion = i }, { Text(name) }) } }
-                Text("Sticker timing: ${stickerStart.toInt()}s – ${stickerEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
-                Slider(stickerStart.coerceIn(0f, timelineDurationSeconds), { stickerStart = it.coerceAtMost(stickerEnd) }, valueRange = 0f..timelineDurationSeconds)
-                Slider(stickerEnd.coerceIn(stickerStart, timelineDurationSeconds), { stickerEnd = it.coerceAtLeast(stickerStart) }, valueRange = 0f..timelineDurationSeconds)
-                Text("Selected stickers pulse throughout their chosen time range.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { sticker = "" }) { Text("Remove sticker") }
+                if (stickerOverlays.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(stickerOverlays, key = { _, item -> item.id }) { _, item ->
+                        FilterChip(selected = selectedStickerId == item.id, onClick = { selectedStickerId = item.id }, label = { Text(item.sticker) })
+                    }
+                }
+                if (selectedSticker != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Pulse", "Bounce", "Spin").forEachIndexed { i, name ->
+                            FilterChip(selectedSticker.motion == i, { stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(motion = i) else it } }, { Text(name) })
+                        }
+                    }
+                    Text("Timing · ${selectedSticker.start.toInt()}s – ${selectedSticker.end.toInt()}s", color = Color.LightGray)
+                    Slider(selectedSticker.start.coerceIn(0f, timelineDurationSeconds), { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(start = v.coerceAtMost(it.end)) else it } }, valueRange = 0f..timelineDurationSeconds)
+                    Slider(selectedSticker.end.coerceIn(selectedSticker.start, timelineDurationSeconds), { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(end = v.coerceAtLeast(it.start)) else it } }, valueRange = 0f..timelineDurationSeconds)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { val id = nextOverlayId++; stickerOverlays = stickerOverlays + selectedSticker.copy(id = id); selectedStickerId = id }) { Text("Duplicate") }
+                        TextButton(onClick = { stickerOverlays = stickerOverlays.filterNot { it.id == selectedSticker.id }; selectedStickerId = stickerOverlays.lastOrNull()?.id }) { Text("Delete layer") }
+                    }
+                } else Text("Choose a sticker above to add a new independent layer.", color = Color.LightGray)
+                Text("Each sticker has its own timeline and animation.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             }
             "Draw" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,38 +340,56 @@ private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
     } finally { retriever.release() }
 }
 
-private fun createTimelineOverlay(text: String, font: Int, size: Float, textStart: Float, textEnd: Float, sticker: String, stickerMotion: Int, stickerStart: Float, stickerEnd: Float, strokes: List<DrawStroke>): androidx.media3.effect.CanvasOverlay? {
-    if (text.isBlank() && sticker.isBlank() && strokes.isEmpty()) return null
+private fun createTimelineOverlay(
+    textOverlays: List<TextOverlay>,
+    stickerOverlays: List<StickerOverlay>,
+    strokes: List<DrawStroke>
+): androidx.media3.effect.CanvasOverlay? {
+    if (textOverlays.none { it.text.isNotBlank() } && stickerOverlays.isEmpty() && strokes.isEmpty()) return null
     return object : androidx.media3.effect.CanvasOverlay(true) {
         override fun onDraw(canvas: android.graphics.Canvas, presentationTimeUs: Long) {
-            val w = canvas.width.toFloat(); val h = canvas.height.toFloat(); val seconds = presentationTimeUs / 1_000_000f
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE; textSize = size * (w / 1080f) * 1.7f
-                typeface = when (font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.DEFAULT_BOLD }
-                textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
-            }
-            if (sticker.isNotBlank() && seconds >= stickerStart && seconds <= stickerEnd) {
+            val w = canvas.width.toFloat()
+            val h = canvas.height.toFloat()
+            val seconds = presentationTimeUs / 1_000_000f
+            stickerOverlays.filter { seconds >= it.start && seconds <= it.end }.forEachIndexed { index, item ->
                 val phase = seconds * 2.0 * Math.PI
-                val scale = when (stickerMotion) {
+                val scale = when (item.motion) {
                     1 -> (1.0 + 0.10 * kotlin.math.abs(kotlin.math.sin(phase))).toFloat()
                     2 -> 1f
                     else -> (1.0 + 0.14 * kotlin.math.sin(phase)).toFloat()
                 }
-                val centerX = w * 0.5f
-                val centerY = h * 0.40f
+                val centerX = w * (0.5f + ((index % 3) - 1) * 0.20f)
+                val centerY = h * (0.34f + (index / 3) * 0.12f)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE; textSize = 150f * (w / 1080f)
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+                }
                 canvas.save()
                 canvas.scale(scale, scale, centerX, centerY)
-                if (stickerMotion == 1) canvas.translate(0f, (-kotlin.math.abs(kotlin.math.sin(phase)) * h * 0.025f).toFloat())
-                if (stickerMotion == 2) canvas.rotate((seconds * 45f) % 360f, centerX, centerY)
-                paint.textSize = 150f * (w / 1080f)
-                canvas.drawText(sticker, centerX, centerY, paint)
+                if (item.motion == 1) canvas.translate(0f, (-kotlin.math.abs(kotlin.math.sin(phase)) * h * 0.025f).toFloat())
+                if (item.motion == 2) canvas.rotate((seconds * 45f) % 360f, centerX, centerY)
+                canvas.drawText(item.sticker, centerX, centerY, paint)
                 canvas.restore()
             }
-            if (text.isNotBlank() && seconds >= textStart && seconds <= textEnd) text.chunked(24).forEachIndexed { i, line -> canvas.drawText(line, w * 0.5f, h * 0.50f + i * (size * 2f * w / 1080f), paint) }
+            textOverlays.filter { it.text.isNotBlank() && seconds >= it.start && seconds <= it.end }.forEachIndexed { index, item ->
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE; textSize = item.size * (w / 1080f) * 1.7f
+                    typeface = when (item.font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.DEFAULT_BOLD }
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+                }
+                item.text.chunked(24).forEachIndexed { lineIndex, line ->
+                    canvas.drawText(line, w * 0.5f, h * (0.52f + index * 0.10f) + lineIndex * (item.size * 2f * w / 1080f), paint)
+                }
+            }
             strokes.filter { seconds >= it.start && seconds <= it.end }.forEach { stroke ->
                 val path = android.graphics.Path()
                 stroke.points.forEachIndexed { i, pt -> if (i == 0) path.moveTo(pt.first * w, pt.second * h) else path.lineTo(pt.first * w, pt.second * h) }
-                val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(255,49,88); style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke.width * w / 540f; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
+                val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.rgb(255,49,88); style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = stroke.width * w / 540f; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+                }
                 canvas.drawPath(path, pen)
             }
         }
