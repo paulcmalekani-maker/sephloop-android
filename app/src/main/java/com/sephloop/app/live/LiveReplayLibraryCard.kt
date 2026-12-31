@@ -107,14 +107,12 @@ fun LiveReplayLibraryCard() {
                             scope.launch {
                                 busy = true
                                 runCatching {
-                                    if (replay.status == "recording") {
-                                        gateway.invoke("live-replays", buildJsonObject {
-                                            put("action", "stop_recording")
-                                            put("replay_id", replay.id)
-                                        })
-                                        replays = replays.map {
-                                            if (it.id == replay.id) it.copy(status = "processing") else it
-                                        }
+                                    gateway.invoke("live-replays", buildJsonObject {
+                                        put("action", "stop_recording")
+                                        put("replay_id", replay.id)
+                                    })
+                                    replays = replays.map {
+                                        if (it.id == replay.id) it.copy(status = "processing") else it
                                     }
                                     val result = gateway.invoke("live-replays", buildJsonObject {
                                         put("action", "sync_replay")
