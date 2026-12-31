@@ -123,7 +123,8 @@ Deno.serve(async (request) => {
           .eq("enabled", true)
           .eq("allocation_enabled", true)
           .eq("provider_authorized", true)
-          .eq("health_status", "healthy");
+          .eq("health_status", "healthy")
+          .eq("reconciliation_in_progress", false);
         if (candidateError) throw new Error("Unable to inspect eligible storage accounts.");
 
         const maxAttempts = Math.max(1, candidateCount ?? 1);
