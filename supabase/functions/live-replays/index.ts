@@ -217,41 +217,34 @@ Deno.serve(async (request) => {
         return reply(200, { status: "failed" });
       }
       const size = Number(head.ContentLength ?? 0);
-        if (size <= 0) throw new Error("replay_object_empty");
-        if (size > 3221225472) {
-          await deleteAllStorageObjectVersions(storage, replay.object_key);
-          await releaseStorageReservation(admin, replay.reservation_id);
-          await admin.from("live_replays").update({
-            status: "failed", failure_code: "replay_exceeded_reserved_capacity",
-          }).eq("id", replay.id);
-          return reply(200, { status: "failed", error: "replay_exceeded_reserved_capacity" });
-        }
-        await finalizeStorageReservation(admin, replay.reservation_id, size, [{
-          object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
-          content_type: head.ContentType ?? "video/mp4",
-        }]);
-        const { error } = await admin.from("live_replays").update({
-          status: "ready", size_bytes: size, duration_ms: Math.max(0, Date.now() - Date.parse(replay.started_at ?? new Date().toISOString())),
-          ready_at: new Date().toISOString(), failure_code: null,
-        }).eq("id", replay.id);
-        if (error) throw error;
-        const { error: notificationError } = await admin.from("live_notifications").upsert({
-          user_id: replay.host_id, actor_id: replay.host_id, stream_id: replay.stream_id, kind: "replay_ready",
-        }, { onConflict: "user_id,stream_id,kind" });
-        if (notificationError) console.warn("replay-ready notification record failed", notificationError);
-        await sendLivePush(admin, [replay.host_id], {
-          title: "Your LIVE replay is ready",
-          body: "Your recording has finished processing and is ready to watch.",
-          data: { type: "live_replay_ready", stream_id: replay.stream_id, replay_id: replay.id },
-        });
-        return reply(200, { status: "ready" });
-      }
-      if (status === "EGRESS_FAILED" || status === "EGRESS_ABORTED" || status === "4" || status === "5") {
+      if (size <= 0) throw new Error("replay_object_empty");
+      if (size > 3221225472) {
+        await deleteAllStorageObjectVersions(storage, replay.object_key);
         await releaseStorageReservation(admin, replay.reservation_id);
-        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed" }).eq("id", replay.id);
-        return reply(200, { status: "failed" });
+        await admin.from("live_replays").update({
+          status: "failed", failure_code: "replay_exceeded_reserved_capacity",
+        }).eq("id", replay.id);
+        return reply(200, { status: "failed", error: "replay_exceeded_reserved_capacity" });
       }
-      return reply(200, { status: "recording" });
+      await finalizeStorageReservation(admin, replay.reservation_id, size, [{
+        object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
+        content_type: head.ContentType ?? "video/mp4",
+      }]);
+      const { error } = await admin.from("live_replays").update({
+        status: "ready", size_bytes: size, duration_ms: Math.max(0, Date.now() - Date.parse(replay.started_at ?? new Date().toISOString())),
+        ready_at: new Date().toISOString(), failure_code: null,
+      }).eq("id", replay.id);
+      if (error) throw error;
+      const { error: notificationError } = await admin.from("live_notifications").upsert({
+        user_id: replay.host_id, actor_id: replay.host_id, stream_id: replay.stream_id, kind: "replay_ready",
+      }, { onConflict: "user_id,stream_id,kind" });
+      if (notificationError) console.warn("replay-ready notification record failed", notificationError);
+      await sendLivePush(admin, [replay.host_id], {
+        title: "Your LIVE replay is ready",
+        body: "Your recording has finished processing and is ready to watch.",
+        data: { type: "live_replay_ready", stream_id: replay.stream_id, replay_id: replay.id },
+      });
+      return reply(200, { status: "ready" });
     }
     if (action === "playback_url") {
       if (replay.status !== "ready") return reply(409, { error: "replay_not_ready" });
