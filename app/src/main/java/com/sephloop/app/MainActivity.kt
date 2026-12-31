@@ -2,6 +2,13 @@ package com.sephloop.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.sephloop.app.notifications.PushTokenRepository
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import android.view.ViewGroup
@@ -202,6 +209,13 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(com.sephloop.app.SephLoopApplication.context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        runCatching { PushTokenRepository.syncIfConfigured() }
+    }
     LaunchedEffect(profileUsername) {
         val username = profileUsername?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         runCatching { ProfileRepository().searchCreators(username, 20).firstOrNull { it.username.equals(username, ignoreCase = true) } }
