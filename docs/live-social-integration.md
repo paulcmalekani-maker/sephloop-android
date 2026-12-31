@@ -1,0 +1,34 @@
+# Live social integration
+
+The integration branch extends the existing `live_streams` and `live_stream_participants` model. It does not introduce the older branch's separate `live_sessions` model.
+
+## Included in this integration
+
+- Public, followers-only and private stream visibility.
+- Visibility filtering in live discovery and server-side authorization when joining.
+- Guest-seat requests, host approval/decline and a concurrency-safe guest capacity check.
+- Approved guests receive a LiveKit publishing token; viewers remain receive-only.
+- Live comments with configurable slow mode.
+- Emoji reactions and symbolic gift events.
+- Host/moderator support in the backend for guest request review, comment hiding and user bans.
+- Live reports and in-app live notifications for followed creators, guest requests, guest approvals and moderator additions.
+- Android live chat, reaction controls, guest-seat request and host approval controls.
+
+## Security model
+
+- Android calls authenticated Supabase Edge Functions.
+- `live-social` verifies the caller with `auth.getUser()` before using the service-role client.
+- Social tables have RLS enabled and no direct `anon` or `authenticated` table privileges. Reads and writes go through the authenticated Edge Function.
+- The guest-seat approval RPC is executable only by `service_role`; it serializes approvals with a transaction advisory lock and enforces the configured seat limit.
+- LiveKit tokens are issued only by `live-streams`. Viewer tokens cannot publish. Approved, unmuted guest tokens can publish.
+
+## Deliberately not included yet
+
+- LiveKit Egress recording and replay playback. The older branch wrote replay files directly to a single B2 bucket. That path must be redesigned around the current account-aware B2 storage foundation before recording can be enabled.
+- Paid gifts, coins or creator payouts. Current gift rows are symbolic events only and do not charge users.
+- A full moderator-management screen and complete moderation UI. Backend authorization actions exist; Android moderation controls are being expanded separately.
+- Real-time Realtime subscriptions. The initial chat panel polls the authenticated Edge Function; this avoids granting direct client access to the protected social tables.
+
+## Validation and deployment
+
+The migration and Edge Functions in this branch have not been applied to the production Supabase project or deployed. The manual validation workflow now checks the two Live Edge Functions as well as the existing storage functions. Do not deploy until the migration, Deno checks and Android build have passed.
