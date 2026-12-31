@@ -669,11 +669,12 @@ async function cleanupExpiredUploads(): Promise<void> {
         (key): key is string => typeof key === "string" && key.length > 0,
       ))];
       await markStorageObjectsPendingDelete(video.storage_account_id, keys);
-      let removedBytes = 0;
       for (const key of keys) {
-        removedBytes += await deleteAllObjectVersions(storage, key);
+        await deleteAllObjectVersions(storage, key);
       }
-      await markStorageObjectsDeleted(video.storage_account_id, keys, removedBytes);
+      // An incomplete upload is still covered by its reservation, not used_bytes.
+      // Subtract only any previously inventoried versions, never the uncommitted PUT.
+      await markStorageObjectsDeleted(video.storage_account_id, keys);
       await releaseStorageReservation(video.storage_reservation_id);
       await supabase<void>(
         `videos?id=eq.${encodeURIComponent(video.id)}&status=eq.processing&upload_completed_at=is.null`,
