@@ -226,6 +226,13 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
         LiveRoomScreen(
             connection = active,
             errorMessage = error,
+            onShare = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "Join my LIVE on SephLoop: sephloop://live/${active.stream.id}")
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share LIVE invite"))
+            },
             onLeave = {
                 scope.launch {
                     val leaveResult = runCatching {
@@ -367,6 +374,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
 private fun LiveRoomScreen(
     connection: LiveConnection,
     errorMessage: String?,
+    onShare: () -> Unit,
     onLeave: () -> Unit
 ) {
     val context = LocalContext.current
@@ -487,6 +495,7 @@ private fun LiveRoomScreen(
                 Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
                 Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = Color(0xFFB9C0BB))
             }
+            if (isHost) OutlinedButton(onClick = onShare) { Text("Share invite") }
             Surface(color = Color(0xFFE53955), shape = CircleShape) {
                 Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White)
             }
