@@ -84,6 +84,8 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
 - [x] Device video picker and source MIME/size/duration validation.
 - [x] Upload review, local preview, caption editing, audience visibility selection, clip trimming and original-audio mute export.
+- [x] Camera capture and gallery import route directly into the multi-clip timeline editor; timeline scrubbing now selects/seeks the corresponding clip and applies its preview speed.
+- [x] Drawing strokes are committed when the user finishes a gesture, so they remain visible and are included in export.
 - [x] Streaming direct-to-B2 presigned PUT client with byte progress and strict Content-Type.
 - [x] Containerized FFmpeg worker, actual media probing, H.264/AAC conversion, JPEG thumbnails, output verification, claim heartbeats and expired-source cleanup.
 - [x] Manual-only GitHub Actions workflow for Android compilation, worker TypeScript compilation, Docker image build and APK artifact upload.
@@ -103,6 +105,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [ ] Add avatar file upload, creator analytics and paginated creator video grids.
 - [x] Add notification inbox with unread state and mark-read actions.
 - [ ] Add moderation, reporting, block/mute and realtime notification delivery.
+- [ ] Complete full-device interaction and media-export testing for Home, Discover, Create Studio, Timeline Editor, Creator Profile and Inbox; source presence alone is not release verification.
 - [ ] Complete a successful Android build and worker image build.
 - [ ] Configure B2/worker secrets and complete the end-to-end smoke test.
 - [ ] Complete release signing, moderation and production hardening.
