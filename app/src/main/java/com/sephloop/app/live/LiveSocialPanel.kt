@@ -1,5 +1,6 @@
 package com.sephloop.app.live
 import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.realtime.channel
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
