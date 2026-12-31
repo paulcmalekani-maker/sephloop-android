@@ -21,6 +21,12 @@
             <data android:scheme="sephloop" android:host="auth" />
         </intent-filter>
         <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="sephloop" android:host="profile" /></intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="sephloop" android:host="live" />
+        </intent-filter>
         </activity>
         <service android:name=".live.LiveStreamingForegroundService" android:exported="false" android:foregroundServiceType="camera|microphone" />
         <service android:name=".notifications.SephLoopMessagingService" android:exported="false">
