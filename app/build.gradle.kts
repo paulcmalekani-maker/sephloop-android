@@ -3,10 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.gms.google-services")
 }
-
-// Firebase configuration is optional until google-services.json is supplied.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 
 val localProperties = java.util.Properties().apply {
     val file = rootProject.file("local.properties")
