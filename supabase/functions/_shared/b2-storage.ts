@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import {
   DeleteObjectCommand,
-  HeadBucketCommand,
   ListObjectVersionsCommand,
   S3Client,
 } from "npm:@aws-sdk/client-s3@3.850.0";
@@ -212,7 +211,10 @@ export async function verifyStorageAccountHealth(
   const checkedAt = new Date().toISOString();
   try {
     const storage = await getStorageConnection(admin, storageAccountId);
-    await storage.client.send(new HeadBucketCommand({ Bucket: storage.bucket }));
+    await storage.client.send(new ListObjectVersionsCommand({
+      Bucket: storage.bucket,
+      MaxKeys: 1,
+    }));
     const { error } = await admin.from("storage_accounts").update({
       health_status: "healthy",
       last_health_check_at: checkedAt,
