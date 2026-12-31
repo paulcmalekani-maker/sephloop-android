@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { AccessToken } from "npm:livekit-server-sdk@2.21.0";
 import { HeadObjectCommand, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
-import { getStorageConnection, finalizeStorageReservation, releaseStorageReservation } from "../_shared/b2-storage.ts";
+import { getStorageConnection, finalizeStorageReservation, releaseStorageReservation, deleteAllStorageObjectVersions } from "../_shared/b2-storage.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -167,6 +167,14 @@ Deno.serve(async (request) => {
         const head = await storage.client.send(new HeadObjectCommand({ Bucket: storage.bucket, Key: replay.object_key }));
         const size = Number(head.ContentLength ?? 0);
         if (size <= 0) throw new Error("replay_object_empty");
+        if (size > 3221225472) {
+          await deleteAllStorageObjectVersions(storage, replay.object_key);
+          await releaseStorageReservation(admin, replay.reservation_id);
+          await admin.from("live_replays").update({
+            status: "failed", failure_code: "replay_exceeded_reserved_capacity",
+          }).eq("id", replay.id);
+          return reply(200, { status: "failed", error: "replay_exceeded_reserved_capacity" });
+        }
         await finalizeStorageReservation(admin, replay.reservation_id, size, [{
           object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
           content_type: head.ContentType ?? "video/mp4",
