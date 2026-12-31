@@ -194,7 +194,9 @@ Deno.serve(async (request) => {
     }
     if (!page.length) return json(200, { mode, videos: [], next_cursor: null, has_more: false });
 
-    const creatorIdsOnPage = [...new Set(page.map((video: { user_id: string }) => video.user_id))];
+    const creatorIdsOnPage = [
+      ...new Set(page.map((video) => String(video.user_id))),
+    ];
     const { data: creators, error: creatorsError } = await supabase
       .from("profiles")
       .select("id,username,display_name,avatar_url")
