@@ -44,7 +44,8 @@ Run this process on a computer you control for development and testing, or on a 
 - Every video stores its immutable `storage_account_id`; the worker reads that account's endpoint, region and bucket from Supabase.
 - The source, processed video and generated thumbnail stay in the same assigned account.
 - A reused sound is downloaded from the account stored on its `sounds` row.
-- Every processed output and extracted sound is verified in B2 and recorded in `storage_objects`; repeated processing updates the inventory instead of counting the same key twice.
+- Every processed output and extracted sound is verified in B2 and recorded in `storage_objects`; repeated processing removes older versions before replacing deterministic keys.
+- Backblaze B2 buckets retain object versions by default. A normal delete can create a hide marker while older data remains billable. SephLoop lists and permanently deletes all versions for media being removed, and prunes superseded upload versions.
 - Expired uploads are deleted from their assigned account before the reservation is released and the video is marked failed.
 - Existing files are never silently redirected to another account. A migration must copy and verify an object before changing its recorded location.
 - Health state controls new allocation. A degraded account's existing objects remain addressable so playback, processing and deletion can still be retried.
