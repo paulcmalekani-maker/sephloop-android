@@ -1,4 +1,6 @@
 package com.sephloop.app.profile
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.storage.storage
 
 import android.content.Intent
 import android.graphics.Bitmap
