@@ -269,10 +269,32 @@ Deno.serve(async (request) => {
         }).eq("id", replay.id);
         return reply(200, { status: "failed", error: "replay_exceeded_reserved_capacity" });
       }
-      await finalizeStorageReservation(admin, replay.reservation_id, size, [{
-        object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
-        content_type: head.ContentType ?? "video/mp4",
-      }]);
+      const contentType = head.ContentType ?? "video/mp4";
+      const { data: reservation, error: reservationError } = await admin.from("storage_reservations")
+        .select("status").eq("id", replay.reservation_id).maybeSingle();
+      if (reservationError) throw reservationError;
+      if (!reservation) throw new Error("replay_storage_reservation_missing");
+      if (reservation.status === "reserved" || reservation.status === "committed") {
+        await finalizeStorageReservation(admin, replay.reservation_id, size, [{
+          object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
+          content_type: contentType,
+        }]);
+      } else if (reservation.status === "expired" || reservation.status === "released") {
+        // The B2 worker may expire a long-idle reservation before the creator
+        // returns to sync. Account the verified object directly without charging
+        // the already-released reservation a second time.
+        const { error: inventoryError } = await admin.rpc("record_b2_storage_object", {
+          p_storage_account_id: replay.storage_account_id,
+          p_object_key: replay.object_key,
+          p_object_kind: "live_replay",
+          p_size_bytes: size,
+          p_content_type: contentType,
+          p_video_id: null,
+        });
+        if (inventoryError) throw inventoryError;
+      } else {
+        throw new Error("replay_storage_reservation_state_invalid");
+      }
       const { error } = await admin.from("live_replays").update({
         status: "ready", size_bytes: size, duration_ms: Math.max(0, Date.now() - Date.parse(replay.started_at ?? new Date().toISOString())),
         ready_at: new Date().toISOString(), failure_code: null, updated_at: new Date().toISOString(),
