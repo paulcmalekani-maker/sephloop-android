@@ -83,6 +83,34 @@ Deno.serve(async (request) => {
       if (data) throw new Error("you_are_banned");
     };
 
+    if (action === "get_notification_preferences") {
+      const { data, error } = await admin.from("live_notification_preferences")
+        .select("push_enabled,creator_live,guest_request,guest_approved,moderator_added,replay_ready,live_reminder,live_mention,stream_scheduled")
+        .eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      return reply(200, { preferences: data ?? {
+        push_enabled: true, creator_live: true, guest_request: true, guest_approved: true,
+        moderator_added: true, replay_ready: true, live_reminder: true, live_mention: true, stream_scheduled: true,
+      } });
+    }
+
+    if (action === "update_notification_preferences") {
+      const allowed = ["push_enabled","creator_live","guest_request","guest_approved","moderator_added","replay_ready","live_reminder","live_mention","stream_scheduled"];
+      const supplied = body.preferences && typeof body.preferences === "object" ? body.preferences : {};
+      const changes: Record<string, boolean> = {};
+      for (const key of allowed) {
+        if (Object.prototype.hasOwnProperty.call(supplied, key)) {
+          if (typeof supplied[key] !== "boolean") return reply(400, { error: "invalid_notification_preference" });
+          changes[key] = supplied[key];
+        }
+      }
+      if (!Object.keys(changes).length) return reply(400, { error: "no_notification_preferences" });
+      const { data, error } = await admin.from("live_notification_preferences").upsert({
+        user_id: user.id, ...changes, updated_at: new Date().toISOString(),
+      }).select("push_enabled,creator_live,guest_request,guest_approved,moderator_added,replay_ready,live_reminder,live_mention,stream_scheduled").single();
+      if (error) throw error;
+      return reply(200, { preferences: data });
+    }
     if (action === "list_comments") {
       const stream = await getStream();
       if (!await canView(stream)) return reply(403, { error: "live_stream_private" });
