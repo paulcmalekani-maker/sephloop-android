@@ -545,6 +545,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                         "creator_live" -> "started a LIVE stream"
                         "guest_request" -> "requested to join your LIVE"
                         "guest_approved" -> "approved your guest request"
+                        "guest_rejected" -> "declined your guest request"
                         "moderator_added" -> "made you a LIVE moderator"
                         else -> "sent you a LIVE notification"
                     }
