@@ -1,4 +1,5 @@
 package com.sephloop.app.profile
+import io.github.jan.supabase.storage.storage
 
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.SupabaseClientProvider
