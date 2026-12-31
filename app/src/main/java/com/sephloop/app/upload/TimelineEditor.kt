@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.viewinterop.AndroidView
@@ -99,6 +100,7 @@ fun TimelineEditorScreen(
     val selectedText = textOverlays.firstOrNull { it.id == selectedTextId }
     val selectedSticker = stickerOverlays.firstOrNull { it.id == selectedStickerId }
     val timelineDurationSeconds = clips.sumOf { ((it.end - it.start).coerceAtLeast(0f) / it.speed).toDouble() }.toFloat().coerceAtLeast(0.1f)
+    val activeTimelineStartSeconds = timelineClipStartSeconds(clips, selectedIndex)
     val player = remember(active.video.uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(active.video.uri))
@@ -108,6 +110,13 @@ fun TimelineEditorScreen(
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
+    LaunchedEffect(player, active.speed, active.start, active.end, activeTimelineStartSeconds, previewSecond) {
+        player.playbackParameters = PlaybackParameters(active.speed)
+        val clipDurationOnTimeline = ((active.end - active.start).coerceAtLeast(0f) / active.speed)
+        val localTimelinePosition = (previewSecond - activeTimelineStartSeconds).coerceIn(0f, clipDurationOnTimeline)
+        val sourcePositionMs = ((active.start + localTimelinePosition * active.speed) * 1000f).toLong()
+        player.seekTo(sourcePositionMs.coerceAtLeast(0L))
+    }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF08090B)).padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -168,8 +177,12 @@ fun TimelineEditorScreen(
                         else currentPoints = currentPoints + point
                     },
                     onDragEnd = {
+                        if (!eraseMode && currentPoints.size > 1) {
+                            strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd)
+                        }
                         currentPoints = emptyList()
-                    }
+                    },
+                    onDragCancel = { currentPoints = emptyList() }
                 )
             }) {
                 (strokes.filter { previewSecond in it.start..it.end } + listOfNotNull(if (currentPoints.size > 1 && !eraseMode) DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd) else null)).forEach { stroke ->
@@ -185,7 +198,14 @@ fun TimelineEditorScreen(
         }
 
         Text("Preview position · ${previewSecond.toInt()}s", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-        Slider(previewSecond.coerceIn(0f, timelineDurationSeconds), { previewSecond = it }, valueRange = 0f..timelineDurationSeconds)
+        Slider(
+            value = previewSecond.coerceIn(0f, timelineDurationSeconds),
+            onValueChange = { position ->
+                previewSecond = position
+                selectedIndex = timelineClipIndexAtPosition(clips, position)
+            },
+            valueRange = 0f..timelineDurationSeconds
+        )
         Text("TIMELINE · ${clips.size} clips", color = Color.White, style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -193,7 +213,10 @@ fun TimelineEditorScreen(
                 Surface(
                     color = if (selectedIndex == index) Color(0xFF46202B) else Color(0xFF1B1D22),
                     shape = RoundedCornerShape(10.dp),
-                    onClick = { selectedIndex = index }
+                    onClick = {
+                        selectedIndex = index
+                        previewSecond = timelineClipStartSeconds(clips, index)
+                    }
                 ) {
                     Column(Modifier.width(104.dp).padding(9.dp)) {
                         Text("Clip ${index + 1}", color = Color.White)
@@ -349,6 +372,22 @@ fun TimelineEditorScreen(
         if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFFFF3158))
         Spacer(Modifier.height(8.dp))
     }
+}
+
+
+private fun timelineClipStartSeconds(clips: List<TimelineClip>, index: Int): Float =
+    clips.take(index.coerceAtLeast(0)).sumOf { clip ->
+        ((clip.end - clip.start).coerceAtLeast(0f) / clip.speed).toDouble()
+    }.toFloat()
+
+private fun timelineClipIndexAtPosition(clips: List<TimelineClip>, position: Float): Int {
+    var cursor = 0f
+    clips.forEachIndexed { index, clip ->
+        val duration = ((clip.end - clip.start).coerceAtLeast(0f) / clip.speed)
+        if (position < cursor + duration || index == clips.lastIndex) return index
+        cursor += duration
+    }
+    return 0
 }
 
 private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
