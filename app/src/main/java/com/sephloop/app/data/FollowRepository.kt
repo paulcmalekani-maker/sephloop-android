@@ -6,6 +6,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 class FollowRepository {
+    suspend fun toggleFollow(followerId: String, followingId: String): Boolean {
+        if (isFollowing(followerId, followingId)) {
+            unfollow(followerId, followingId)
+            return false
+        }
+        followOrRequest(followerId, followingId)
+        return isFollowing(followerId, followingId)
+    }
+
     suspend fun isFollowing(followerId: String, followingId: String): Boolean {
         return SupabaseClientProvider.client
             .from("follows")
