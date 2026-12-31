@@ -1,4 +1,5 @@
 package com.sephloop.app.settings
+import io.github.jan.supabase.auth.auth
 
 import android.content.Context
 import androidx.compose.foundation.background
