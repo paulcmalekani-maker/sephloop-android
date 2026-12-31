@@ -270,9 +270,13 @@ Deno.serve(async (request) => {
         return reply(200, { status: "failed", error: "replay_exceeded_reserved_capacity" });
       }
       const contentType = head.ContentType ?? "video/mp4";
-      const { data: reservation, error: reservationError } = await admin.from("storage_reservations")
-        .select("status").eq("id", replay.reservation_id).maybeSingle();
-      if (reservationError) throw reservationError;
+      let reservationStatus: string | null = null;
+      if (replay.reservation_id) {
+        const { data: reservation, error: reservationError } = await admin.from("storage_reservations")
+          .select("status").eq("id", replay.reservation_id).maybeSingle();
+        if (reservationError) throw reservationError;
+        reservationStatus = reservation?.status ?? null;
+      }
       const recordReplayObject = async () => {
         const { error: inventoryError } = await admin.rpc("record_b2_storage_object", {
           p_storage_account_id: replay.storage_account_id,
@@ -284,11 +288,11 @@ Deno.serve(async (request) => {
         });
         if (inventoryError) throw inventoryError;
       };
-      if (!reservation || reservation.status === "expired" || reservation.status === "released") {
+      if (!reservationStatus || reservationStatus === "expired" || reservationStatus === "released") {
         // A long-idle replay may outlive its reservation. Account the verified
         // B2 object directly without charging an already-released reservation.
         await recordReplayObject();
-      } else if (reservation.status === "reserved" || reservation.status === "committed") {
+      } else if (reservationStatus === "reserved" || reservationStatus === "committed") {
         await finalizeStorageReservation(admin, replay.reservation_id, size, [{
           object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
           content_type: contentType,
