@@ -64,7 +64,7 @@ export async function sendLivePush(
     const { data: preferences, error: preferenceError } = await admin
       .from("live_notification_preferences").select("*").in("user_id", uniqueRecipients);
     if (preferenceError) throw preferenceError;
-    const byUser = new Map((preferences ?? []).map((row: any) => [row.user_id, row]));
+    const byUser = new Map<string, Record<string, unknown>>((preferences ?? []).map((row: any) => [String(row.user_id), row]));
     const eligible = uniqueRecipients.filter((id) => {
       const preference = byUser.get(id);
       return preference?.push_enabled !== false &&
