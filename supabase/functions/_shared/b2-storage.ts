@@ -319,11 +319,13 @@ export async function markStorageObjectsDeleted(
   admin: SupabaseClient,
   storageAccountId: string,
   objectKeys: string[],
+  removedBytes?: number,
 ): Promise<void> {
   if (!objectKeys.length) return;
   const { error } = await admin.rpc("mark_b2_storage_objects_deleted", {
     p_storage_account_id: storageAccountId,
     p_object_keys: objectKeys,
+    p_removed_bytes: removedBytes ?? null,
   });
   if (error) throw new Error("Unable to update the storage object inventory.");
 }
