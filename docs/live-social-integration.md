@@ -8,12 +8,14 @@ The integration branch extends the existing `live_streams` and `live_stream_part
 - Visibility filtering in live discovery and server-side authorization when joining.
 - Guest-seat requests, host approval/decline and a concurrency-safe guest capacity check.
 - Approved guests receive a LiveKit publishing token; viewers remain receive-only.
-- Live comments with configurable slow mode.
+- Live comments with configurable slow mode, delivered through private Supabase Realtime Broadcast channels with per-stream authorization instead of polling.
 - Emoji reactions and symbolic gift events.
-- Host/moderator support in the backend for guest request review, comment hiding and user bans.
+- Host/moderator support for guest request review, comment hiding, ban/unban, moderator roster management and moderator removal. The in-room panel exposes the ban list and moderator roster.
 - Live reports and durable notification event records for followed creators, guest requests, guest approvals and moderator additions.
 - Firebase Cloud Messaging delivery for creator-live, guest-request, guest-approved and moderator-added events, reusing the existing `FCM_SERVICE_ACCOUNT_JSON` and `device_push_tokens` setup. Invalid/unregistered device tokens are cleaned up. Push delivery is best-effort; the database notification event remains the durable record.
 - Live activity notifications appear in the existing Inbox → Activity screen, with LIVE filtering and read/mark-all-read controls.
+- Per-user LIVE push preferences cover creator-live, guest requests/approvals, moderator appointments, replay-ready, reminders, mentions and scheduled-stream categories. Push delivery respects the user's global and per-category switches.
+- Hosts can opt into recording a LIVE session. LiveKit Egress writes to the account selected by the B2 capacity allocator; replay objects are accounted in the storage inventory and playback uses short-lived signed URLs. Recording can be stopped from the room; hosts can synchronize processing status and play completed replays.
 - Tapping a LIVE push notification or its inbox activity entry opens the corresponding stream.
 - Android live chat, reaction controls, guest-seat request and host approval controls, host comment hiding and bans, moderator assignment, slow-mode settings, symbolic gifts and live reporting.
 - `sephloop://live/{stream-id}` deep links that open the requested stream after the signed-in session is ready.
@@ -36,4 +38,4 @@ The integration branch extends the existing `live_streams` and `live_stream_part
 
 ## Validation and deployment
 
-The migration and Edge Functions in this branch have not been applied to the production Supabase project or deployed. The replay implementation is code-only until its migration, Deno checks, Android integration and a real Egress/B2 test have passed. The manual validation workflow now checks the two Live Edge Functions as well as the existing storage functions. Do not deploy until the migration, Deno checks and Android build have passed.
+The migrations and Edge Functions in this branch have not been applied to the production Supabase project or deployed. The branch has not yet passed Deno type checks, an Android Gradle build, or a real LiveKit Egress/B2 recording test. Run the manual validation workflow before merging or deployment. The manual validation workflow now checks the two Live Edge Functions as well as the existing storage functions. Do not deploy until the migration, Deno checks and Android build have passed.
