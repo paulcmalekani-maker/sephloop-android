@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "152370704041",
+    "project_id": "sephloop",
+    "storage_bucket": "sephloop.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:152370704041:android:e4249f99b1801cd09b43b8",
+        "android_client_info": {
+          "package_name": "com.sephloop.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDBKz0vJNZn8m9MErQUpp-Nu5WAos2YW18"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
