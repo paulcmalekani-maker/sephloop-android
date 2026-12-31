@@ -219,6 +219,22 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean) {
                     enabled = draft.isNotBlank() && !busy
                 ) { Text("Send") }
             }
+            if (!isHost) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            runCatching {
+                                gateway.invoke("live-social", buildJsonObject {
+                                    put("action", "request_guest")
+                                    put("stream_id", streamId)
+                                })
+                                message = "Guest request sent."
+                            }.onFailure { message = it.message ?: "Guest request failed." }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Request a guest seat") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("❤️", "👏", "😂", "🔥", "💜").forEach { emoji ->
                     OutlinedButton(
