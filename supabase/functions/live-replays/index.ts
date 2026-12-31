@@ -34,7 +34,18 @@ async function liveKitRequest(config: ReturnType<typeof LIVEKIT>, method: string
   return data as Record<string, any>;
 }
 async function canView(admin: any, stream: any, userId: string) {
+  const { data: ban, error: banError } = await admin.from("live_bans").select("user_id")
+    .eq("stream_id", stream.id).eq("user_id", userId).maybeSingle();
+  if (banError) throw banError;
+  if (ban) return false;
   if (stream.host_id === userId) return true;
+  const { data: moderator, error: moderatorError } = await admin.from("live_moderators")
+    .select("user_id").eq("stream_id", stream.id).eq("user_id", userId).maybeSingle();
+  if (moderatorError) throw moderatorError;
+  const { data: guest, error: guestError } = await admin.from("live_guest_requests")
+    .select("guest_id").eq("stream_id", stream.id).eq("guest_id", userId).eq("status", "approved").maybeSingle();
+  if (guestError) throw guestError;
+  if (moderator || guest) return true;
   if (stream.visibility === "private") return false;
   if (stream.visibility === "followers") {
     const { data, error } = await admin.from("follows").select("follower_id")
