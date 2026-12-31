@@ -174,7 +174,7 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
                         context.startActivity(intent)
                     }.onFailure { error = it.message }
                 }
-                SettingsInfo("Two-step verification and trusted-device management are not enabled in this app yet; no inactive controls are shown.")
+                SettingsInfo("Additional security controls", "Two-step verification and trusted-device management are not enabled in this app yet.")
             }
             SettingsPage.DATA -> SettingsDetail {
                 SettingsInfo("Storage and data", "Clear locally cached app files. This does not delete your account, uploaded videos or cloud content.")
@@ -194,7 +194,7 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
                         context.startActivity(intent)
                     }.onFailure { error = it.message }
                 }
-                SettingsInfo("Help centre, reporting tools and community-guideline pages will be connected when their published destinations are configured.")
+                SettingsInfo("Help and community guidelines", "Help centre, reporting tools and community-guideline pages will be connected when their published destinations are configured.")
             }
         }
         error?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.padding(12.dp)) }
