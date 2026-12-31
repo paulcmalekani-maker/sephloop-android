@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
+import { SignJWT, importPKCS8 } from "npm:jose@5.9.6";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -8,6 +9,66 @@ const cors = {
 };
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+
+async function sendConversationPush(client: ReturnType<typeof createClient>, conversationId: string, senderId: string, messageText: string) {
+  const raw = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");
+  if (!raw) return;
+  try {
+    const account = JSON.parse(raw);
+    const key = await importPKCS8(String(account.private_key).replace(/\\n/g, "\n"), "RS256");
+    const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
+      .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+      .setIssuer(account.client_email).setSubject(account.client_email)
+      .setAudience("https://oauth2.googleapis.com/token")
+      .setIssuedAt().setExpirationTime("1h").sign(key);
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
+    });
+    if (!tokenResponse.ok) throw new Error("Google OAuth token exchange failed: " + tokenResponse.status);
+    const oauth = await tokenResponse.json();
+    const { data: conversation } = await client.from("dm_conversations")
+      .select("conversation_type,participant_low,participant_high,group_name")
+      .eq("id", conversationId).maybeSingle();
+    if (!conversation) return;
+    let recipientIds: string[] = [];
+    if (conversation.conversation_type === "group") {
+      const { data } = await client.from("dm_conversation_members").select("user_id").eq("conversation_id", conversationId).neq("user_id", senderId);
+      recipientIds = (data ?? []).map((row: { user_id: string }) => row.user_id);
+    } else {
+      recipientIds = [conversation.participant_low, conversation.participant_high].filter((id): id is string => !!id && id !== senderId);
+    }
+    if (!recipientIds.length) return;
+    const { data: devices } = await client.from("device_push_tokens").select("token,user_id").in("user_id", recipientIds);
+    const { data: sender } = await client.from("profiles").select("username,display_name").eq("id", senderId).maybeSingle();
+    const title = conversation.conversation_type === "group"
+      ? String(conversation.group_name ?? "Group message")
+      : String(sender?.display_name ?? sender?.username ?? "New message");
+    const preview = messageText.slice(0, 160) || "Sent you an attachment";
+    await Promise.all((devices ?? []).map(async (device: { token: string; user_id: string }) => {
+      const response = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + oauth.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: {
+          token: device.token,
+          notification: { title, body: preview },
+          data: { title, body: preview, conversation_id: conversationId, sender_id: senderId },
+          android: { priority: "HIGH", notification: { channel_id: "sephloop_messages" } }
+        } })
+      });
+      if (!response.ok) {
+        const failure = await response.text();
+        console.warn("FCM delivery failed", response.status, failure.slice(0, 300));
+        if (response.status === 404 || failure.includes("UNREGISTERED")) {
+          await client.from("device_push_tokens").delete().eq("token", device.token);
+        }
+      }
+    }));
+  } catch (error) {
+    console.warn("FCM push skipped/failed", error);
+  }
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -25,6 +86,19 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const action = String(body.action ?? "");
     const me = user.id;
+
+    if (action === "register_device_token") {
+      const token = String(body.token ?? "").trim();
+      const platform = String(body.platform ?? "android");
+      if (token.length < 40 || token.length > 4096 || platform !== "android") {
+        return reply(400, { error: "invalid_device_token" });
+      }
+      const { error } = await client.from("device_push_tokens").upsert({
+        token, user_id: me, platform, updated_at: new Date().toISOString()
+      }, { onConflict: "token" });
+      if (error) throw error;
+      return reply(200, { registered: true });
+    }
 
     if (action === "create_group") {
       const name = String(body.name ?? "").trim().slice(0, 60);
@@ -214,6 +288,7 @@ Deno.serve(async (req: Request) => {
         conversation_id: conversationId, sender_id: me, body: text
       }).select("id,conversation_id,sender_id,body,created_at,read_at").single();
       if (error) throw error;
+      await sendConversationPush(client, conversationId, me, text);
       return reply(200, { message: data });
     }
 
@@ -226,6 +301,7 @@ Deno.serve(async (req: Request) => {
         conversation_id: conversationId, sender_id: me, body: sticker, message_type: "sticker"
       }).select("id,conversation_id,sender_id,body,created_at,read_at,message_type").single();
       if (error) throw error;
+      await sendConversationPush(client, conversationId, me, sticker);
       return reply(200, { message: data });
     }
     if (action === "send_media") {
@@ -244,6 +320,7 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       const { data: signed, error: signError } = await client.storage.from("dm-media").createSignedUrl(mediaPath, 3600);
       if (signError) throw signError;
+      await sendConversationPush(client, conversationId, me, mediaType === "image" ? "Photo" : mediaType === "video" ? "Video" : mediaType === "gif" ? "GIF" : "Voice message");
       return reply(200, { message: { ...data, media_url: signed.signedUrl } });
     }
     if (action === "delete_message") {
