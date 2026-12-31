@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import com.sephloop.app.MainActivity
 import com.sephloop.app.data.EdgeFunctionGateway
@@ -30,7 +31,8 @@ class SephLoopMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         showNotification(
             message.data["title"] ?: message.notification?.title ?: "SephLoop",
-            message.data["body"] ?: message.notification?.body ?: "You have a new notification."
+            message.data["body"] ?: message.notification?.body ?: "You have a new notification.",
+            message.data["stream_id"]
         )
     }
 
@@ -45,7 +47,7 @@ class SephLoopMessagingService : FirebaseMessagingService() {
         }
     }
 
-    private fun showNotification(title: String, body: String) {
+    private fun showNotification(title: String, body: String, streamId: String?) {
         val channelId = "sephloop_messages"
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -55,9 +57,13 @@ class SephLoopMessagingService : FirebaseMessagingService() {
         }
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (!streamId.isNullOrBlank()) data = Uri.parse("sephloop://live/$streamId")
         }
         val pendingIntent = PendingIntent.getActivity(
-            this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            this,
+            streamId?.hashCode() ?: title.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
