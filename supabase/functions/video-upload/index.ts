@@ -416,6 +416,9 @@ Deno.serve(async (request) => {
       try {
         for (const [accountId, keys] of objectsByAccount) {
           const storage = await getStorageConnection(admin, accountId);
+          if (storage.account.reconciliation_in_progress) {
+            throw new Error("Storage is being reconciled; retry deletion shortly.");
+          }
           let removedBytes = 0;
           for (const key of keys) {
             removedBytes += await deleteAllStorageObjectVersions(storage, key);
