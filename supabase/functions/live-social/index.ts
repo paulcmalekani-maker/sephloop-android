@@ -193,8 +193,11 @@ Deno.serve(async (request) => {
     if (action === "request_guest") {
       const stream = await getStream();
       if (stream.status !== "live" || stream.host_id === user.id) return reply(409, { error: "guest_request_unavailable" });
-      if (!await canView(stream)) return reply(403, { error: "live_stream_private" });
       await rejectIfBanned();
+      // A private-stream invite link lets a non-member request access without viewing the room.
+      if (stream.visibility !== "private" && !await canView(stream)) {
+        return reply(403, { error: "live_stream_private" });
+      }
       const { data: existingRequest, error: existingError } = await admin.from("live_guest_requests")
         .select("status").eq("stream_id", streamId).eq("guest_id", user.id).maybeSingle();
       if (existingError) throw existingError;
