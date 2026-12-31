@@ -255,6 +255,7 @@ fun LiveHubScreen(onBack: () -> Unit) {
 @Composable
 private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val room = remember(connection.token) { LiveKit.create(context.applicationContext) }
     var connected by remember(connection.token) { mutableStateOf(false) }
     var status by remember(connection.token) { mutableStateOf("Connecting to LIVE…") }
@@ -335,11 +336,11 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             if (isHost) {
                 OutlinedButton(onClick = {
                     micEnabled = !micEnabled
-                    kotlinx.coroutines.MainScope().launch { room.localParticipant.setMicrophoneEnabled(micEnabled) }
+                    scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) }
                 }, modifier = Modifier.weight(1f)) { Text(if (micEnabled) "Mute mic" else "Unmute mic") }
                 OutlinedButton(onClick = {
                     cameraEnabled = !cameraEnabled
-                    kotlinx.coroutines.MainScope().launch {
+                    scope.launch {
                         room.localParticipant.setCameraEnabled(cameraEnabled)
                         videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
                     }
