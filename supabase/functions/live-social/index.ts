@@ -258,6 +258,7 @@ Deno.serve(async (request) => {
       if (decision === "approved") {
         const { error: notificationError } = await admin.from("live_notifications").upsert({
           user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_approved",
+          read_at: null, created_at: new Date().toISOString(),
         }, { onConflict: "user_id,stream_id,kind,actor_id" });
         if (notificationError) console.warn("guest approval notification record failed", notificationError);
         await sendLivePush(admin, [guestRequest.guest_id], {
