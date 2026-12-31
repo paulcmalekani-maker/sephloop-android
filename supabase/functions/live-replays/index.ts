@@ -1,3 +1,4 @@
+import { sendLivePush } from "../_shared/live-push.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { AccessToken } from "npm:livekit-server-sdk@2.21.0";
 import { HeadObjectCommand, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
@@ -184,6 +185,15 @@ Deno.serve(async (request) => {
           ready_at: new Date().toISOString(), failure_code: null,
         }).eq("id", replay.id);
         if (error) throw error;
+        const { error: notificationError } = await admin.from("live_notifications").upsert({
+          user_id: replay.host_id, actor_id: replay.host_id, stream_id: replay.stream_id, kind: "replay_ready",
+        }, { onConflict: "user_id,stream_id,kind" });
+        if (notificationError) console.warn("replay-ready notification record failed", notificationError);
+        await sendLivePush(admin, [replay.host_id], {
+          title: "Your LIVE replay is ready",
+          body: "Your recording has finished processing and is ready to watch.",
+          data: { type: "live_replay_ready", stream_id: replay.stream_id, replay_id: replay.id },
+        });
         return reply(200, { status: "ready" });
       }
       if (status === "EGRESS_FAILED" || status === "EGRESS_ABORTED" || status === "4" || status === "5") {
