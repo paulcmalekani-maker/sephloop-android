@@ -23,7 +23,7 @@ async function mintToken(
   identity: string,
   displayName: string,
   roomName: string,
-  role: "host" | "viewer",
+  role: "host" | "viewer" | "guest",
 ) {
   const token = new AccessToken(config.key, config.secret, {
     identity,
@@ -33,8 +33,8 @@ async function mintToken(
   token.addGrant({
     roomJoin: true,
     room: roomName,
-    canPublish: role === "host",
-    canPublishData: role === "host",
+    canPublish: role === "host" || role === "guest",
+    canPublishData: role === "host" || role === "guest",
     canSubscribe: true,
   });
   return await token.toJwt();
@@ -71,21 +71,28 @@ Deno.serve(async (request) => {
         .eq("status", "live").lt("last_heartbeat_at", staleCutoff);
       if (expireError) throw expireError;
       const { data, error } = await admin.from("live_streams")
-        .select("id,host_id,title,description,participant_count,created_at")
-        .eq("status", "live").order("created_at", { ascending: false }).limit(50);
+        .select("id,host_id,title,description,participant_count,created_at,visibility")
+        .eq("status", "live").in("visibility", ["public", "followers"]).order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
-      return json(200, { streams: data ?? [] });
+      const { data: follows, error: followsError } = await admin.from("follows")
+        .select("following_id").eq("follower_id", user.id);
+      if (followsError) throw followsError;
+      const followed = new Set((follows ?? []).map((row: any) => row.following_id));
+      const visible = (data ?? []).filter((stream: any) =>
+        stream.visibility === "public" || stream.host_id === user.id || followed.has(stream.host_id));
+      return json(200, { streams: visible });
     }
 
     if (action === "create_live") {
       const title = typeof body.title === "string" ? body.title.trim() : "";
       const description = typeof body.description === "string" ? body.description.trim() : "";
+      const visibility = ["public", "followers", "private"].includes(String(body.visibility)) ? String(body.visibility) : "public";
       if (!title || title.length > 100 || description.length > 500) return json(400, { error: "invalid_stream_details" });
       const config = liveKitConfig();
       const roomName = `sephloop-${crypto.randomUUID()}`;
       const { data: stream, error } = await admin.from("live_streams").insert({
-        host_id: user.id, room_name: roomName, title, description, status: "live", participant_count: 1, last_heartbeat_at: new Date().toISOString(),
-      }).select("id,host_id,title,description,participant_count,created_at").single();
+        host_id: user.id, room_name: roomName, title, description, visibility, status: "live", participant_count: 1, last_heartbeat_at: new Date().toISOString(),
+      }).select("id,host_id,title,description,participant_count,created_at,visibility").single();
       if (error || !stream) throw error ?? new Error("stream_create_failed");
       const { error: participantError } = await admin.from("live_stream_participants").upsert({
         stream_id: stream.id, user_id: user.id, role: "host", joined_at: new Date().toISOString(),
@@ -101,10 +108,40 @@ Deno.serve(async (request) => {
       if (!/^[0-9a-f-]{36}$/i.test(streamId)) return json(400, { error: "invalid_stream_id" });
       const config = liveKitConfig();
       const { data: stream, error } = await admin.from("live_streams")
-        .select("id,host_id,title,description,room_name,participant_count,created_at")
+        .select("id,host_id,title,description,room_name,participant_count,created_at,visibility")
         .eq("id", streamId).eq("status", "live").maybeSingle();
       if (error || !stream) return json(404, { error: "live_stream_not_found" });
-      const role = stream.host_id === user.id ? "host" : "viewer";
+      const { data: ban } = await admin.from("live_bans").select("user_id")
+        .eq("stream_id", stream.id).eq("user_id", user.id).maybeSingle();
+      if (ban) return json(403, { error: "you_are_banned" });
+      const { data: guestRequest, error: guestError } = await admin.from("live_guest_requests")
+        .select("status,is_muted").eq("stream_id", stream.id).eq("guest_id", user.id).maybeSingle();
+      if (guestError) throw guestError;
+      const { data: moderator, error: moderatorError } = await admin.from("live_moderators")
+        .select("user_id").eq("stream_id", stream.id).eq("user_id", user.id).maybeSingle();
+      if (moderatorError) throw moderatorError;
+      const { data: follow, error: followError } = stream.visibility === "followers" && stream.host_id !== user.id
+        ? await admin.from("follows").select("follower_id").eq("follower_id", user.id).eq("following_id", stream.host_id).maybeSingle()
+        : { data: true, error: null };
+      if (followError) throw followError;
+      const isHost = stream.host_id === user.id;
+      const isApprovedGuest = guestRequest?.status === "approved";
+      const isModerator = !!moderator;
+      if (stream.visibility === "private" && !isHost && !isApprovedGuest && !isModerator) {
+        return json(403, { error: "live_stream_private" });
+      }
+      if (stream.visibility === "followers" && !isHost && !isApprovedGuest && !isModerator && !follow) {
+        return json(403, { error: "live_stream_followers_only" });
+      }
+      const role = isHost ? "host" : isApprovedGuest ? "guest" : "viewer";
+      if (isApprovedGuest) {
+        const { count: guests, error: guestCountError } = await admin.from("live_guest_requests")
+          .select("id", { count: "exact", head: true }).eq("stream_id", stream.id).eq("status", "approved");
+        if (guestCountError) throw guestCountError;
+        const { data: settings } = await admin.from("live_streams").select("max_guest_slots")
+          .eq("id", stream.id).maybeSingle();
+        if ((guests ?? 0) > (settings?.max_guest_slots ?? 3)) return json(409, { error: "guest_slots_full" });
+      }
       const now = new Date().toISOString();
       const { error: participantError } = await admin.from("live_stream_participants").upsert({
         stream_id: stream.id, user_id: user.id, role, joined_at: now, last_seen_at: now, left_at: null,
