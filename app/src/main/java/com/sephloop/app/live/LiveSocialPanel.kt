@@ -52,7 +52,8 @@ private data class LiveGuestRequest(
 )
 
 @Composable
-fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean) {
+fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean) {
+    val canModerate = isHost || isModerator
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
     var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
@@ -92,7 +93,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                 put("stream_id", streamId)
             })
             comments = result["comments"]?.jsonArray?.let(::parseComments).orEmpty()
-            if (isHost) {
+            if (canModerate) {
                 val guests = gateway.invoke("live-social", buildJsonObject {
                     put("action", "list_guest_requests")
                     put("stream_id", streamId)
@@ -105,10 +106,10 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
         }
     }
 
-    LaunchedEffect(streamId, isHost) {
+    LaunchedEffect(streamId, canModerate) {
         while (true) {
             refresh()
-            delay(if (isHost) 5_000 else 4_000)
+            delay(if (canModerate) 5_000 else 4_000)
         }
     }
 
@@ -122,8 +123,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("LIVE chat", style = MaterialTheme.typography.titleSmall)
-                if (isHost) {
-                    Text("Host controls", style = MaterialTheme.typography.labelSmall)
+                if (canModerate) {
+                    Text(if (isHost) "Host controls" else "Moderator controls", style = MaterialTheme.typography.labelSmall)
                 } else if (canRequestGuest) {
                     TextButton(onClick = {
                         scope.launch {
@@ -150,7 +151,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (isHost) {
+                        if (canModerate) {
                             TextButton(onClick = {
                                 scope.launch {
                                     runCatching {
@@ -176,18 +177,20 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                                     }.onFailure { message = it.message }
                                 }
                             }) { Text("Ban") }
-                            TextButton(onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        gateway.invoke("live-social", buildJsonObject {
-                                            put("action", "add_moderator")
-                                            put("stream_id", streamId)
-                                            put("user_id", comment.userId)
-                                        })
-                                        message = "Moderator added."
-                                    }.onFailure { message = it.message }
-                                }
-                            }) { Text("Mod") }
+                            if (isHost) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "add_moderator")
+                                                put("stream_id", streamId)
+                                                put("user_id", comment.userId)
+                                            })
+                                            message = "Moderator added."
+                                        }.onFailure { message = it.message }
+                                    }
+                                }) { Text("Mod") }
+                            }
                         }
                     }
                 }
@@ -195,7 +198,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                     Text("Be the first to say something.", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                 }
-                if (isHost) {
+                if (canModerate) {
                     items(guestRequests.filter { it.status == "approved" }, key = { it.id }) { request ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Guest · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
@@ -217,39 +220,43 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                     items(guestRequests.filter { it.status == "pending" }, key = { it.id }) { request ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Guest request · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching {
-                                                gateway.invoke("live-social", buildJsonObject {
-                                                    put("action", "decide_guest")
-                                                    put("stream_id", streamId)
-                                                    put("request_id", request.id)
-                                                    put("decision", "approved")
-                                                })
-                                                refresh()
-                                            }.onFailure { message = it.message }
-                                        }
-                                    },
-                                    enabled = !busy
-                                ) { Text("Approve") }
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching {
-                                                gateway.invoke("live-social", buildJsonObject {
-                                                    put("action", "decide_guest")
-                                                    put("stream_id", streamId)
-                                                    put("request_id", request.id)
-                                                    put("decision", "rejected")
-                                                })
-                                                refresh()
-                                            }.onFailure { message = it.message }
-                                        }
-                                    },
-                                    enabled = !busy
-                                ) { Text("Decline") }
+                            if (isHost) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    gateway.invoke("live-social", buildJsonObject {
+                                                        put("action", "decide_guest")
+                                                        put("stream_id", streamId)
+                                                        put("request_id", request.id)
+                                                        put("decision", "approved")
+                                                    })
+                                                    refresh()
+                                                }.onFailure { message = it.message }
+                                            }
+                                        },
+                                        enabled = !busy
+                                    ) { Text("Approve") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    gateway.invoke("live-social", buildJsonObject {
+                                                        put("action", "decide_guest")
+                                                        put("stream_id", streamId)
+                                                        put("request_id", request.id)
+                                                        put("decision", "rejected")
+                                                    })
+                                                    refresh()
+                                                }.onFailure { message = it.message }
+                                            }
+                                        },
+                                        enabled = !busy
+                                    ) { Text("Decline") }
+                                }
+                            } else {
+                                Text("Host approval required", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
