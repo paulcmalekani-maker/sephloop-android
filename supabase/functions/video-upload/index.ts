@@ -394,11 +394,22 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,upload_completed_at,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
+
+      let storageUsageCommitted = !video.storage_reservation_id;
+      if (video.storage_reservation_id) {
+        const { data: reservation, error: reservationError } = await admin
+          .from("storage_reservations")
+          .select("status")
+          .eq("id", video.storage_reservation_id)
+          .maybeSingle();
+        if (reservationError) throw reservationError;
+        storageUsageCommitted = reservation?.status === "committed";
+      }
 
       const { data: sounds, error: soundError } = await admin
         .from("sounds")
@@ -429,7 +440,12 @@ Deno.serve(async (request) => {
           for (const key of keys) {
             removedBytes += await deleteAllStorageObjectVersions(storage, key);
           }
-          await markStorageObjectsDeleted(admin, accountId, keys, removedBytes);
+          await markStorageObjectsDeleted(
+            admin,
+            accountId,
+            keys,
+            storageUsageCommitted ? removedBytes : undefined,
+          );
         }
       } catch (deleteError) {
         for (const [accountId, keys] of objectsByAccount) {
