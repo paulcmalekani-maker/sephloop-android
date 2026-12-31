@@ -111,7 +111,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth().height(236.dp),
+        modifier = Modifier.fillMaxWidth().height(280.dp),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(
