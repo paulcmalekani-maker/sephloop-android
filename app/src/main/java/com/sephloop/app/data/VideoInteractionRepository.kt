@@ -1,4 +1,5 @@
 package com.sephloop.app.data
+import io.github.jan.supabase.postgrest.postgrest
 
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
