@@ -1,3 +1,4 @@
+import { sendLivePush } from "../_shared/live-push.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { RoomServiceClient } from "npm:livekit-server-sdk@2.21.0";
 
@@ -157,6 +158,11 @@ Deno.serve(async (request) => {
         user_id: stream.host_id, actor_id: user.id, stream_id: streamId, kind: "guest_request",
       }, { onConflict: "user_id,stream_id,kind" });
       if (notificationError) console.error("guest request notification failed", notificationError);
+      await sendLivePush(admin, [stream.host_id], {
+        title: "LIVE guest request",
+        body: "Someone has requested to join your LIVE.",
+        data: { type: "live_guest_request", stream_id: streamId, request_id: data.id },
+      });
       return reply(200, { request: data });
     }
 
@@ -207,9 +213,15 @@ Deno.serve(async (request) => {
           .catch((error) => console.error("failed to remove LIVE guest", error));
       }
       if (decision === "approved") {
-        await admin.from("live_notifications").upsert({
+        const { error: notificationError } = await admin.from("live_notifications").upsert({
           user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_approved",
         }, { onConflict: "user_id,stream_id,kind" });
+        if (notificationError) console.warn("guest approval notification record failed", notificationError);
+        await sendLivePush(admin, [guestRequest.guest_id], {
+          title: "Guest request approved",
+          body: "The host approved your request to join the LIVE.",
+          data: { type: "live_guest_approved", stream_id: streamId },
+        });
       }
       return reply(200, { request: guestRequest });
     }
@@ -242,9 +254,15 @@ Deno.serve(async (request) => {
         const { error } = await admin.from("live_moderators")
           .upsert({ stream_id: streamId, user_id: target, granted_by: user.id });
         if (error) throw error;
-        await admin.from("live_notifications").upsert({
+        const { error: notificationError } = await admin.from("live_notifications").upsert({
           user_id: target, actor_id: user.id, stream_id: streamId, kind: "moderator_added",
         }, { onConflict: "user_id,stream_id,kind" });
+        if (notificationError) console.warn("moderator notification record failed", notificationError);
+        await sendLivePush(admin, [target], {
+          title: "You are a LIVE moderator",
+          body: "A creator has added you as a moderator.",
+          data: { type: "live_moderator_added", stream_id: streamId },
+        });
       } else {
         const { error } = await admin.from("live_moderators").delete().eq("stream_id", streamId).eq("user_id", target);
         if (error) throw error;
