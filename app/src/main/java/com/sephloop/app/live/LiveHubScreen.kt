@@ -2,6 +2,7 @@ package com.sephloop.app.live
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -262,6 +263,16 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     var cameraEnabled by remember(connection.token) { mutableStateOf(true) }
     val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
+
+    DisposableEffect(isHost, connected) {
+        val serviceIntent = Intent(context, LiveStreamingForegroundService::class.java)
+        if (isHost && connected) {
+            ContextCompat.startForegroundService(context, serviceIntent)
+        }
+        onDispose {
+            if (isHost) context.stopService(serviceIntent)
+        }
+    }
 
     LaunchedEffect(connection.stream.id, connected) {
         if (!connected) return@LaunchedEffect
