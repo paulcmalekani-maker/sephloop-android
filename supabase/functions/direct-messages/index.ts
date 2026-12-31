@@ -40,7 +40,11 @@ async function sendConversationPush(client: ReturnType<typeof createClient>, con
       recipientIds = [conversation.participant_low, conversation.participant_high].filter((id): id is string => !!id && id !== senderId);
     }
     if (!recipientIds.length) return;
-    const { data: devices } = await client.from("device_push_tokens").select("token,user_id").in("user_id", recipientIds);
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    if (!serviceRoleKey || !supabaseUrl) throw new Error("Supabase server credentials are unavailable.");
+    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    const { data: devices } = await admin.from("device_push_tokens").select("token,user_id").in("user_id", recipientIds);
     const { data: sender } = await client.from("profiles").select("username,display_name").eq("id", senderId).maybeSingle();
     const title = conversation.conversation_type === "group"
       ? String(conversation.group_name ?? "Group message")
@@ -61,7 +65,7 @@ async function sendConversationPush(client: ReturnType<typeof createClient>, con
         const failure = await response.text();
         console.warn("FCM delivery failed", response.status, failure.slice(0, 300));
         if (response.status === 404 || failure.includes("UNREGISTERED")) {
-          await client.from("device_push_tokens").delete().eq("token", device.token);
+          await admin.from("device_push_tokens").delete().eq("token", device.token);
         }
       }
     }));
