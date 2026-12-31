@@ -220,7 +220,7 @@ fun LiveHubScreen(onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = Color.White)
-            Text("Refresh", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp))
+            androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when {
