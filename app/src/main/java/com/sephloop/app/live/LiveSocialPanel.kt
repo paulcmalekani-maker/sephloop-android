@@ -120,7 +120,21 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("LIVE chat", style = MaterialTheme.typography.titleSmall)
-                if (isHost) Text("Host controls", style = MaterialTheme.typography.labelSmall)
+                if (isHost) {
+                    Text("Host controls", style = MaterialTheme.typography.labelSmall)
+                } else if (canRequestGuest) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                gateway.invoke("live-social", buildJsonObject {
+                                    put("action", "request_guest")
+                                    put("stream_id", streamId)
+                                })
+                                message = "Guest request sent."
+                            }.onFailure { message = it.message ?: "Guest request failed." }
+                        }
+                    }) { Text("Request guest seat") }
+                }
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -251,22 +265,6 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                     },
                     enabled = draft.isNotBlank() && !busy
                 ) { Text("Send") }
-            }
-            if (canRequestGuest) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            runCatching {
-                                gateway.invoke("live-social", buildJsonObject {
-                                    put("action", "request_guest")
-                                    put("stream_id", streamId)
-                                })
-                                message = "Guest request sent."
-                            }.onFailure { message = it.message ?: "Guest request failed." }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Request a guest seat") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("❤️", "👏", "😂", "🔥", "💜").forEach { emoji ->
