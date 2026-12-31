@@ -678,8 +678,7 @@ async function cleanupExpiredUploads(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  process.stdout.write("SephLoop video worker started.
-");
+  process.stdout.write("SephLoop video worker started.\n");
   while (true) {
     try {
       await refreshStorageHealthIfDue();
