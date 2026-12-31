@@ -126,7 +126,7 @@ fun LiveReplayLibraryCard() {
                                 }.onFailure { message = it.message ?: "Unable to check replay status." }
                                 busy = false
                             }
-                        }, enabled = !busy) { Text(if (replay.status == "recording") "Stop & check" else "Check") }
+                        }, enabled = !busy) { Text("Finish & check") }
                     }
                 }
             }
