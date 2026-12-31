@@ -167,6 +167,17 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                     busy = false
                 }
             },
+            onSendGif = { gif ->
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        runCatching { repository.sendGif(conversation.id, gif) }
+                            .onSuccess { messages = messages + it; conversations = repository.conversations() }
+                            .onFailure { error = it.message ?: "GIF could not be sent." }
+                        busy = false
+                    }
+                }
+            },
             onSendSticker = { sticker ->
                 scope.launch {
                     runCatching { repository.sendSticker(conversation.id, sticker) }
@@ -578,6 +589,7 @@ private fun DirectChatScreen(
     onSend: () -> Unit,
     onSendAttachment: (Uri) -> Unit,
     onSendSticker: (String) -> Unit,
+    onSendGif: (DmGif) -> Unit,
     onSendVoiceNote: (File) -> Unit,
     onAccept: () -> Unit,
     onDeleteRequest: () -> Unit,
@@ -617,6 +629,17 @@ private fun DirectChatScreen(
     DisposableEffect(Unit) { onDispose { runCatching { audioRecorder?.stop() }; audioRecorder?.release() } }
     var menu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<String?>(null) }
+    var showGifPicker by remember { mutableStateOf(false) }
+    var gifQuery by remember { mutableStateOf("") }
+    var gifResults by remember { mutableStateOf<List<DmGif>>(emptyList()) }
+    var gifError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(gifQuery, showGifPicker) {
+        if (!showGifPicker) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        runCatching { dmRepository.searchGifs(gifQuery) }
+            .onSuccess { gifResults = it; gifError = null }
+            .onFailure { gifResults = emptyList(); gifError = it.message }
+    }
     val dmRepository = remember { DirectMessageRepository() }
     val chatScope = rememberCoroutineScope()
     var showGroupInfo by remember { mutableStateOf(false) }
@@ -652,6 +675,33 @@ private fun DirectChatScreen(
     val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
     val waiting = conversation.status == "pending" && conversation.requestedBy == currentUserId
 
+    if (showGifPicker) {
+        AlertDialog(
+            onDismissRequest = { showGifPicker = false },
+            title = { Text("GIFs") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = gifQuery, onValueChange = { gifQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search GIPHY") })
+                    Text("Powered by GIPHY", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                    gifError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(gifResults, key = { it.id }) { gif ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                onSendGif(gif)
+                                showGifPicker = false
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(model = gif.previewUrl, contentDescription = gif.title,
+                                    modifier = Modifier.width(116.dp).height(82.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                                Text(gif.title.ifBlank { "Send GIF" }, modifier = Modifier.weight(1f).padding(start = 10.dp), maxLines = 2)
+                                TextButton(onClick = { onSendGif(gif); showGifPicker = false }) { Text("Send") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGifPicker = false }) { Text("Close") } }
+        )
+    }
     if (showGroupInfo && conversation.isGroup) {
         AlertDialog(
             onDismissRequest = { showGroupInfo = false; groupError = null; groupSearch = "" },
@@ -858,6 +908,7 @@ private fun DirectChatScreen(
                 IconButton(onClick = { attachmentPicker.launch("*/*") }) { Text("＋", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
                 IconButton(onClick = { if (recordingVoice) stopVoiceRecording() else startVoiceRecording() }) { Text(if (recordingVoice) "■" else "🎙", color = if (recordingVoice) MaterialTheme.colorScheme.error else InboxAccent) }
                 IconButton(onClick = { showStickers = !showStickers }) { Text("☺", color = InboxAccent, style = MaterialTheme.typography.headlineSmall) }
+                TextButton(onClick = { gifQuery = ""; showGifPicker = true }) { Text("GIF", color = InboxAccent) }
                 OutlinedTextField(
                     value = composer, onValueChange = onComposerChange,
                     modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
