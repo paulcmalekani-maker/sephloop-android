@@ -275,14 +275,15 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     var cameraEnabled by remember(connection.token) { mutableStateOf(true) }
     val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
+    val canPublish = connection.role == "host" || connection.role == "guest"
 
-    DisposableEffect(isHost, connected) {
+    DisposableEffect(canPublish, connected) {
         val serviceIntent = Intent(context, LiveStreamingForegroundService::class.java)
-        if (isHost && connected) {
+        if (canPublish && connected) {
             ContextCompat.startForegroundService(context, serviceIntent)
         }
         onDispose {
-            if (isHost) context.stopService(serviceIntent)
+            if (canPublish) context.stopService(serviceIntent)
         }
     }
 
@@ -304,7 +305,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false))
             connected = true
             status = "Connected"
-            if (isHost) {
+            if (canPublish) {
                 room.localParticipant.setMicrophoneEnabled(true)
                 room.localParticipant.setCameraEnabled(true)
                 videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
@@ -345,7 +346,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
-                Text(if (isHost) "You are hosting" else "Watching LIVE", color = Color(0xFFB9C0BB))
+                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else "Watching LIVE", color = Color(0xFFB9C0BB))
             }
             Surface(color = Color(0xFFE53955), shape = CircleShape) {
                 Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White)
@@ -368,7 +369,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, canRequestGuest = connection.role == "viewer")
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (isHost) {
+            if (canPublish) {
                 OutlinedButton(onClick = {
                     micEnabled = !micEnabled
                     scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) }
