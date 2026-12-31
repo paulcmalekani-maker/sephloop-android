@@ -132,9 +132,9 @@ Deno.serve(async (request) => {
       await rejectIfBanned();
       const { data, error } = await admin.from("live_comments")
         .select("id,user_id,body,created_at").eq("stream_id", streamId)
-        .eq("is_hidden", false).order("created_at", { ascending: true }).limit(100);
+        .eq("is_hidden", false).order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
-      return reply(200, { comments: data ?? [] });
+      return reply(200, { comments: (data ?? []).reverse() });
     }
 
     if (action === "post_comment") {
