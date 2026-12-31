@@ -320,13 +320,15 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (initialStreamId != null && (privateRequestSent || error?.contains("live_stream_private") == true)) {
+        if (initialStreamId != null && (privateRequestSent ||
+            error?.contains("live_stream_private") == true ||
+            error?.contains("live_stream_followers_only") == true)) {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Private LIVE", style = MaterialTheme.typography.titleMedium)
+                    Text("LIVE access", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (privateRequestSent) "Your request is waiting for the host. Once approved, try joining again."
-                        else "This stream is private. You can request access from the host using this invite link.",
+                        else "You need the host's approval to join as a guest. You can request access using this invite link.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
