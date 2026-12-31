@@ -90,9 +90,9 @@ export async function verifyStorageAccountHealth(
   admin: SupabaseClient,
   storageAccountId: string,
 ): Promise<StorageConnection> {
-  const storage = await getStorageConnection(admin, storageAccountId);
   const checkedAt = new Date().toISOString();
   try {
+    const storage = await getStorageConnection(admin, storageAccountId);
     await storage.client.send(new HeadBucketCommand({ Bucket: storage.bucket }));
     const { error } = await admin.from("storage_accounts").update({
       health_status: "healthy",
