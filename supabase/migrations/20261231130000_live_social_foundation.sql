@@ -138,6 +138,13 @@ declare
   v_status text;
   v_approved_count integer;
 begin
+  if not exists (
+    select 1 from public.live_streams s
+    where s.id = p_stream_id and s.status = 'live'
+  ) then
+    raise exception 'live_stream_not_active';
+  end if;
+
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_stream_id::text, 0));
 
   select r.guest_id, r.status
