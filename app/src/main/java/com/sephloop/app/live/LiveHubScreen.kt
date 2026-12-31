@@ -208,7 +208,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             connection = active,
             onLeave = {
                 scope.launch {
-                    runCatching {
+                    val leaveResult = runCatching {
                         if (active.role == "host") {
                             runCatching {
                                 val stopped = gateway.invoke("live-replays", buildJsonObject {
@@ -229,8 +229,12 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                             put("stream_id", active.stream.id)
                         })
                     }
-                    connection = null
-                    refreshStreams()
+                    leaveResult.onSuccess {
+                        connection = null
+                        refreshStreams()
+                    }.onFailure {
+                        error = it.message ?: "Could not leave this LIVE stream."
+                    }
                 }
             }
         )
