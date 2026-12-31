@@ -257,7 +257,10 @@ Deno.serve(async (request) => {
           await releaseStorageReservation(admin, video.storage_reservation_id);
         }
         await admin.from("videos")
-          .update({ status: "failed", processing_error: "Uploaded object did not match the declared size or MIME type." })
+          .update({
+            status: cleanupComplete ? "failed" : "processing",
+            processing_error: "Uploaded object did not match the declared size or MIME type.",
+          })
           .eq("id", videoId);
         return json(400, { error: sourceSize !== Number(video.file_size_bytes) ? "file_size_mismatch" : "content_type_mismatch" });
       }
