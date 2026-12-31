@@ -229,11 +229,11 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                             put("stream_id", active.stream.id)
                         })
                     }
-                    leaveResult.onSuccess {
+                    if (leaveResult.isSuccess) {
                         connection = null
                         refreshStreams()
-                    }.onFailure {
-                        error = it.message ?: "Could not leave this LIVE stream."
+                    } else {
+                        error = leaveResult.exceptionOrNull()?.message ?: "Could not leave this LIVE stream."
                     }
                 }
             }
