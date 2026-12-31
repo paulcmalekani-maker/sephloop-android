@@ -11,7 +11,9 @@ create table if not exists public.storage_accounts (
   region text,
   bucket text,
   credential_prefix text not null
-    check (credential_prefix ~ '^[A-Z][A-Z0-9_]{1,50}
+    check (credential_prefix ~ '^[A-Z][A-Z0-9_]{1,50}$'),
+  provider_authorized boolean not null default false,
+  is_primary boolean not null default false,
   enabled boolean not null default false,
   allocation_enabled boolean not null default false,
   health_status text not null default 'unconfigured'
