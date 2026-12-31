@@ -77,6 +77,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 - [x] Database-enforced creator privacy: public videos from private profiles are hidden from non-followers by video-table RLS.
 - [x] Creator video library with owner-confirmed deletion and B2 source/processed-object cleanup.
 - [x] Creator username search, trending-video discovery and public creator profile preview.
+- [x] Trending discovery cards open an in-app secure-playback preview, with retry and direct creator-profile navigation.
 - [x] Follow/unfollow actions on creator profiles, including private-account follow requests and owner approval/rejection.
 - [x] Public published-video metadata query with loading, empty, error, retry and offset pagination.
 - [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
