@@ -1,4 +1,5 @@
 package com.sephloop.app.data
+import io.github.jan.supabase.functions.functions
 
 import io.github.jan.supabase.functions.Functions
 import io.ktor.client.call.body
