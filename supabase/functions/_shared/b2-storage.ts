@@ -316,6 +316,19 @@ export async function recordStorageObject(
   if (error) throw new Error("Unable to record the stored object.");
 }
 
+export async function markStorageObjectsPendingDelete(
+  admin: SupabaseClient,
+  storageAccountId: string,
+  objectKeys: string[],
+): Promise<void> {
+  if (!objectKeys.length) return;
+  const { error } = await admin.rpc("mark_b2_storage_objects_pending_delete", {
+    p_storage_account_id: storageAccountId,
+    p_object_keys: objectKeys,
+  });
+  if (error) throw new Error("Storage is being reconciled or deletion could not be reserved.");
+}
+
 export async function markStorageObjectsDeleted(
   admin: SupabaseClient,
   storageAccountId: string,
