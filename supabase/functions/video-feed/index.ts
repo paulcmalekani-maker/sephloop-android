@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
-import { S3Client, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
+import { GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
+import { getStorageConnection } from "../_shared/b2-storage.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,14 +11,6 @@ const corsHeaders = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-function getStorageClient(): S3Client | null {
-  const endpoint = Deno.env.get("B2_ENDPOINT");
-  const region = Deno.env.get("B2_REGION");
-  const accessKeyId = Deno.env.get("B2_KEY_ID");
-  const secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
-  if (!endpoint || !region || !accessKeyId || !secretAccessKey) return null;
-  return new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
-}
 
 type Cursor = {
   mode: string;
@@ -59,6 +52,12 @@ Deno.serve(async (request) => {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) return json(401, { error: "unauthorized" });
 
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceRoleKey) return json(503, { error: "server_not_configured" });
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
     const body = await request.json();
     const mode = String(body.mode ?? "for_you");
     const allowedModes = ["for_you", "following", "friends", "trending", "profile", "saved"];
@@ -91,7 +90,7 @@ Deno.serve(async (request) => {
       }
     }
 
-    const videoColumns = "id,user_id,caption,storage_key,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at,sound_id";
+    const videoColumns = "id,user_id,caption,storage_key,storage_account_id,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at,sound_id";
     let page: Record<string, unknown>[] = [];
     let hasMore = false;
     let nextCursor: string | null = null;
@@ -203,29 +202,37 @@ Deno.serve(async (request) => {
     if (creatorsError) throw creatorsError;
     const creatorMap = new Map((creators ?? []).map((creator: { id: string }) => [creator.id, creator]));
 
-    const s3 = getStorageClient();
-    const bucket = Deno.env.get("B2_BUCKET");
     const videos = await Promise.all(page.map(async (video: Record<string, unknown>) => {
       let playbackUrl: string | null = null;
       let thumbnailUrl: string | null = null;
-      if (s3 && bucket && typeof video.playback_storage_key === "string") {
-        playbackUrl = await getSignedUrl(
-          s3,
-          new GetObjectCommand({ Bucket: bucket, Key: video.playback_storage_key }),
-          { expiresIn: 900 },
-        );
-      }
-      if (s3 && bucket && typeof video.thumbnail_storage_key === "string") {
-        thumbnailUrl = await getSignedUrl(
-          s3,
-          new GetObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }),
-          { expiresIn: 900 },
-        );
+      let storageUnavailable = false;
+      try {
+        const accountId = String(video.storage_account_id ?? "");
+        if (!accountId) throw new Error("Video storage location is missing.");
+        const storage = await getStorageConnection(admin, accountId);
+        if (typeof video.playback_storage_key === "string") {
+          playbackUrl = await getSignedUrl(
+            storage.client,
+            new GetObjectCommand({ Bucket: storage.bucket, Key: video.playback_storage_key }),
+            { expiresIn: 900 },
+          );
+        }
+        if (typeof video.thumbnail_storage_key === "string") {
+          thumbnailUrl = await getSignedUrl(
+            storage.client,
+            new GetObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
+            { expiresIn: 900 },
+          );
+        }
+      } catch (storageError) {
+        storageUnavailable = true;
+        console.error("video storage signing failed", video.id, storageError);
       }
       return {
         ...video,
         playback_url: playbackUrl,
         thumbnail_url: thumbnailUrl,
+        storage_unavailable: storageUnavailable,
         creator: creatorMap.get(video.user_id as string) ?? null,
       };
     }));
