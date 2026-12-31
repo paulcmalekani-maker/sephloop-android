@@ -299,6 +299,7 @@ Deno.serve(async (request) => {
         if (error) throw error;
         const { error: notificationError } = await admin.from("live_notifications").upsert({
           user_id: target, actor_id: user.id, stream_id: streamId, kind: "moderator_added",
+          read_at: null, created_at: new Date().toISOString(),
         }, { onConflict: "user_id,stream_id,kind,actor_id" });
         if (notificationError) console.warn("moderator notification record failed", notificationError);
         await sendLivePush(admin, [target], {
