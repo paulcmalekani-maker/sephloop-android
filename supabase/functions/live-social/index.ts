@@ -77,6 +77,7 @@ Deno.serve(async (request) => {
     if (action === "list_comments") {
       const stream = await getStream();
       if (!await canView(stream)) return reply(403, { error: "live_stream_private" });
+      await rejectIfBanned();
       const { data, error } = await admin.from("live_comments")
         .select("id,user_id,body,created_at").eq("stream_id", streamId)
         .eq("is_hidden", false).order("created_at", { ascending: true }).limit(100);
@@ -136,13 +137,18 @@ Deno.serve(async (request) => {
       if (stream.status !== "live" || stream.host_id === user.id) return reply(409, { error: "guest_request_unavailable" });
       if (!await canView(stream)) return reply(403, { error: "live_stream_private" });
       await rejectIfBanned();
+      const { data: existingRequest, error: existingError } = await admin.from("live_guest_requests")
+        .select("status").eq("stream_id", streamId).eq("guest_id", user.id).maybeSingle();
+      if (existingError) throw existingError;
+      if (existingRequest?.status === "approved") return reply(409, { error: "guest_already_approved" });
       const { data, error } = await admin.from("live_guest_requests").upsert({
         stream_id: streamId, guest_id: user.id, status: "pending", updated_at: new Date().toISOString(),
       }, { onConflict: "stream_id,guest_id" }).select("id,status,created_at").single();
       if (error) throw error;
-      await admin.from("live_notifications").upsert({
+      const { error: notificationError } = await admin.from("live_notifications").upsert({
         user_id: stream.host_id, actor_id: user.id, stream_id: streamId, kind: "guest_request",
       }, { onConflict: "user_id,stream_id,kind" });
+      if (notificationError) console.error("guest request notification failed", notificationError);
       return reply(200, { request: data });
     }
 
