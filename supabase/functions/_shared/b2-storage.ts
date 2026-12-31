@@ -52,8 +52,10 @@ export async function getStorageConnection(
   if (!data) throw new Error("The video's storage account no longer exists.");
 
   const account = data as StorageAccount;
-  if (!account.enabled || account.health_status !== "healthy") {
-    throw new Error("The video's storage account is currently unavailable.");
+  // Health status controls new allocations, not access to existing objects.
+  // Existing videos must remain addressable while an account is degraded or recovering.
+  if (!account.enabled) {
+    throw new Error("The video's storage account is disabled for access.");
   }
 
   const prefix = account.credential_prefix;
