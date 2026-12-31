@@ -75,9 +75,9 @@ Deno.serve(async (request) => {
     const streamId = String(body?.stream_id ?? body?.replay_id ?? "");
     if (action === "list_my_replays") {
       const { data, error } = await admin.from("live_replays")
-        .select("id,stream_id,size_bytes,duration_ms,created_at,ready_at")
-        .eq("host_id", user.id).eq("status", "ready")
-        .order("ready_at", { ascending: false }).limit(50);
+        .select("id,stream_id,status,size_bytes,duration_ms,created_at,ready_at")
+        .eq("host_id", user.id)
+        .order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
       return reply(200, { replays: data ?? [] });
     }
