@@ -10,7 +10,7 @@ create table if not exists public.storage_accounts (
   endpoint text,
   region text,
   bucket text,
-  credential_prefix text not null
+  credential_prefix text not null unique
     check (credential_prefix ~ '^[A-Z][A-Z0-9_]{1,50}$'),
   provider_authorized boolean not null default false,
   is_primary boolean not null default false,
@@ -32,7 +32,14 @@ create table if not exists public.storage_accounts (
   updated_at timestamptz not null default now(),
   check (not allocation_enabled or enabled),
   check (not allocation_enabled or provider_authorized),
-  check (not is_primary or enabled)
+  check (not is_primary or enabled),
+  check (is_primary or (
+    endpoint like 'https://%'
+    and nullif(region, '') is not null
+    and nullif(bucket, '') is not null
+  )),
+  check (is_primary or credential_prefix <> 'B2'),
+  check (is_primary or not allocation_enabled or allocation_limit_bytes is not null)
 );
 
 create unique index if not exists storage_accounts_one_primary_idx
