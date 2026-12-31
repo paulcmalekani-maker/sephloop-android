@@ -700,6 +700,11 @@ begin
     raise exception 'storage_reconciliation_not_active';
   end if;
 
+  update public.storage_accounts
+  set reconciliation_started_at = now(),
+      updated_at = now()
+  where id = p_storage_account_id;
+
   for v_object in
     select value from jsonb_array_elements(coalesce(p_objects, '[]'::jsonb))
   loop
