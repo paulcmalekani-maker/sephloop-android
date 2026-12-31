@@ -1,4 +1,5 @@
 package com.sephloop.app.discover
+import io.github.jan.supabase.auth.auth
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
