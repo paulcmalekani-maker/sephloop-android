@@ -394,7 +394,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,upload_completed_at,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
