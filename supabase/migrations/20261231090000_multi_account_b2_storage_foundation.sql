@@ -511,6 +511,42 @@ begin
 end;
 $$;
 
+create or replace function public.mark_b2_storage_objects_pending_delete(
+  p_storage_account_id uuid,
+  p_object_keys text[]
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_reconciling boolean;
+begin
+  if p_object_keys is null or cardinality(p_object_keys) = 0 then
+    return;
+  end if;
+
+  select reconciliation_in_progress
+  into v_reconciling
+  from public.storage_accounts
+  where id = p_storage_account_id
+  for update;
+  if not found then
+    raise exception 'storage_account_not_found';
+  end if;
+  if v_reconciling then
+    raise exception 'storage_reconciliation_in_progress';
+  end if;
+
+  update public.storage_objects
+  set status = 'pending_delete', updated_at = now()
+  where storage_account_id = p_storage_account_id
+    and object_key = any(p_object_keys)
+    and status in ('present','pending_delete');
+end;
+$$;
+
 create or replace function public.mark_b2_storage_objects_deleted(
   p_storage_account_id uuid,
   p_object_keys text[],
@@ -525,6 +561,7 @@ declare
   v_inventory_removed bigint := 0;
   v_removed_bytes bigint := 0;
   v_usage_reconciled boolean := false;
+  v_reconciling boolean := false;
 begin
   if p_object_keys is null or cardinality(p_object_keys) = 0 then
     return;
@@ -533,13 +570,16 @@ begin
     raise exception 'invalid_removed_storage_bytes';
   end if;
 
-  select (usage_reconciled_at is not null)
-  into v_usage_reconciled
+  select (usage_reconciled_at is not null), reconciliation_in_progress
+  into v_usage_reconciled, v_reconciling
   from public.storage_accounts
   where id = p_storage_account_id
   for update;
   if not found then
     raise exception 'storage_account_not_found';
+  end if;
+  if v_reconciling then
+    raise exception 'storage_reconciliation_in_progress';
   end if;
 
   with changed as (
@@ -591,7 +631,6 @@ begin
     select 1 from public.storage_reservations r
     where r.storage_account_id = p_storage_account_id
       and r.status = 'reserved'
-      and r.expires_at > now()
   ) then
     raise exception 'storage_upload_reservations_pending';
   end if;
@@ -604,6 +643,14 @@ begin
       and j.status = 'processing'
   ) then
     raise exception 'storage_processing_jobs_pending';
+  end if;
+
+  if exists (
+    select 1 from public.storage_objects o
+    where o.storage_account_id = p_storage_account_id
+      and o.status = 'pending_delete'
+  ) then
+    raise exception 'storage_deletions_pending';
   end if;
 
   update public.storage_accounts
@@ -841,6 +888,7 @@ revoke all on function public.reserve_b2_storage(bigint, uuid, timestamptz) from
 revoke all on function public.finalize_b2_storage_reservation(uuid, bigint, jsonb) from public, anon, authenticated;
 revoke all on function public.release_b2_storage_reservation(uuid, boolean) from public, anon, authenticated;
 revoke all on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) from public, anon, authenticated;
+revoke all on function public.mark_b2_storage_objects_pending_delete(uuid, text[]) from public, anon, authenticated;
 revoke all on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) from public, anon, authenticated;
 revoke all on function public.begin_b2_storage_reconciliation(uuid) from public, anon, authenticated;
 revoke all on function public.record_b2_storage_objects_batch(uuid, jsonb) from public, anon, authenticated;
@@ -853,6 +901,7 @@ grant execute on function public.reserve_b2_storage(bigint, uuid, timestamptz) t
 grant execute on function public.finalize_b2_storage_reservation(uuid, bigint, jsonb) to service_role;
 grant execute on function public.release_b2_storage_reservation(uuid, boolean) to service_role;
 grant execute on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) to service_role;
+grant execute on function public.mark_b2_storage_objects_pending_delete(uuid, text[]) to service_role;
 grant execute on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) to service_role;
 grant execute on function public.begin_b2_storage_reconciliation(uuid) to service_role;
 grant execute on function public.record_b2_storage_objects_batch(uuid, jsonb) to service_role;
