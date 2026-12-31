@@ -67,10 +67,47 @@ Deno.serve(async (request) => {
     if (action === "list_live") {
       const staleCutoff = new Date(Date.now() - 90_000).toISOString();
       const now = new Date().toISOString();
-      const { error: expireError } = await admin.from("live_streams")
-        .update({ status: "ended", ended_at: now, participant_count: 0 })
-        .eq("status", "live").lt("last_heartbeat_at", staleCutoff);
-      if (expireError) throw expireError;
+      const { data: staleStreams, error: staleError } = await admin.from("live_streams")
+        .select("id").eq("status", "live").lt("last_heartbeat_at", staleCutoff);
+      if (staleError) throw staleError;
+      const staleIds = (staleStreams ?? []).map((stream: any) => stream.id);
+      if (staleIds.length) {
+        const { error: expireError } = await admin.from("live_streams")
+          .update({ status: "ended", ended_at: now, participant_count: 0 })
+          .in("id", staleIds).eq("status", "live");
+        if (expireError) throw expireError;
+        const { error: participantsError } = await admin.from("live_stream_participants")
+          .update({ left_at: now, last_seen_at: now })
+          .in("stream_id", staleIds).is("left_at", null);
+        if (participantsError) throw participantsError;
+
+        const { data: staleReplays, error: replayError } = await admin.from("live_replays")
+          .select("id,egress_id").in("stream_id", staleIds).eq("status", "recording");
+        if (replayError) {
+          console.warn("could not load stale LIVE recordings for cleanup", replayError);
+        } else if (staleReplays?.length && Deno.env.get("LIVEKIT_URL") &&
+          Deno.env.get("LIVEKIT_API_KEY") && Deno.env.get("LIVEKIT_API_SECRET")) {
+          try {
+            const config = liveKitConfig();
+            const egress = new EgressClient(
+              config.url.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:"),
+              config.key,
+              config.secret,
+            );
+            for (const replay of staleReplays) {
+              if (!replay.egress_id) continue;
+              try {
+                await egress.stopEgress(replay.egress_id);
+                await admin.from("live_replays").update({ status: "processing" }).eq("id", replay.id);
+              } catch (stopError) {
+                console.warn("could not stop stale LIVE replay egress", stopError);
+              }
+            }
+          } catch (cleanupError) {
+            console.warn("stale LIVE replay cleanup unavailable", cleanupError);
+          }
+        }
+      }
       const { data, error } = await admin.from("live_streams")
         .select("id,host_id,title,description,participant_count,created_at,visibility")
         .eq("status", "live").in("visibility", ["public", "followers"]).order("created_at", { ascending: false }).limit(50);
