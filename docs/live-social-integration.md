@@ -13,6 +13,8 @@ The integration branch extends the existing `live_streams` and `live_stream_part
 - Host/moderator support in the backend for guest request review, comment hiding and user bans.
 - Live reports and durable notification event records for followed creators, guest requests, guest approvals and moderator additions.
 - Firebase Cloud Messaging delivery for creator-live, guest-request, guest-approved and moderator-added events, reusing the existing `FCM_SERVICE_ACCOUNT_JSON` and `device_push_tokens` setup. Invalid/unregistered device tokens are cleaned up. Push delivery is best-effort; the database notification event remains the durable record.
+- Live activity notifications appear in the existing Inbox → Activity screen, with LIVE filtering and read/mark-all-read controls.
+- Tapping a LIVE push notification or its inbox activity entry opens the corresponding stream.
 - Android live chat, reaction controls, guest-seat request and host approval controls, host comment hiding and bans, moderator assignment, slow-mode settings, symbolic gifts and live reporting.
 - `sephloop://live/{stream-id}` deep links that open the requested stream after the signed-in session is ready.
 
