@@ -86,7 +86,7 @@ create table if not exists public.live_notifications (
   kind text not null check (kind in ('creator_live','guest_request','guest_approved','moderator_added')),
   read_at timestamptz,
   created_at timestamptz not null default now(),
-  unique (user_id, stream_id, kind)
+  unique (user_id, stream_id, kind, actor_id)
 );
 create index if not exists live_notifications_user_created_idx
   on public.live_notifications(user_id, created_at desc);
