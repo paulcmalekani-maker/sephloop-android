@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out main
+      - name: Check out selected branch
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
@@ -46,6 +46,7 @@ jobs:
       - name: Type-check storage Edge Functions and shared helper
         run: |
           deno check --all supabase/functions/_shared/b2-storage.ts
+          deno check --all supabase/functions/_shared/live-push.ts
           deno check --all supabase/functions/video-upload/index.ts
           deno check --all supabase/functions/video-feed/index.ts
           deno check --all supabase/functions/sound-library/index.ts
