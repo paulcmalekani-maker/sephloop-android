@@ -34,8 +34,11 @@ create table if not exists public.storage_accounts (
   check (not allocation_enabled or provider_authorized),
   check (not is_primary or enabled),
   check (is_primary or (
-    endpoint like 'https://%'
+    endpoint is not null
+    and endpoint like 'https://%'
+    and region is not null
     and nullif(region, '') is not null
+    and bucket is not null
     and nullif(bucket, '') is not null
   )),
   check (is_primary or credential_prefix <> 'B2'),
