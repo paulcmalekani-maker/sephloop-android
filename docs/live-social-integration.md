@@ -5,9 +5,9 @@ The integration branch extends the canonical `live_streams` and `live_stream_par
 ## Included in this integration
 
 - Public, followers-only and private stream visibility, with discovery filtering and server-side join authorization.
-- Guest-seat requests, host approval/decline and a concurrency-safe guest capacity check. Approvals are rejected once a stream has ended.
+- Guest-seat requests, host approval/decline and a concurrency-safe guest capacity check. Approvals are rejected once a stream has ended, and a guest leaving releases their approved seat.
 - Approved guests receive LiveKit publishing tokens; viewers remain receive-only. Hosts and moderators can mute approved guests.
-- Authenticated live comments with configurable slow mode, delivered through private Supabase Realtime Broadcast channels with per-stream authorization.
+- Authenticated live comments with configurable slow mode, delivered through private Supabase Realtime Broadcast channels with per-stream authorization. New comments, reactions and symbolic gifts are broadcast to active viewers in real time.
 - Emoji reactions and symbolic gift events. Gifts are non-monetary and do not represent cash, redeemable value or a creator balance.
 - Host/moderator support for guest request review, comment hiding, ban/unban, moderator roster management and moderator removal.
 - Live reports and durable notification event records for followed creators, guest requests, guest approvals and moderator additions.
@@ -39,8 +39,8 @@ Symbolic gifts and engagement events may remain, but they must not imply that us
 - `live-social`, `live-streams` and `live-replays` verify the caller with `auth.getUser()` before using the service-role client.
 - Social tables have RLS enabled and no direct `anon` or `authenticated` table privileges. Reads and writes go through authenticated Edge Functions.
 - The guest-seat approval RPC is executable only by `service_role`; it serializes approvals with a transaction advisory lock, enforces the configured seat limit and verifies that the stream is still live.
-- LiveKit tokens are issued only by `live-streams`. Viewer tokens cannot publish. Approved, unmuted guest tokens can publish.
-- Replay Egress API calls use a server-side token with the `roomRecord` grant. B2 credentials remain server-side.
+- LiveKit tokens are issued only by `live-streams`. Viewer tokens cannot publish. Approved, unmuted guest tokens can publish. Muting, removing or banning a guest first revokes their active participant publishing permission and disconnects them; join-token TTL is 10 minutes.
+- Replay Egress API calls use a server-side token with the `roomRecord` grant. B2 credentials remain server-side. Replay capacity reservations last six hours; LiveKit Cloud file Egress has a three-hour limit, and `EGRESS_LIMIT_REACHED` is treated as a completed recording whose B2 object must still be verified. Signed playback URLs last six hours so long replays can play without expiring mid-session.
 - The Realtime migration authorizes private LIVE Broadcast subscriptions through `realtime.messages` RLS. Before enabling this feature, disable **Allow public access** in the Supabase Dashboard under Realtime settings; private-channel authorization is not enforced while public access is allowed.
 
 ## Migration and deployment order
@@ -59,7 +59,7 @@ Required existing secrets/configuration include the LiveKit URL, API key and API
 
 ## Validation status
 
-Static review has identified and corrected replay synchronization control flow, replay recovery, stale-stream Egress cleanup, Realtime collector startup ordering, and notification preference map typing.
+Static review has identified and corrected replay synchronization control flow, replay recovery and upload grace handling, stale-stream Egress cleanup, guest seat release, moderation permission revocation, per-actor notification deduplication, latest-comment pagination, real-time reaction/gift delivery, Realtime collector startup ordering, and notification preference map typing.
 
 The integration has **not yet passed automated validation**:
 
