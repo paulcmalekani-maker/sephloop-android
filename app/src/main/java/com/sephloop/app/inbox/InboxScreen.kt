@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -615,8 +617,117 @@ private fun DirectChatScreen(
     DisposableEffect(Unit) { onDispose { runCatching { audioRecorder?.stop() }; audioRecorder?.release() } }
     var menu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<String?>(null) }
+    val dmRepository = remember { DirectMessageRepository() }
+    val chatScope = rememberCoroutineScope()
+    var showGroupInfo by remember { mutableStateOf(false) }
+    var groupNameInput by remember(conversation.id) { mutableStateOf(conversation.otherProfile.displayName ?: conversation.otherProfile.username) }
+    var groupMembers by remember { mutableStateOf<List<DmGroupMember>>(emptyList()) }
+    var groupSearch by remember { mutableStateOf("") }
+    var groupSearchResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var groupBusy by remember { mutableStateOf(false) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+    var myGroupRole by remember { mutableStateOf("member") }
+    LaunchedEffect(groupSearch, showGroupInfo) {
+        val query = groupSearch.trim()
+        if (!showGroupInfo || query.isBlank()) groupSearchResults = emptyList()
+        else {
+            kotlinx.coroutines.delay(250)
+            runCatching { dmRepository.searchCreators(query) }.onSuccess { groupSearchResults = it }
+                .onFailure { groupError = it.message }
+        }
+    }
     val pendingRequest = conversation.status == "pending" && conversation.requestedBy != currentUserId
     val waiting = conversation.status == "pending" && conversation.requestedBy == currentUserId
+
+    if (showGroupInfo && conversation.isGroup) {
+        AlertDialog(
+            onDismissRequest = { showGroupInfo = false; groupError = null; groupSearch = "" },
+            title = { Text("Group information") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (myGroupRole == "owner" || myGroupRole == "admin") {
+                        OutlinedTextField(
+                            value = groupNameInput,
+                            onValueChange = { groupNameInput = it.take(60) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Group name") }
+                        )
+                        Button(
+                            enabled = groupNameInput.isNotBlank() && !groupBusy,
+                            onClick = {
+                                chatScope.launch {
+                                    groupBusy = true
+                                    runCatching { dmRepository.renameGroup(conversation.id, groupNameInput.trim()) }
+                                        .onSuccess { groupError = "Group name updated." }
+                                        .onFailure { groupError = it.message ?: "Could not rename group." }
+                                    groupBusy = false
+                                }
+                            }
+                        ) { Text("Save group name") }
+                        OutlinedTextField(
+                            value = groupSearch, onValueChange = { groupSearch = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Add members") }
+                        )
+                        groupSearchResults.filterNot { candidate -> groupMembers.any { it.userId == candidate.id } }.forEach { candidate ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("@${candidate.username}", modifier = Modifier.weight(1f))
+                                TextButton(enabled = !groupBusy && groupMembers.size < 50, onClick = {
+                                    chatScope.launch {
+                                        groupBusy = true
+                                        runCatching { dmRepository.addGroupMember(conversation.id, candidate.id) }
+                                            .onSuccess {
+                                                groupSearch = ""
+                                                runCatching { dmRepository.groupDetails(conversation.id) }.onSuccess { (_, members) -> groupMembers = members }
+                                            }.onFailure { groupError = it.message ?: "Could not add member." }
+                                        groupBusy = false
+                                    }
+                                }) { Text("Add") }
+                            }
+                        }
+                    }
+                    Text("Members (${groupMembers.size}/50)", fontWeight = FontWeight.SemiBold)
+                    groupMembers.forEach { member ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.profile.displayName ?: member.profile.username)
+                                Text("@${member.profile.username} · ${member.role}", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if ((myGroupRole == "owner" || myGroupRole == "admin") && member.userId != currentUserId && member.role != "owner") {
+                                TextButton(enabled = !groupBusy, onClick = {
+                                    chatScope.launch {
+                                        groupBusy = true
+                                        runCatching { dmRepository.removeGroupMember(conversation.id, member.userId) }
+                                            .onSuccess { groupMembers = groupMembers.filterNot { it.userId == member.userId } }
+                                            .onFailure { groupError = it.message ?: "Could not remove member." }
+                                        groupBusy = false
+                                    }
+                                }) { Text("Remove") }
+                            }
+                        }
+                    }
+                    if (myGroupRole != "owner") {
+                        TextButton(enabled = !groupBusy, onClick = {
+                            chatScope.launch {
+                                groupBusy = true
+                                runCatching { dmRepository.removeGroupMember(conversation.id, currentUserId) }
+                                    .onSuccess { showGroupInfo = false; onBack() }
+                                    .onFailure { groupError = it.message ?: "Could not leave group." }
+                                groupBusy = false
+                            }
+                        }) { Text("Leave group", color = MaterialTheme.colorScheme.error) }
+                    }
+                    if (groupBusy) CircularProgressIndicator()
+                    groupError?.let { Text(it, color = if (it.contains("updated")) InboxAccent else MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGroupInfo = false; groupError = null; groupSearch = "" }) { Text("Done") } }
+        )
+    }
     Column(Modifier.fillMaxSize().background(InboxBg)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
@@ -633,6 +744,19 @@ private fun DirectChatScreen(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (conversation.pinned) "Unpin conversation" else "Pin conversation") }, onClick = { menu = false; onPin() })
                     DropdownMenuItem(text = { Text(if (conversation.muted) "Unmute notifications" else "Mute notifications") }, onClick = { menu = false; onMute() })
+                    if (conversation.isGroup) DropdownMenuItem(text = { Text("Group information") }, onClick = {
+                        menu = false
+                        showGroupInfo = true
+                        chatScope.launch {
+                            groupBusy = true
+                            runCatching { dmRepository.groupDetails(conversation.id) }.onSuccess { (name, members) ->
+                                groupNameInput = name
+                                groupMembers = members
+                                myGroupRole = members.firstOrNull { it.userId == currentUserId }?.role ?: "member"
+                            }.onFailure { groupError = it.message ?: "Could not load group details." }
+                            groupBusy = false
+                        }
+                    })
                     if (!conversation.isGroup) DropdownMenuItem(text = { Text("Report account") }, onClick = { menu = false; onReport() })
                     DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { menu = false; onDeleteConversation() })
                 }
