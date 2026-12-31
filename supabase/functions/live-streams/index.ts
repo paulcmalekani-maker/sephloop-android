@@ -78,7 +78,7 @@ Deno.serve(async (request) => {
       const config = liveKitConfig();
       const roomName = `sephloop-${crypto.randomUUID()}`;
       const { data: stream, error } = await admin.from("live_streams").insert({
-        host_id: user.id, room_name: roomName, title, description, status: "live",
+        host_id: user.id, room_name: roomName, title, description, status: "live", participant_count: 1,
       }).select("id,host_id,title,description,participant_count,created_at").single();
       if (error || !stream) throw error ?? new Error("stream_create_failed");
       const { error: participantError } = await admin.from("live_stream_participants").upsert({
