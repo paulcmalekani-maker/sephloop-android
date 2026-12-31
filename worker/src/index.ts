@@ -45,7 +45,7 @@ type StorageAccount = {
   reconciliation_in_progress?: boolean;
 };
 
-type StorageConnection = { client: S3Client; bucket: string };
+type StorageConnection = { client: S3Client; bucket: string; reconciliationInProgress: boolean };
 
 const required = (name: string): string => {
   const value = process.env[name];
@@ -80,8 +80,6 @@ async function supabase<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 async function getStorageConnection(storageAccountId: string): Promise<StorageConnection> {
   const cached = storageClients.get(storageAccountId);
-  if (cached) return cached;
-
   const rows = await supabase<StorageAccount[]>(
     `storage_accounts?id=eq.${encodeURIComponent(storageAccountId)}&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled`,
   );
@@ -107,7 +105,8 @@ async function getStorageConnection(storageAccountId: string): Promise<StorageCo
 
   const connection = {
     bucket,
-    client: new S3Client({
+    reconciliationInProgress: account.reconciliation_in_progress === true,
+    client: cached?.client ?? new S3Client({
       region,
       endpoint,
       forcePathStyle: true,
@@ -650,6 +649,7 @@ async function cleanupExpiredUploads(): Promise<void> {
   for (const video of expired) {
     try {
       const storage = await getStorageConnection(video.storage_account_id);
+      if (storage.reconciliationInProgress) continue;
       const keys = [...new Set([video.storage_key, video.thumbnail_storage_key].filter(
         (key): key is string => typeof key === "string" && key.length > 0,
       ))];
