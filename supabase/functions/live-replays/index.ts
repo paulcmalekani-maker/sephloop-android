@@ -242,7 +242,7 @@ Deno.serve(async (request) => {
         const statusCode = (headError as any)?.$metadata?.httpStatusCode;
         if (statusCode !== 404) throw headError;
         const processingSince = Date.parse(replay.updated_at ?? replay.started_at ?? "");
-        const uploadGraceMs = 15 * 60 * 1000;
+        const uploadGraceMs = 30 * 60 * 1000;
         if (replay.status === "recording") {
           const { error: processingError } = await admin.from("live_replays").update({
             status: "processing", updated_at: new Date().toISOString(),
