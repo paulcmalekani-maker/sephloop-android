@@ -87,6 +87,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -> Unit = {}) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
