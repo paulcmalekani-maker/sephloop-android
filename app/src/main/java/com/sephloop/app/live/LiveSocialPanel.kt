@@ -56,12 +56,20 @@ private data class LiveGuestRequest(
     val isMuted: Boolean
 )
 
+private data class LiveEngagementEvent(
+    val id: String,
+    val userId: String,
+    val description: String,
+    val createdAt: String
+)
+
 @Composable
 fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean) {
     val canModerate = isHost || isModerator
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
     var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
+    var engagement by remember(streamId) { mutableStateOf<List<LiveEngagementEvent>>(emptyList()) }
     var guestRequests by remember(streamId) { mutableStateOf<List<LiveGuestRequest>>(emptyList()) }
     var bannedUsers by remember(streamId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var moderators by remember(streamId) { mutableStateOf<List<String>>(emptyList()) }
@@ -138,8 +146,40 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         val channel = supabase.channel("live:$streamId") { isPrivate = true }
         val newComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_comment")
         val hiddenComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "comment_hidden")
+        val newReactions = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_reaction")
+        val newGifts = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_gift")
         val commentJob = launch { newComments.collect { refresh() } }
         val hiddenJob = launch { hiddenComments.collect { refresh() } }
+        val reactionJob = launch {
+            newReactions.collect { event ->
+                val id = event["id"]?.jsonPrimitive?.content.orEmpty()
+                val userId = event["user_id"]?.jsonPrimitive?.content.orEmpty()
+                val emoji = event["emoji"]?.jsonPrimitive?.content.orEmpty()
+                val createdAt = event["created_at"]?.jsonPrimitive?.content.orEmpty()
+                if (id.isNotBlank()) {
+                    engagement = (engagement + LiveEngagementEvent(id, userId, "reacted with $emoji", createdAt)).takeLast(20)
+                }
+            }
+        }
+        val giftJob = launch {
+            newGifts.collect { event ->
+                val id = event["id"]?.jsonPrimitive?.content.orEmpty()
+                val userId = event["user_id"]?.jsonPrimitive?.content.orEmpty()
+                val giftCode = event["gift_code"]?.jsonPrimitive?.content.orEmpty()
+                val createdAt = event["created_at"]?.jsonPrimitive?.content.orEmpty()
+                val gift = when (giftCode) {
+                    "heart" -> "❤️"
+                    "flower" -> "🌸"
+                    "star" -> "⭐"
+                    "fire" -> "🔥"
+                    "crown" -> "👑"
+                    else -> "🎁"
+                }
+                if (id.isNotBlank()) {
+                    engagement = (engagement + LiveEngagementEvent(id, userId, "sent $gift gift", createdAt)).takeLast(20)
+                }
+            }
+        }
         try {
             supabase.realtime.connect()
             channel.subscribe(blockUntilSubscribed = true)
@@ -150,6 +190,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         } finally {
             commentJob.cancel()
             hiddenJob.cancel()
+            reactionJob.cancel()
+            giftJob.cancel()
             runCatching { supabase.realtime.removeChannel(channel) }
         }
     }
@@ -234,6 +276,13 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                             }
                         }
                     }
+                }
+                items(engagement, key = { "engagement-" + it.id }) { event ->
+                    Text(
+                        text = "${event.userId.take(8)} ${event.description}",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
                 if (comments.isEmpty()) item {
                     Text("Be the first to say something.", color = MaterialTheme.colorScheme.onSurfaceVariant,
