@@ -127,7 +127,7 @@ class DirectMessageRepository {
         return result["conversation_id"]?.jsonPrimitive?.content ?: error("Could not create group.")
     }
 
-    suspend fun groupDetails(conversationId: String): Pair<String, List<DmGroupMember>> {
+    suspend fun groupDetails(conversationId: String): Triple<String, String?, List<DmGroupMember>> {
         val result = gateway.invoke("direct-messages", payload("group_details") { put("conversation_id", conversationId) })
         val groupName = result["group"]?.jsonObject?.string("group_name") ?: "Group"
         val members = result["members"]?.jsonArray?.mapNotNull { value ->
@@ -135,7 +135,20 @@ class DirectMessageRepository {
             val profile = profile(item["profile"]?.jsonObject) ?: return@mapNotNull null
             DmGroupMember(item.string("user_id") ?: profile.id, item.string("role") ?: "member", profile)
         } ?: emptyList()
-        return groupName to members
+        return Triple(groupName, result["group"]?.jsonObject?.string("group_avatar_url"), members)
+    }
+
+    suspend fun uploadGroupAvatar(conversationId: String, bytes: ByteArray, mimeType: String = "image/jpeg"): String {
+        require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "Group avatar must be under 5 MB." }
+        require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPEG, PNG or WebP image." }
+        val path = conversationId + "/" + java.util.UUID.randomUUID() + ".jpg"
+        SupabaseClientProvider.client.storage.from("dm-group-media").upload(path, bytes) {
+            contentType = io.ktor.http.ContentType.parse(mimeType)
+        }
+        val result = gateway.invoke("direct-messages", payload("set_group_avatar") {
+            put("conversation_id", conversationId); put("media_path", path)
+        })
+        return result["avatar_url"]?.jsonPrimitive?.content ?: error("Group avatar URL was not returned.")
     }
 
     suspend fun renameGroup(conversationId: String, name: String) {
