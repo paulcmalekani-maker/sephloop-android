@@ -51,7 +51,7 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 
 @Composable
-fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
+fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit = {}) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -96,7 +96,10 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit) {
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Discover creators", style = MaterialTheme.typography.headlineMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Discover creators", style = MaterialTheme.typography.headlineMedium)
+            androidx.compose.material3.Button(onClick = onOpenLive) { Text("● LIVE") }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
