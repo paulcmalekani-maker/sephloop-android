@@ -26,6 +26,7 @@ type Video = {
   file_size_bytes: number;
   duration_seconds: number;
   sound_id: string | null;
+  thumbnail_storage_key: string | null;
 };
 
 const required = (name: string): string => {
@@ -78,7 +79,7 @@ async function claimJob(): Promise<Job | null> {
 
 async function getVideo(videoId: string): Promise<Video> {
   const rows = await supabase<Video[]>(
-    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id`,
+    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id,thumbnail_storage_key`,
   );
   if (!rows.length) throw new Error(`Video ${videoId} was not found.`);
   return rows[0];
@@ -291,8 +292,26 @@ async function processVideoJob(job: Job): Promise<void> {
     await runFfmpeg(["-y", "-i", source, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "3", thumbnail]);
 
     await uploadFile(output, playbackKey, "video/mp4", maxInputBytes);
-    await uploadFile(thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
-    await complete(video.id, playbackKey, thumbnailKey);
+
+    // A creator-selected cover is uploaded before processing starts. Never replace it
+    // with the automatically generated fallback thumbnail.
+    let publishedThumbnailKey = thumbnailKey;
+    if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
+      const customCover = await s3.send(new HeadObjectCommand({
+        Bucket: bucket,
+        Key: video.thumbnail_storage_key,
+      }));
+      if (!Number.isSafeInteger(Number(customCover.ContentLength)) ||
+          Number(customCover.ContentLength) < 1 ||
+          Number(customCover.ContentLength) > 5 * 1024 * 1024 ||
+          (customCover.ContentType ?? "").toLowerCase() !== "image/jpeg") {
+        throw new Error("The creator-selected cover is missing or invalid.");
+      }
+      publishedThumbnailKey = video.thumbnail_storage_key;
+    } else {
+      await uploadFile(thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
+    }
+    await complete(video.id, playbackKey, publishedThumbnailKey);
     process.stdout.write("Published video " + video.id + (outputAudioKey ? " with sound " + outputAudioKey : "") + "\n");
   } finally {
     await rm(work, { recursive: true, force: true });
