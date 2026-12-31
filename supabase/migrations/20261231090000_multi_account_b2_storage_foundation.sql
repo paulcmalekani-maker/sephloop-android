@@ -347,6 +347,19 @@ begin
     raise exception 'storage_reservation_not_found';
   end if;
   if v_reservation.status = 'committed' then
+    -- A client may retry completion after the reservation committed but before
+    -- the video row was updated. Reconcile object sizes without charging twice.
+    for v_object in select value from jsonb_array_elements(coalesce(p_objects, '[]'::jsonb))
+    loop
+      perform public.record_b2_storage_object(
+        v_reservation.storage_account_id,
+        v_object ->> 'object_key',
+        v_object ->> 'object_kind',
+        nullif(v_object ->> 'size_bytes', '')::bigint,
+        nullif(v_object ->> 'content_type', ''),
+        v_reservation.video_id
+      );
+    end loop;
     return;
   end if;
   if v_reservation.status <> 'reserved' then
@@ -779,32 +792,6 @@ begin
 end;
 $$;
 
-create or replace function public.reconcile_b2_storage_usage(
-  p_storage_account_id uuid,
-  p_actual_bytes bigint
-)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
-begin
-  if p_actual_bytes is null or p_actual_bytes < 0 then
-    raise exception 'invalid_reconciled_storage_usage';
-  end if;
-
-  update public.storage_accounts
-  set used_bytes = p_actual_bytes,
-      usage_reconciled_at = now(),
-      updated_at = now()
-  where id = p_storage_account_id;
-
-  if not found then
-    raise exception 'storage_account_not_found';
-  end if;
-end;
-$$;
-
 create or replace function public.expire_b2_storage_reservations()
 returns integer
 language plpgsql
@@ -860,7 +847,6 @@ revoke all on function public.record_b2_storage_objects_batch(uuid, jsonb) from 
 revoke all on function public.finish_b2_storage_reconciliation(uuid, bigint) from public, anon, authenticated;
 revoke all on function public.abort_b2_storage_reconciliation(uuid) from public, anon, authenticated;
 revoke all on function public.abort_stale_b2_storage_reconciliations() from public, anon, authenticated;
-revoke all on function public.reconcile_b2_storage_usage(uuid, bigint) from public, anon, authenticated;
 revoke all on function public.expire_b2_storage_reservations() from public, anon, authenticated;
 
 grant execute on function public.reserve_b2_storage(bigint, uuid, timestamptz) to service_role;
@@ -868,7 +854,6 @@ grant execute on function public.finalize_b2_storage_reservation(uuid, bigint, j
 grant execute on function public.release_b2_storage_reservation(uuid, boolean) to service_role;
 grant execute on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) to service_role;
 grant execute on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) to service_role;
-grant execute on function public.reconcile_b2_storage_usage(uuid, bigint) to service_role;
 grant execute on function public.begin_b2_storage_reconciliation(uuid) to service_role;
 grant execute on function public.record_b2_storage_objects_batch(uuid, jsonb) to service_role;
 grant execute on function public.finish_b2_storage_reconciliation(uuid, bigint) to service_role;
