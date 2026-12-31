@@ -325,7 +325,7 @@ async function processVideoJob(job: Job): Promise<void> {
     let selectedSoundForMix = false;
     if (video.sound_id) {
       const sounds = await supabase<Array<{ id: string; source_video_id: string; audio_storage_key: string; storage_account_id: string }>>(
-        "sounds?id=eq." + encodeURIComponent(video.sound_id) + "&select=id,source_video_id,audio_storage_key",
+        "sounds?id=eq." + encodeURIComponent(video.sound_id) + "&select=id,source_video_id,audio_storage_key,storage_account_id",
       );
       const sound = sounds[0];
       if (!sound) throw new Error("Selected sound is unavailable.");
