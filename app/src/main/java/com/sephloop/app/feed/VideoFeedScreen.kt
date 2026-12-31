@@ -276,6 +276,7 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -> Unit) {
     val context = LocalContext.current
