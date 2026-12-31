@@ -81,7 +81,7 @@ private fun JsonObject.string(key: String): String = this[key]?.jsonPrimitive?.c
 private fun JsonObject.int(key: String): Int = this[key]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
 
 @Composable
-fun LiveHubScreen(onBack: () -> Unit) {
+fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     val context = LocalContext.current
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
@@ -157,6 +157,24 @@ fun LiveHubScreen(onBack: () -> Unit) {
         }
     }
 
+    suspend fun joinStreamById(streamId: String) {
+        busy = true
+        try {
+            val result = gateway.invoke("live-streams", buildJsonObject {
+                put("action", "join_live")
+                put("stream_id", streamId)
+            })
+            val updated = parseStream(result["stream"]!!.jsonObject)
+            connection = LiveConnection(updated, result.string("server_url"), result.string("participant_token"), result.string("role"))
+            error = null
+        } catch (e: Exception) {
+            error = e.message ?: "Could not open this LIVE stream."
+            refreshStreams()
+        } finally {
+            busy = false
+        }
+    }
+
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true) {
             if (pendingHost) scope.launch { startHost() }
@@ -166,7 +184,9 @@ fun LiveHubScreen(onBack: () -> Unit) {
         pendingHost = false
     }
 
-    LaunchedEffect(Unit) { refreshStreams() }
+    LaunchedEffect(initialStreamId) {
+        if (!initialStreamId.isNullOrBlank()) joinStreamById(initialStreamId) else refreshStreams()
+    }
 
     connection?.let { active ->
         LiveRoomScreen(
