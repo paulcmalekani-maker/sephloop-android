@@ -79,7 +79,13 @@ Deno.serve(async (request) => {
       if (error) throw error;
       return data;
     };
-    const canModerate = async (stream: any) => stream.host_id === user.id || await isModerator();
+    const canModerate = async (stream: any) => {
+      if (stream.host_id === user.id) return true;
+      const { data: ban, error } = await admin.from("live_bans").select("user_id")
+        .eq("stream_id", streamId).eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      return !ban && await isModerator();
+    };
     const canView = async (stream: any) => {
       if (stream.host_id === user.id || await isModerator() || await isGuest()) return true;
       if (stream.visibility === "private") return false;
