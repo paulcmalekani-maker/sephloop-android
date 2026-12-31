@@ -1,12 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import {
-  DeleteObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
 } from "npm:@aws-sdk/client-s3@3.850.0";
 import type { HeadObjectCommandOutput } from "npm:@aws-sdk/client-s3@3.850.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
 import {
+  deleteAllStorageObjectVersions,
+  deleteSupersededStorageObjectVersions,
   finalizeStorageReservation,
   getStorageConnection,
   markStorageObjectsDeleted,
@@ -248,10 +249,7 @@ Deno.serve(async (request) => {
         let cleanupComplete = true;
         for (const key of cleanupKeys) {
           try {
-            await storage.client.send(new DeleteObjectCommand({
-              Bucket: storage.bucket,
-              Key: key,
-            }));
+            await deleteAllStorageObjectVersions(storage, key);
           } catch (cleanupError) {
             cleanupComplete = false;
             try {
@@ -308,15 +306,22 @@ Deno.serve(async (request) => {
             coverSize > 5 * 1024 * 1024 ||
             (cover.ContentType ?? "").toLowerCase() !== "image/jpeg") {
           try {
-            await storage.client.send(new DeleteObjectCommand({
-              Bucket: storage.bucket,
-              Key: video.thumbnail_storage_key,
-            }));
+            await deleteAllStorageObjectVersions(storage, video.thumbnail_storage_key);
           } catch (cleanupError) {
             console.error("invalid cover cleanup failed", cleanupError);
           }
           return json(400, { error: "invalid_custom_cover" });
         }
+      }
+
+      // B2 keeps object versions by default. Retain only the verified current
+      // upload version so a retried cover PUT cannot leave hidden billable copies.
+      await deleteSupersededStorageObjectVersions(storage, video.storage_key, sourceObject.VersionId);
+      if (coverSize > 0 && video.thumbnail_storage_key) {
+        const cover = await storage.client.send(
+          new HeadObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
+        );
+        await deleteSupersededStorageObjectVersions(storage, video.thumbnail_storage_key, cover.VersionId);
       }
 
       await finalizeStorageReservation(
@@ -386,9 +391,9 @@ Deno.serve(async (request) => {
       try {
         for (const [accountId, keys] of objectsByAccount) {
           const storage = await getStorageConnection(admin, accountId);
-          await Promise.all(keys.map((key) =>
-            storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: key }))
-          ));
+          for (const key of keys) {
+            await deleteAllStorageObjectVersions(storage, key);
+          }
           await markStorageObjectsDeleted(admin, accountId, keys);
         }
       } catch (deleteError) {
