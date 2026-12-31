@@ -366,7 +366,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             }
         }
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost)
+        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, canRequestGuest = connection.role == "viewer")
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (isHost) {
                 OutlinedButton(onClick = {
