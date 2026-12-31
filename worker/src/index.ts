@@ -562,6 +562,14 @@ async function cleanupExpiredUploads(): Promise<void> {
       );
     }
   }
+
+  // Also release expired reservations whose upload row was never created.
+  // Reservations attached to a still-pending upload are left alone if its B2
+  // objects could not be deleted; the SQL function protects those rows.
+  await supabase<number>("rpc/expire_b2_storage_reservations", {
+    method: "POST",
+    body: "{}",
+  });
 }
 
 async function main(): Promise<void> {
