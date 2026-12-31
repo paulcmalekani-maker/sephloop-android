@@ -1,10 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import {
   DeleteObjectCommand,
-  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
 } from "npm:@aws-sdk/client-s3@3.850.0";
+import type { HeadObjectCommandOutput } from "npm:@aws-sdk/client-s3@3.850.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
 import {
   finalizeStorageReservation,
@@ -202,7 +202,7 @@ Deno.serve(async (request) => {
       }
 
       const storage = await getStorageConnection(admin, video.storage_account_id);
-      let sourceObject;
+      let sourceObject: HeadObjectCommandOutput;
       try {
         sourceObject = await storage.client.send(
           new HeadObjectCommand({ Bucket: storage.bucket, Key: video.storage_key }),
@@ -216,27 +216,45 @@ Deno.serve(async (request) => {
       if (!Number.isSafeInteger(sourceSize) || sourceSize < 1 ||
           sourceSize !== Number(video.file_size_bytes) ||
           sourceMime !== String(video.mime_type).toLowerCase()) {
-        try {
-          await storage.client.send(new DeleteObjectCommand({
-            Bucket: storage.bucket,
-            Key: video.storage_key,
-          }));
-          await releaseStorageReservation(admin, video.storage_reservation_id);
-        } catch (cleanupError) {
-          if (Number.isSafeInteger(sourceSize) && sourceSize > 0) {
-            await recordStorageObject(admin, video.storage_account_id, {
-              object_key: video.storage_key,
-              object_kind: "video_source",
-              size_bytes: sourceSize,
-              content_type: sourceMime || null,
-              video_id: videoId,
-            }).catch((recordError) => console.error("orphan source inventory failed", recordError));
-            await admin.from("storage_objects")
-              .update({ status: "pending_delete" })
-              .eq("storage_account_id", video.storage_account_id)
-              .eq("object_key", video.storage_key);
+        const cleanupKeys = [
+          video.storage_key,
+          ...(video.thumbnail_storage_key ? [video.thumbnail_storage_key] : []),
+        ];
+        let cleanupComplete = true;
+        for (const key of cleanupKeys) {
+          try {
+            await storage.client.send(new DeleteObjectCommand({
+              Bucket: storage.bucket,
+              Key: key,
+            }));
+          } catch (cleanupError) {
+            cleanupComplete = false;
+            try {
+              const orphan = await storage.client.send(
+                new HeadObjectCommand({ Bucket: storage.bucket, Key: key }),
+              );
+              const orphanSize = Number(orphan.ContentLength);
+              if (Number.isSafeInteger(orphanSize) && orphanSize > 0) {
+                await recordStorageObject(admin, video.storage_account_id, {
+                  object_key: key,
+                  object_kind: key.endsWith("/custom-cover.jpg") ? "video_cover" : "video_source",
+                  size_bytes: orphanSize,
+                  content_type: orphan.ContentType ?? null,
+                  video_id: videoId,
+                });
+                await admin.from("storage_objects")
+                  .update({ status: "pending_delete" })
+                  .eq("storage_account_id", video.storage_account_id)
+                  .eq("object_key", key);
+              }
+            } catch (inventoryError) {
+              console.error("orphan upload inventory failed", key, inventoryError);
+            }
+            console.error("invalid upload object cleanup failed", key, cleanupError);
           }
-          console.error("invalid upload cleanup failed", cleanupError);
+        }
+        if (cleanupComplete) {
+          await releaseStorageReservation(admin, video.storage_reservation_id);
         }
         await admin.from("videos")
           .update({ status: "failed", processing_error: "Uploaded object did not match the declared size or MIME type." })
@@ -246,7 +264,7 @@ Deno.serve(async (request) => {
 
       let coverSize = 0;
       if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
-        let cover;
+        let cover: HeadObjectCommandOutput;
         try {
           cover = await storage.client.send(
             new HeadObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
