@@ -171,8 +171,9 @@ Deno.serve(async (request) => {
       if (activeReplayError) throw activeReplayError;
       if (!activeReplay) return reply(200, { status: "none" });
       if (activeReplay.host_id !== user.id) return reply(403, { error: "host_only_action" });
-      if (activeReplay.status === "recording" && activeReplay.egress_id) {
-        await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: activeReplay.egress_id });
+      if (["recording", "processing"].includes(activeReplay.status) && activeReplay.egress_id) {
+        await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: activeReplay.egress_id })
+          .catch((stopError) => console.warn("Egress may already be stopped; continuing replay sync", stopError));
         const { error: updateError } = await admin.from("live_replays")
           .update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", activeReplay.id);
         if (updateError) throw updateError;
@@ -203,8 +204,11 @@ Deno.serve(async (request) => {
     if (!stream || !await canView(admin, stream, user.id)) return reply(403, { error: "live_stream_private" });
     if (action === "stop_recording") {
       if (replay.host_id !== user.id) return reply(403, { error: "host_only_action" });
-      if (replay.status !== "recording" || !replay.egress_id) return reply(409, { error: "recording_not_active" });
-      await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: replay.egress_id });
+      if (!["recording", "processing"].includes(replay.status) || !replay.egress_id) {
+        return reply(409, { error: "recording_not_active" });
+      }
+      await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: replay.egress_id })
+        .catch((stopError) => console.warn("Egress may already be stopped; continuing replay sync", stopError));
       const { error: updateError } = await admin.from("live_replays")
         .update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", replay.id);
       if (updateError) throw updateError;
