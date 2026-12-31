@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
-import { S3Client } from "npm:@aws-sdk/client-s3@3.850.0";
+import { HeadBucketCommand, S3Client } from "npm:@aws-sdk/client-s3@3.850.0";
 
 export type StorageAccount = {
   id: string;
@@ -84,6 +84,32 @@ export async function getStorageConnection(
       credentials: { accessKeyId, secretAccessKey },
     }),
   };
+}
+
+export async function verifyStorageAccountHealth(
+  admin: SupabaseClient,
+  storageAccountId: string,
+): Promise<StorageConnection> {
+  const storage = await getStorageConnection(admin, storageAccountId);
+  const checkedAt = new Date().toISOString();
+  try {
+    await storage.client.send(new HeadBucketCommand({ Bucket: storage.bucket }));
+    const { error } = await admin.from("storage_accounts").update({
+      health_status: "healthy",
+      last_health_check_at: checkedAt,
+      last_health_error: null,
+    }).eq("id", storageAccountId);
+    if (error) throw new Error("Unable to record storage account health.");
+    return storage;
+  } catch (error) {
+    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+    await admin.from("storage_accounts").update({
+      health_status: "unavailable",
+      last_health_check_at: checkedAt,
+      last_health_error: detail,
+    }).eq("id", storageAccountId);
+    throw new Error("The selected storage account failed its connectivity check.");
+  }
 }
 
 export async function reserveStorageCapacity(
