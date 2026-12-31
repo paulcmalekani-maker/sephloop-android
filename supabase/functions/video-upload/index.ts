@@ -392,10 +392,11 @@ Deno.serve(async (request) => {
       try {
         for (const [accountId, keys] of objectsByAccount) {
           const storage = await getStorageConnection(admin, accountId);
+          let removedBytes = 0;
           for (const key of keys) {
-            await deleteAllStorageObjectVersions(storage, key);
+            removedBytes += await deleteAllStorageObjectVersions(storage, key);
           }
-          await markStorageObjectsDeleted(admin, accountId, keys);
+          await markStorageObjectsDeleted(admin, accountId, keys, removedBytes);
         }
       } catch (deleteError) {
         for (const [accountId, keys] of objectsByAccount) {
