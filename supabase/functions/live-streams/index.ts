@@ -1,3 +1,4 @@
+import { sendLivePush } from "../_shared/live-push.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { AccessToken } from "npm:livekit-server-sdk@2.21.0";
 
@@ -110,6 +111,11 @@ Deno.serve(async (request) => {
           { onConflict: "user_id,stream_id,kind" },
         );
         if (notificationError) console.error("live creator notifications failed", notificationError);
+        await sendLivePush(admin, followers.map((follower: any) => follower.follower_id), {
+          title: "LIVE now",
+          body: String(user.user_metadata?.display_name ?? "A creator you follow") + " started a LIVE stream.",
+          data: { type: "creator_live", stream_id: stream.id },
+        });
       }
       const participantToken = await mintToken(config, user.id, user.user_metadata?.display_name ?? "SephLoop creator", roomName, "host");
       return json(200, { stream, server_url: config.url, participant_token: participantToken, role: "host" });
