@@ -144,6 +144,7 @@ Deno.serve(async (request) => {
         const { error: notificationError } = await admin.from("live_notifications").upsert(
           followers.map((follower: any) => ({
             user_id: follower.follower_id, actor_id: user.id, stream_id: stream.id, kind: "creator_live",
+            read_at: null, created_at: new Date().toISOString(),
           })),
           { onConflict: "user_id,stream_id,kind,actor_id" },
         );
