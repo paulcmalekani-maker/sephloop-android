@@ -104,6 +104,14 @@ Deno.serve(async (req: Request) => {
       return reply(200, { registered: true });
     }
 
+    if (action === "unregister_device_token") {
+      const token = String(body.token ?? "").trim();
+      if (!token) return reply(400, { error: "device_token_required" });
+      const { error } = await client.from("device_push_tokens").delete().eq("token", token).eq("user_id", me);
+      if (error) throw error;
+      return reply(200, { unregistered: true });
+    }
+
     if (action === "create_group") {
       const name = String(body.name ?? "").trim().slice(0, 60);
       const memberIds = Array.isArray(body.member_ids) ? body.member_ids.map(String) : [];
