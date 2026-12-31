@@ -7,7 +7,6 @@ import { pipeline } from "node:stream/promises";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
-  HeadBucketCommand,
   HeadObjectCommand,
   ListObjectVersionsCommand,
   PutObjectCommand,
@@ -224,7 +223,10 @@ async function refreshStorageAccountHealth(): Promise<void> {
     const checkedAt = new Date().toISOString();
     try {
       const storage = await getStorageConnection(account.id);
-      await storage.client.send(new HeadBucketCommand({ Bucket: storage.bucket }));
+      await storage.client.send(new ListObjectVersionsCommand({
+        Bucket: storage.bucket,
+        MaxKeys: 1,
+      }));
       await supabase<void>(
         `storage_accounts?id=eq.${encodeURIComponent(account.id)}`,
         {
