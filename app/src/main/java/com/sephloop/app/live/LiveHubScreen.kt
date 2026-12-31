@@ -195,16 +195,18 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                 scope.launch {
                     runCatching {
                         if (active.role == "host") {
-                            val stopped = gateway.invoke("live-replays", buildJsonObject {
-                                put("action", "stop_stream_recording")
-                                put("stream_id", active.stream.id)
-                            })
-                            val replayId = stopped.string("replay_id")
-                            if (replayId.isNotBlank()) {
-                                gateway.invoke("live-replays", buildJsonObject {
-                                    put("action", "sync_replay")
-                                    put("replay_id", replayId)
+                            runCatching {
+                                val stopped = gateway.invoke("live-replays", buildJsonObject {
+                                    put("action", "stop_stream_recording")
+                                    put("stream_id", active.stream.id)
                                 })
+                                val replayId = stopped.string("replay_id")
+                                if (replayId.isNotBlank()) {
+                                    gateway.invoke("live-replays", buildJsonObject {
+                                        put("action", "sync_replay")
+                                        put("replay_id", replayId)
+                                    })
+                                }
                             }
                         }
                         gateway.invoke("live-streams", buildJsonObject {
