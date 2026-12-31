@@ -225,9 +225,11 @@ Deno.serve(async (request) => {
           await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed" }).eq("id", replay.id);
           return reply(200, { status: "failed" });
         }
-        return reply(200, { status: "recording" });
+        if (!["EGRESS_COMPLETE", "3"].includes(status)) {
+          return reply(200, { status: "recording" });
+        }
       }
-      // ListEgress only returns active jobs. Once the job disappears, verify the final B2 object.
+      // ListEgress normally returns active jobs only. If a completed result is present, verify the final B2 object.
       const storage = await getStorageConnection(admin, replay.storage_account_id);
       let head;
       try {
