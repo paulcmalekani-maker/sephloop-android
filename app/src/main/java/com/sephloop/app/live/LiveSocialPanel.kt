@@ -1,0 +1,241 @@
+package com.sephloop.app.live
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.sephloop.app.data.EdgeFunctionGateway
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+private data class LiveChatComment(
+    val id: String,
+    val userId: String,
+    val body: String,
+    val createdAt: String
+)
+
+private data class LiveGuestRequest(
+    val id: String,
+    val guestId: String,
+    val status: String
+)
+
+@Composable
+fun LiveSocialPanel(streamId: String, isHost: Boolean) {
+    val gateway = remember { EdgeFunctionGateway() }
+    val scope = rememberCoroutineScope()
+    var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
+    var guestRequests by remember(streamId) { mutableStateOf<List<LiveGuestRequest>>(emptyList()) }
+    var draft by remember(streamId) { mutableStateOf("") }
+    var busy by remember(streamId) { mutableStateOf(false) }
+    var message by remember(streamId) { mutableStateOf<String?>(null) }
+
+    fun parseComments(array: JsonArray): List<LiveChatComment> = array.mapNotNull { item ->
+        runCatching {
+            val value = item.jsonObject
+            LiveChatComment(
+                id = value["id"]?.jsonPrimitive?.content.orEmpty(),
+                userId = value["user_id"]?.jsonPrimitive?.content.orEmpty(),
+                body = value["body"]?.jsonPrimitive?.content.orEmpty(),
+                createdAt = value["created_at"]?.jsonPrimitive?.content.orEmpty()
+            )
+        }.getOrNull()
+    }
+
+    fun parseGuestRequests(array: JsonArray): List<LiveGuestRequest> = array.mapNotNull { item ->
+        runCatching {
+            val value = item.jsonObject
+            LiveGuestRequest(
+                id = value["id"]?.jsonPrimitive?.content.orEmpty(),
+                guestId = value["guest_id"]?.jsonPrimitive?.content.orEmpty(),
+                status = value["status"]?.jsonPrimitive?.content.orEmpty()
+            )
+        }.getOrNull()
+    }
+
+    suspend fun refresh() {
+        try {
+            val result = gateway.invoke("live-social", buildJsonObject {
+                put("action", "list_comments")
+                put("stream_id", streamId)
+            })
+            comments = result["comments"]?.jsonArray?.let(::parseComments).orEmpty()
+            if (isHost) {
+                val guests = gateway.invoke("live-social", buildJsonObject {
+                    put("action", "list_guest_requests")
+                    put("stream_id", streamId)
+                })
+                guestRequests = guests["requests"]?.jsonArray?.let(::parseGuestRequests).orEmpty()
+            }
+            message = null
+        } catch (e: Exception) {
+            message = e.message ?: "Live chat is temporarily unavailable."
+        }
+    }
+
+    LaunchedEffect(streamId, isHost) {
+        while (true) {
+            refresh()
+            delay(if (isHost) 5_000 else 4_000)
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().height(236.dp),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("LIVE chat", style = MaterialTheme.typography.titleSmall)
+                if (isHost) Text("Host controls", style = MaterialTheme.typography.labelSmall)
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                items(comments, key = { it.id }) { comment ->
+                    Text(
+                        text = "${comment.userId.take(8)}: ${comment.body}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (comments.isEmpty()) item {
+                    Text("Be the first to say something.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (isHost) {
+                    items(guestRequests.filter { it.status == "pending" }, key = { it.id }) { request ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Guest request · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Approve",
+                                    modifier = Modifier.padding(3.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                gateway.invoke("live-social", buildJsonObject {
+                                                    put("action", "decide_guest")
+                                                    put("stream_id", streamId)
+                                                    put("request_id", request.id)
+                                                    put("decision", "approved")
+                                                })
+                                                refresh()
+                                            }.onFailure { message = it.message }
+                                        }
+                                    },
+                                    enabled = !busy
+                                ) { Text("Approve") }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                gateway.invoke("live-social", buildJsonObject {
+                                                    put("action", "decide_guest")
+                                                    put("stream_id", streamId)
+                                                    put("request_id", request.id)
+                                                    put("decision", "rejected")
+                                                })
+                                                refresh()
+                                            }.onFailure { message = it.message }
+                                        }
+                                    },
+                                    enabled = !busy
+                                ) { Text("Decline") }
+                            }
+                        }
+                    }
+                }
+            }
+            message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(500) },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Write a comment") },
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        val text = draft.trim()
+                        if (text.isNotEmpty() && !busy) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    gateway.invoke("live-social", buildJsonObject {
+                                        put("action", "post_comment")
+                                        put("stream_id", streamId)
+                                        put("body", text)
+                                    })
+                                    draft = ""
+                                    refresh()
+                                }.onFailure { message = it.message ?: "Comment could not be sent." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = draft.isNotBlank() && !busy
+                ) { Text("Send") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("❤️", "👏", "😂", "🔥", "💜").forEach { emoji ->
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                runCatching {
+                                    gateway.invoke("live-social", buildJsonObject {
+                                        put("action", "react")
+                                        put("stream_id", streamId)
+                                        put("emoji", emoji)
+                                    })
+                                }.onFailure { message = it.message }
+                            }
+                        }
+                    ) { Text(emoji) }
+                }
+            }
+        }
+    }
+}
