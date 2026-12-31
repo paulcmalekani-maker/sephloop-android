@@ -1,0 +1,351 @@
+package com.sephloop.app.live
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.sephloop.app.data.EdgeFunctionGateway
+import com.sephloop.app.data.SephLoopApplication
+import io.github.jan.supabase.auth.auth
+import io.livekit.android.LiveKit
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.renderer.SurfaceViewRenderer
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoTrack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+private data class LiveStreamItem(
+    val id: String,
+    val hostId: String,
+    val title: String,
+    val description: String,
+    val viewers: Int,
+    val createdAt: String
+)
+
+private data class LiveConnection(
+    val stream: LiveStreamItem,
+    val serverUrl: String,
+    val token: String,
+    val role: String
+)
+
+private fun JsonObject.string(key: String): String = this[key]?.jsonPrimitive?.content.orEmpty()
+private fun JsonObject.int(key: String): Int = this[key]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+
+@Composable
+fun LiveHubScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val gateway = remember { EdgeFunctionGateway() }
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var streams by remember { mutableStateOf<List<LiveStreamItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var pendingHost by remember { mutableStateOf(false) }
+    var connection by remember { mutableStateOf<LiveConnection?>(null) }
+
+    fun parseStream(value: JsonObject) = LiveStreamItem(
+        id = value.string("id"),
+        hostId = value.string("host_id"),
+        title = value.string("title"),
+        description = value.string("description"),
+        viewers = value.int("participant_count"),
+        createdAt = value.string("created_at")
+    )
+
+    suspend fun refreshStreams() {
+        loading = true
+        try {
+            val result = gateway.invoke("live-streams", buildJsonObject { put("action", "list_live") })
+            streams = result["streams"]?.jsonArray?.mapNotNull { runCatching { parseStream(it.jsonObject) }.getOrNull() }.orEmpty()
+            error = null
+        } catch (e: Exception) {
+            error = e.message ?: "Unable to load LIVE streams."
+        } finally {
+            loading = false
+        }
+    }
+
+    suspend fun startHost() {
+        if (title.isBlank()) {
+            error = "Give your LIVE stream a title first."
+            return
+        }
+        busy = true
+        try {
+            val result = gateway.invoke("live-streams", buildJsonObject {
+                put("action", "create_live")
+                put("title", title.trim())
+                put("description", description.trim())
+            })
+            val stream = parseStream(result["stream"]!!.jsonObject)
+            connection = LiveConnection(stream, result.string("server_url"), result.string("participant_token"), result.string("role"))
+            error = null
+        } catch (e: Exception) {
+            error = e.message ?: "Could not start LIVE. Check your LiveKit configuration."
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun joinViewer(stream: LiveStreamItem) {
+        busy = true
+        try {
+            val result = gateway.invoke("live-streams", buildJsonObject {
+                put("action", "join_live")
+                put("stream_id", stream.id)
+            })
+            val updated = parseStream(result["stream"]!!.jsonObject)
+            connection = LiveConnection(updated, result.string("server_url"), result.string("participant_token"), result.string("role"))
+            error = null
+        } catch (e: Exception) {
+            error = e.message ?: "Could not join this LIVE stream."
+        } finally {
+            busy = false
+        }
+    }
+
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true) {
+            if (pendingHost) scope.launch { startHost() }
+        } else {
+            error = "Camera and microphone permissions are required to host a LIVE stream."
+        }
+        pendingHost = false
+    }
+
+    LaunchedEffect(Unit) { refreshStreams() }
+
+    connection?.let { active ->
+        LiveRoomScreen(
+            connection = active,
+            onLeave = {
+                scope.launch {
+                    runCatching {
+                        gateway.invoke("live-streams", buildJsonObject {
+                            put("action", if (active.role == "host") "end_live" else "leave_live")
+                            put("stream_id", active.stream.id)
+                        })
+                    }
+                    connection = null
+                    refreshStreams()
+                }
+            }
+        )
+        return
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF090B0A)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("SephLoop LIVE", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                Text("Go live or join creators in real time", color = Color(0xFFB6BDB8))
+            }
+            OutlinedButton(onClick = onBack) { Text("Close") }
+        }
+        Card(shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Start a LIVE stream", style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Stream title") }, singleLine = true)
+                OutlinedTextField(value = description, onValueChange = { description = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Description (optional)") }, minLines = 2)
+                Button(
+                    onClick = {
+                        val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                        val audioGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (cameraGranted && audioGranted) scope.launch { startHost() }
+                        else {
+                            pendingHost = true
+                            cameraPermission.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                        }
+                    },
+                    enabled = !busy && title.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "Preparing…" else "●  Go LIVE") }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text("Refresh", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp))
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        when {
+            loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            streams.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text("No creators are live right now. Start the first stream!", color = Color(0xFFB6BDB8))
+            }
+            else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(streams, key = { it.id }) { stream ->
+                    Card(shape = RoundedCornerShape(18.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Surface(color = Color(0xFFE53955), shape = CircleShape) {
+                                        Text("LIVE", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text("${stream.viewers} watching", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text(stream.title, style = MaterialTheme.typography.titleMedium)
+                                if (stream.description.isNotBlank()) Text(stream.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Button(onClick = { scope.launch { joinViewer(stream) } }, enabled = !busy) { Text("Watch") }
+                        }
+                    }
+                }
+            }
+        }
+        Text("LIVE access is controlled by SephLoop. Hosts publish audio/video; viewers join with receive-only permissions.", color = Color(0xFF858E88), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
+    val context = LocalContext.current
+    val room = remember(connection.token) { LiveKit.create(context.applicationContext) }
+    var connected by remember(connection.token) { mutableStateOf(false) }
+    var status by remember(connection.token) { mutableStateOf("Connecting to LIVE…") }
+    var videoTrack by remember(connection.token) { mutableStateOf<VideoTrack?>(null) }
+    var renderer by remember(connection.token) { mutableStateOf<SurfaceViewRenderer?>(null) }
+    var micEnabled by remember(connection.token) { mutableStateOf(true) }
+    var cameraEnabled by remember(connection.token) { mutableStateOf(true) }
+    val isHost = connection.role == "host"
+
+    LaunchedEffect(connection.token) {
+        try {
+            room.connect(connection.serverUrl, connection.token)
+            connected = true
+            status = "Connected"
+            if (isHost) {
+                room.localParticipant.setMicrophoneEnabled(true)
+                room.localParticipant.setCameraEnabled(true)
+                videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+            } else {
+                videoTrack = room.remoteParticipants.values.firstNotNullOfOrNull { participant ->
+                    participant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                }
+            }
+            room.events.collect { event ->
+                when (event) {
+                    is RoomEvent.TrackSubscribed -> if (event.track is VideoTrack) videoTrack = event.track as VideoTrack
+                    is RoomEvent.TrackUnsubscribed -> if (event.track == videoTrack) videoTrack = null
+                    else -> Unit
+                }
+            }
+        } catch (e: Exception) {
+            status = e.message ?: "Unable to connect to LIVE."
+        }
+    }
+
+    DisposableEffect(videoTrack, renderer) {
+        val activeTrack = videoTrack
+        val activeRenderer = renderer
+        if (activeTrack != null && activeRenderer != null) activeTrack.addRenderer(activeRenderer)
+        onDispose {
+            if (activeTrack != null && activeRenderer != null) runCatching { activeTrack.removeRenderer(activeRenderer) }
+        }
+    }
+
+    DisposableEffect(room) {
+        onDispose {
+            runCatching { room.disconnect() }
+            runCatching { room.release() }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text(if (isHost) "You are hosting" else "Watching LIVE", color = Color(0xFFB9C0BB))
+            }
+            Surface(color = Color(0xFFE53955), shape = CircleShape) {
+                Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White)
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+            AndroidView(
+                factory = { viewContext ->
+                    SurfaceViewRenderer(viewContext).also { view ->
+                        room.initVideoRenderer(view)
+                        renderer = view
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (videoTrack == null) {
+                Text(if (connected) "Waiting for video…" else status, color = Color.White)
+            }
+        }
+        Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (isHost) {
+                OutlinedButton(onClick = {
+                    micEnabled = !micEnabled
+                    kotlinx.coroutines.MainScope().launch { room.localParticipant.setMicrophoneEnabled(micEnabled) }
+                }, modifier = Modifier.weight(1f)) { Text(if (micEnabled) "Mute mic" else "Unmute mic") }
+                OutlinedButton(onClick = {
+                    cameraEnabled = !cameraEnabled
+                    kotlinx.coroutines.MainScope().launch {
+                        room.localParticipant.setCameraEnabled(cameraEnabled)
+                        videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                    }
+                }, modifier = Modifier.weight(1f)) { Text(if (cameraEnabled) "Camera off" else "Camera on") }
+            }
+            Button(onClick = onLeave, modifier = Modifier.weight(1f)) { Text(if (isHost) "End LIVE" else "Leave") }
+        }
+    }
+}
