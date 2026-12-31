@@ -55,6 +55,7 @@ export async function sendLivePush(
       creator_live: "creator_live",
       guest_request: "guest_request",
       guest_approved: "guest_approved",
+      guest_rejected: "guest_approved",
       moderator_added: "moderator_added",
       replay_ready: "replay_ready",
       live_reminder: "live_reminder",
