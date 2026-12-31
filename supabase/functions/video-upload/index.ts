@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import {
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
 } from "npm:@aws-sdk/client-s3@3.850.0";
