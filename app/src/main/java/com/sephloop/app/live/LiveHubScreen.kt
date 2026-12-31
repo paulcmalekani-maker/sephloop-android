@@ -161,6 +161,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
 
     suspend fun joinStreamById(streamId: String) {
         busy = true
+        endedReplayUrl = null
         try {
             val result = gateway.invoke("live-streams", buildJsonObject {
                 put("action", "join_live")
@@ -185,8 +186,10 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                     endedReplayUrl = playback.string("playback_url")
                 }
             }.isSuccess
-            error = if (replayOpened && !endedReplayUrl.isNullOrBlank()) null else (e.message ?: "Could not open this LIVE stream.")
+            val joinError = if (replayOpened && !endedReplayUrl.isNullOrBlank()) null
+                else (e.message ?: "Could not open this LIVE stream.")
             refreshStreams()
+            error = joinError
         } finally {
             busy = false
         }
