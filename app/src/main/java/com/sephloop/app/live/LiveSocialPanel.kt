@@ -333,19 +333,36 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     items(guestRequests.filter { it.status == "approved" }, key = { it.id }) { request ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Guest · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
-                            TextButton(onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        gateway.invoke("live-social", buildJsonObject {
-                                            put("action", "set_guest_muted")
-                                            put("stream_id", streamId)
-                                            put("user_id", request.guestId)
-                                            put("muted", !request.isMuted)
-                                        })
-                                        refresh()
-                                    }.onFailure { message = it.message }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "set_guest_muted")
+                                                put("stream_id", streamId)
+                                                put("user_id", request.guestId)
+                                                put("muted", !request.isMuted)
+                                            })
+                                            refresh()
+                                        }.onFailure { message = it.message }
+                                    }
+                                }) { Text(if (request.isMuted) "Unmute" else "Mute") }
+                                if (isHost) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                gateway.invoke("live-social", buildJsonObject {
+                                                    put("action", "decide_guest")
+                                                    put("stream_id", streamId)
+                                                    put("request_id", request.id)
+                                                    put("decision", "removed")
+                                                })
+                                                refresh()
+                                            }.onFailure { message = it.message ?: "Could not remove guest." }
+                                        }
+                                    }) { Text("Remove") }
                                 }
-                            }) { Text(if (request.isMuted) "Unmute" else "Mute") }
+                            }
                         }
                     }
                     items(guestRequests.filter { it.status == "pending" }, key = { it.id }) { request ->
