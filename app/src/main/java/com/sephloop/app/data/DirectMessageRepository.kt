@@ -1,4 +1,7 @@
 package com.sephloop.app.data
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.contentType
 
 import kotlinx.serialization.json.*
 import com.sephloop.app.BuildConfig
