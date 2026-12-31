@@ -109,7 +109,7 @@ Deno.serve(async (request) => {
           })),
           { onConflict: "user_id,stream_id,kind" },
         );
-        if (notificationError) throw notificationError;
+        if (notificationError) console.error("live creator notifications failed", notificationError);
       }
       const participantToken = await mintToken(config, user.id, user.user_metadata?.display_name ?? "SephLoop creator", roomName, "host");
       return json(200, { stream, server_url: config.url, participant_token: participantToken, role: "host" });
@@ -123,8 +123,9 @@ Deno.serve(async (request) => {
         .select("id,host_id,title,description,room_name,participant_count,created_at,visibility")
         .eq("id", streamId).eq("status", "live").maybeSingle();
       if (error || !stream) return json(404, { error: "live_stream_not_found" });
-      const { data: ban } = await admin.from("live_bans").select("user_id")
+      const { data: ban, error: banError } = await admin.from("live_bans").select("user_id")
         .eq("stream_id", stream.id).eq("user_id", user.id).maybeSingle();
+      if (banError) throw banError;
       if (ban) return json(403, { error: "you_are_banned" });
       const { data: guestRequest, error: guestError } = await admin.from("live_guest_requests")
         .select("status,is_muted").eq("stream_id", stream.id).eq("guest_id", user.id).maybeSingle();
