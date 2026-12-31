@@ -52,6 +52,7 @@ jobs:
           deno check --all supabase/functions/sound-library/index.ts
           deno check --all supabase/functions/live-streams/index.ts
           deno check --all supabase/functions/live-social/index.ts
+          deno check --all supabase/functions/live-replays/index.ts
 
       - name: Commit generated worker lockfile
         run: |
