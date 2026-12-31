@@ -516,3 +516,36 @@ begin
  end loop;
  return group_id;
 end $$;
+
+ 
+-- Group management: expose the member directory only to current members and
+-- allow owner/admin management without recursive RLS policy evaluation.
+create or replace function private.dm_group_role(p_conversation_id uuid, p_user_id uuid)
+returns text language sql stable security definer set search_path=''
+as $$
+  select m.role from public.dm_conversation_members m
+  where m.conversation_id=p_conversation_id and m.user_id=p_user_id
+$$;
+revoke all on function private.dm_group_role(uuid,uuid) from public, anon;
+grant execute on function private.dm_group_role(uuid,uuid) to authenticated;
+
+drop policy if exists "Group members can read membership directory" on public.dm_conversation_members;
+create policy "Group members can read membership directory" on public.dm_conversation_members
+for select to authenticated
+using (user_id=(select auth.uid()) or private.dm_group_role(conversation_id,(select auth.uid())) is not null);
+
+drop policy if exists "Group admins can add members" on public.dm_conversation_members;
+create policy "Group admins can add members" on public.dm_conversation_members
+for insert to authenticated
+with check (user_id<>(select auth.uid()) and private.dm_group_role(conversation_id,(select auth.uid())) in ('owner','admin'));
+
+drop policy if exists "Group admins or members can remove membership" on public.dm_conversation_members;
+create policy "Group admins or members can remove membership" on public.dm_conversation_members
+for delete to authenticated
+using (user_id=(select auth.uid()) or private.dm_group_role(conversation_id,(select auth.uid())) in ('owner','admin'));
+
+drop policy if exists "Group admins can rename groups" on public.dm_conversations;
+create policy "Group admins can rename groups" on public.dm_conversations
+for update to authenticated
+using (conversation_type='group' and private.dm_group_role(id,(select auth.uid())) in ('owner','admin'))
+with check (conversation_type='group' and private.dm_group_role(id,(select auth.uid())) in ('owner','admin'));
