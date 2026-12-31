@@ -248,7 +248,7 @@ Deno.serve(async (request) => {
       if (error) throw error;
       const { error: notificationError } = await admin.from("live_notifications").upsert({
         user_id: replay.host_id, actor_id: replay.host_id, stream_id: replay.stream_id, kind: "replay_ready",
-      }, { onConflict: "user_id,stream_id,kind" });
+      }, { onConflict: "user_id,stream_id,kind,actor_id" });
       if (notificationError) console.warn("replay-ready notification record failed", notificationError);
       await sendLivePush(admin, [replay.host_id], {
         title: "Your LIVE replay is ready",
