@@ -2,9 +2,6 @@ name: Android and worker build
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - integration/live-social-foundation
 
 permissions:
   contents: read
