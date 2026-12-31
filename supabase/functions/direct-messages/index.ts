@@ -33,6 +33,65 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       return reply(200, { conversation_id: data });
     }
+    if (action === "group_details") {
+      const conversationId = String(body.conversation_id ?? "");
+      const { data: group, error: groupError } = await client.from("dm_conversations")
+        .select("id,group_name,conversation_type").eq("id", conversationId)
+        .eq("conversation_type", "group").maybeSingle();
+      if (groupError) throw groupError;
+      if (!group) return reply(404, { error: "group_not_found" });
+      const { data: memberships, error: memberError } = await client.from("dm_conversation_members")
+        .select("user_id,role,joined_at").eq("conversation_id", conversationId).order("joined_at");
+      if (memberError) throw memberError;
+      const ids = (memberships ?? []).map((m: { user_id: string }) => m.user_id);
+      const { data: profiles, error: profileError } = ids.length
+        ? await client.from("profiles").select("id,username,display_name,avatar_url").in("id", ids)
+        : { data: [], error: null };
+      if (profileError) throw profileError;
+      const byId = new Map((profiles ?? []).map((p: Record<string, unknown>) => [String(p.id), p]));
+      return reply(200, { group, members: (memberships ?? []).map((m: Record<string, unknown>) => ({
+        ...m, profile: byId.get(String(m.user_id)) ?? null
+      })) });
+    }
+    if (action === "rename_group") {
+      const conversationId = String(body.conversation_id ?? "");
+      const name = String(body.name ?? "").trim();
+      if (name.length < 1 || name.length > 60) return reply(400, { error: "group_name_must_be_1_to_60_characters" });
+      const { data, error } = await client.from("dm_conversations").update({ group_name: name })
+        .eq("id", conversationId).eq("conversation_type", "group").select("id,group_name").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(403, { error: "group_admin_required" });
+      return reply(200, { group: data });
+    }
+    if (action === "add_group_member") {
+      const conversationId = String(body.conversation_id ?? "");
+      const memberId = String(body.member_id ?? "");
+      if (!memberId || memberId === me) return reply(400, { error: "invalid_member" });
+      const { data: existing, error: existingError } = await client.from("dm_conversation_members")
+        .select("user_id").eq("conversation_id", conversationId).eq("user_id", memberId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) return reply(200, { added: false, already_member: true });
+      const { count, error: countError } = await client.from("dm_conversation_members")
+        .select("user_id", { count: "exact", head: true }).eq("conversation_id", conversationId);
+      if (countError) throw countError;
+      if ((count ?? 0) >= 50) return reply(400, { error: "group_is_full" });
+      const { error } = await client.from("dm_conversation_members").insert({
+        conversation_id: conversationId, user_id: memberId, role: "member"
+      });
+      if (error) throw error;
+      return reply(200, { added: true });
+    }
+    if (action === "remove_group_member") {
+      const conversationId = String(body.conversation_id ?? "");
+      const memberId = String(body.member_id ?? "");
+      if (!memberId) return reply(400, { error: "member_required" });
+      const { data, error } = await client.from("dm_conversation_members").delete()
+        .eq("conversation_id", conversationId).eq("user_id", memberId).select("user_id").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(403, { error: "cannot_remove_member" });
+      return reply(200, { removed: true });
+    }
+
     if (action === "start") {
       const recipient = String(body.recipient_id ?? "");
       const { data, error } = await client.rpc("start_direct_conversation", { p_recipient_id: recipient });
