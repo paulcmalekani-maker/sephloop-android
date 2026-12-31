@@ -199,7 +199,7 @@ Deno.serve(async (request) => {
       if (error) throw error;
       const { error: notificationError } = await admin.from("live_notifications").upsert({
         user_id: stream.host_id, actor_id: user.id, stream_id: streamId, kind: "guest_request",
-      }, { onConflict: "user_id,stream_id,kind" });
+      }, { onConflict: "user_id,stream_id,kind,actor_id" });
       if (notificationError) console.error("guest request notification failed", notificationError);
       await sendLivePush(admin, [stream.host_id], {
         title: "LIVE guest request",
@@ -257,7 +257,7 @@ Deno.serve(async (request) => {
       if (decision === "approved") {
         const { error: notificationError } = await admin.from("live_notifications").upsert({
           user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_approved",
-        }, { onConflict: "user_id,stream_id,kind" });
+        }, { onConflict: "user_id,stream_id,kind,actor_id" });
         if (notificationError) console.warn("guest approval notification record failed", notificationError);
         await sendLivePush(admin, [guestRequest.guest_id], {
           title: "Guest request approved",
@@ -297,7 +297,7 @@ Deno.serve(async (request) => {
         if (error) throw error;
         const { error: notificationError } = await admin.from("live_notifications").upsert({
           user_id: target, actor_id: user.id, stream_id: streamId, kind: "moderator_added",
-        }, { onConflict: "user_id,stream_id,kind" });
+        }, { onConflict: "user_id,stream_id,kind,actor_id" });
         if (notificationError) console.warn("moderator notification record failed", notificationError);
         await sendLivePush(admin, [target], {
           title: "You are a LIVE moderator",
