@@ -4,7 +4,7 @@ The integration branch extends the canonical `live_streams` and `live_stream_par
 
 ## Included in this integration
 
-- Public, followers-only and private stream visibility, with discovery filtering and server-side join authorization.
+- Public, followers-only and private stream visibility, with discovery filtering and server-side join authorization. A shared private-stream link lets a non-member request access without viewing the room; the host must approve before the viewer can join.
 - Guest-seat requests, host approval/decline and a concurrency-safe guest capacity check. Approvals are rejected once a stream has ended, and a guest leaving releases their approved seat.
 - Approved guests receive LiveKit publishing tokens; viewers remain receive-only. Hosts and moderators can mute approved guests.
 - Authenticated live comments with configurable slow mode, delivered through private Supabase Realtime Broadcast channels with per-stream authorization. New comments, reactions and symbolic gifts are broadcast to active viewers in real time.
