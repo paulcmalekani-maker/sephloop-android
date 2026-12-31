@@ -53,7 +53,24 @@ The upload completion path prunes superseded versions while retaining the verifi
 
 A full reconciliation lists all versions, sums the sizes of every stored version (including hidden versions), and updates the per-key inventory and account total. This is required before an account can participate in multi-account allocation. The worker's `STORAGE_RECONCILE_ON_START=true` switch runs reconciliation for authorized accounts whose `usage_reconciled_at` is empty. Reconciliation temporarily pauses new allocations and processing claims for the account; active upload reservations and processing jobs must finish first.
 
-B2 application keys used by this design must have the required read, write, delete and file-version listing capabilities. Verify the existing primary key before deploying the new deletion and reconciliation paths.
+### Required Backblaze application-key capabilities
+
+Use a standard, bucket-restricted application key for the exact bucket assigned to SephLoop. Do not use the master application key. Check the key's capabilities in **B2 Cloud Storage → Application Keys**.
+
+For the current S3-compatible operations in this repository, Account 1's key must include:
+
+- `listAllBucketNames` — required by Backblaze for S3-compatible SDK/integration compatibility with a bucket-restricted key; Backblaze maps this capability to S3 `List Object Versions`, which the worker uses for reconciliation and permanent-version cleanup.
+- `readFiles` — required for S3 `HeadObject` and `GetObject` operations.
+- `writeFiles` — required for uploads and S3 deletion by object key/name.
+- `deleteFiles` — required to permanently delete a specific object version using its VersionId.
+
+Do not confuse the S3-compatible `listAllBucketNames` capability with the Native API `listFiles` capability. For the S3 `ListObjectVersions` operation used here, Backblaze's S3-compatible capability table maps it to `listAllBucketNames`. This repository does not need `listBuckets` or the Native API `listFiles` solely for the version-listing operation.
+
+Backblaze references:
+- [S3-compatible application keys and capability-to-operation mapping](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys)
+- [Application key capabilities](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities)
+
+If the existing key is bucket-restricted and does not have `listAllBucketNames`, do not change or replace it blindly. Confirm the correct scope and create a replacement scoped key only when ready; store the new key securely in Supabase Edge Function secrets and the worker host secret manager, then rotate the old key after a successful connection test. Never commit credentials to the repository.
 
 ## Health and failure handling
 
