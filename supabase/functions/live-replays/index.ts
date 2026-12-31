@@ -89,8 +89,13 @@ Deno.serve(async (request) => {
       if (error) throw error;
       if (!stream || stream.status !== "live") return reply(404, { error: "live_stream_not_found" });
       if (stream.host_id !== user.id) return reply(403, { error: "host_only_action" });
-      const { data: existing } = await admin.from("live_replays").select("id,status").eq("stream_id", streamId).maybeSingle();
-      if (existing && !["failed","deleted"].includes(existing.status)) return reply(409, { error: "recording_already_exists", replay: existing });
+      const config = LIVEKIT();
+      const { data: existing, error: existingError } = await admin.from("live_replays")
+        .select("id,status").eq("stream_id", streamId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing && !["failed","deleted"].includes(existing.status)) {
+        return reply(409, { error: "recording_already_exists", replay: existing });
+      }
       if (existing) {
         const { error: removeOldError } = await admin.from("live_replays").delete().eq("id", existing.id);
         if (removeOldError) throw removeOldError;
@@ -118,7 +123,6 @@ Deno.serve(async (request) => {
         object_key: objectKey, status: "reserved",
       }).select("id,status").single();
       if (insertError) throw insertError;
-      const config = LIVEKIT();
       try {
         const egress = await liveKitRequest(config, "StartEgress", {
           room_name: stream.room_name,
