@@ -248,6 +248,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                 ) { Text(if (busy) "Preparing…" else "●  Go LIVE") }
             }
         }
+        LiveNotificationPreferencesCard()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = Color.White)
             androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
