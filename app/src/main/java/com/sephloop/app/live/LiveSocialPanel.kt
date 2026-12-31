@@ -28,7 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.EdgeFunctionGateway
-import kotlinx.coroutines.delay
+import com.sephloop.app.data.SupabaseClientProvider
+import io.github.jan.supabase.realtime.broadcastFlow
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -127,9 +131,21 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     }
 
     LaunchedEffect(streamId, canModerate) {
-        while (true) {
+        val supabase = SupabaseClientProvider.client
+        val channel = supabase.channel("live:$streamId") { isPrivate = true }
+        val newComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_comment")
+        val hiddenComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "comment_hidden")
+        try {
+            supabase.realtime.connect()
+            channel.subscribe(blockUntilSubscribed = true)
             refresh()
-            delay(if (canModerate) 5_000 else 4_000)
+            launch { newComments.collect { refresh() } }
+            launch { hiddenComments.collect { refresh() } }
+            awaitCancellation()
+        } catch (e: Exception) {
+            message = e.message ?: "Live chat connection was interrupted."
+        } finally {
+            runCatching { supabase.realtime.removeChannel(channel) }
         }
     }
 
