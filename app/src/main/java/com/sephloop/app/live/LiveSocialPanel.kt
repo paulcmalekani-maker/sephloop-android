@@ -47,7 +47,8 @@ private data class LiveChatComment(
 private data class LiveGuestRequest(
     val id: String,
     val guestId: String,
-    val status: String
+    val status: String,
+    val isMuted: Boolean
 )
 
 @Composable
@@ -78,7 +79,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
             LiveGuestRequest(
                 id = value["id"]?.jsonPrimitive?.content.orEmpty(),
                 guestId = value["guest_id"]?.jsonPrimitive?.content.orEmpty(),
-                status = value["status"]?.jsonPrimitive?.content.orEmpty()
+                status = value["status"]?.jsonPrimitive?.content.orEmpty(),
+                isMuted = value["is_muted"]?.jsonPrimitive?.content == "true"
             )
         }.getOrNull()
     }
@@ -194,6 +196,24 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean)
                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (isHost) {
+                    items(guestRequests.filter { it.status == "approved" }, key = { it.id }) { request ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Guest · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        gateway.invoke("live-social", buildJsonObject {
+                                            put("action", "set_guest_muted")
+                                            put("stream_id", streamId)
+                                            put("user_id", request.guestId)
+                                            put("muted", !request.isMuted)
+                                        })
+                                        refresh()
+                                    }.onFailure { message = it.message }
+                                }
+                            }) { Text(if (request.isMuted) "Unmute" else "Mute") }
+                        }
+                    }
                     items(guestRequests.filter { it.status == "pending" }, key = { it.id }) { request ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Guest request · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
