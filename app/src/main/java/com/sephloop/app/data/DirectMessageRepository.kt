@@ -148,7 +148,8 @@ class DirectMessageRepository {
     suspend fun uploadGroupAvatar(conversationId: String, bytes: ByteArray, mimeType: String = "image/jpeg"): String {
         require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "Group avatar must be under 5 MB." }
         require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPEG, PNG or WebP image." }
-        val path = conversationId + "/" + java.util.UUID.randomUUID() + ".jpg"
+        val extension = when (mimeType) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val path = conversationId + "/" + java.util.UUID.randomUUID() + "." + extension
         SupabaseClientProvider.client.storage.from("dm-group-media").upload(path, bytes) {
             contentType = io.ktor.http.ContentType.parse(mimeType)
         }
