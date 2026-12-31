@@ -1,6 +1,16 @@
 package com.sephloop.app.discover
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.sephloop.app.data.VideoPlaybackRepository
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +69,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     var trendingVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var trendingLoading by remember { mutableStateOf(true) }
     var trendingError by remember { mutableStateOf<String?>(null) }
+    var selectedTrendingVideo by remember { mutableStateOf<Video?>(null) }
 
     LaunchedEffect(Unit) {
         try {
@@ -124,7 +135,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                     )
                     else -> trendingVideos.forEachIndexed { index, video ->
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clickable { selectedTrendingVideo = video },
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
                         ) {
                             Row(
@@ -239,6 +250,111 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                             }
                         }
                     }
+                }
+            }
+        }
+    selectedTrendingVideo?.let { video ->
+        TrendingVideoPreviewDialog(
+            video = video,
+            onDismiss = { selectedTrendingVideo = null },
+            onCreatorSelected = { creator ->
+                selectedTrendingVideo = null
+                onCreatorSelected(creator)
+            }
+        )
+    }
+}
+
+@Composable
+private fun TrendingVideoPreviewDialog(
+    video: Video,
+    onDismiss: () -> Unit,
+    onCreatorSelected: (Profile) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var loadingPlayback by remember(video.id) { mutableStateOf(false) }
+    var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
+
+    fun refreshPlayback() {
+        if (loadingPlayback) return
+        loadingPlayback = true
+        playbackError = null
+        scope.launch {
+            runCatching { VideoPlaybackRepository().refreshPlaybackUrl(video.id) }
+                .onSuccess { playbackUrl = it }
+                .onFailure { playbackError = it.message ?: "This video is temporarily unavailable." }
+            loadingPlayback = false
+        }
+    }
+
+    LaunchedEffect(video.id) {
+        if (playbackUrl.isNullOrBlank()) refreshPlayback()
+    }
+    val player = remember(video.id, playbackUrl) {
+        playbackUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(url))
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = true
+                prepare()
+            }
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Trending video", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+                if (player != null) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().height(440.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                this.player = player
+                                useController = true
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                        },
+                        update = { it.player = player }
+                    )
+                } else {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxWidth().height(240.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        if (loadingPlayback) CircularProgressIndicator()
+                        else Text(playbackError ?: "Preparing secure video playback…")
+                    }
+                }
+                Text(video.caption?.takeIf { it.isNotBlank() } ?: "A new moment on SephLoop",
+                    style = MaterialTheme.typography.bodyMedium)
+                video.creator?.let { creator ->
+                    TextButton(onClick = {
+                        onCreatorSelected(Profile(
+                            id = creator.id,
+                            username = creator.username,
+                            displayName = creator.displayName,
+                            avatarUrl = creator.avatarUrl
+                        ))
+                    }) { Text("View @${creator.username}") }
+                }
+                if (playbackError != null) {
+                    Text(playbackError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled = !loadingPlayback, onClick = { refreshPlayback() }) { Text("Retry playback") }
                 }
             }
         }
