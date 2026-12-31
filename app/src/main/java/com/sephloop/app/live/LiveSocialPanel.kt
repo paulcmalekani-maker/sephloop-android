@@ -138,16 +138,18 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         val channel = supabase.channel("live:$streamId") { isPrivate = true }
         val newComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_comment")
         val hiddenComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "comment_hidden")
+        val commentJob = launch { newComments.collect { refresh() } }
+        val hiddenJob = launch { hiddenComments.collect { refresh() } }
         try {
             supabase.realtime.connect()
             channel.subscribe(blockUntilSubscribed = true)
             refresh()
-            launch { newComments.collect { refresh() } }
-            launch { hiddenComments.collect { refresh() } }
             awaitCancellation()
         } catch (e: Exception) {
             message = e.message ?: "Live chat connection was interrupted."
         } finally {
+            commentJob.cancel()
+            hiddenJob.cancel()
             runCatching { supabase.realtime.removeChannel(channel) }
         }
     }
