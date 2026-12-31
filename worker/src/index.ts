@@ -27,7 +27,21 @@ type Video = {
   duration_seconds: number;
   sound_id: string | null;
   thumbnail_storage_key: string | null;
+  storage_account_id: string;
+  storage_reservation_id: string | null;
 };
+
+type StorageAccount = {
+  id: string;
+  account_code: string;
+  endpoint: string | null;
+  region: string | null;
+  bucket: string | null;
+  credential_prefix: string;
+  enabled: boolean;
+};
+
+type StorageConnection = { client: S3Client; bucket: string };
 
 const required = (name: string): string => {
   const value = process.env[name];
@@ -37,22 +51,14 @@ const required = (name: string): string => {
 
 const supabaseUrl = required("SUPABASE_URL").replace(/\/$/, "");
 const serviceKey = required("SUPABASE_SERVICE_ROLE_KEY");
-const bucket = required("B2_BUCKET");
 const configuredPollMs = Number(process.env.POLL_INTERVAL_MS ?? 5000);
 const pollMs = Number.isFinite(configuredPollMs)
   ? Math.max(1000, Math.min(60000, configuredPollMs))
   : 5000;
 const maxInputBytes = 500 * 1024 * 1024;
 
-const s3 = new S3Client({
-  region: required("B2_REGION"),
-  endpoint: required("B2_ENDPOINT"),
-  forcePathStyle: true,
-  credentials: {
-    accessKeyId: required("B2_KEY_ID"),
-    secretAccessKey: required("B2_APPLICATION_KEY"),
-  },
-});
+const storageClients = new Map<string, StorageConnection>();
+const primaryStorageAccountId = "00000000-0000-0000-0000-000000000001";
 
 async function supabase<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
@@ -68,6 +74,89 @@ async function supabase<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) throw new Error(`Supabase ${response.status}: ${body}`);
   return (body ? JSON.parse(body) : undefined) as T;
 }
+async function getStorageConnection(storageAccountId: string): Promise<StorageConnection> {
+  const cached = storageClients.get(storageAccountId);
+  if (cached) return cached;
+
+  const rows = await supabase<StorageAccount[]>(
+    `storage_accounts?id=eq.${encodeURIComponent(storageAccountId)}&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled`,
+  );
+  const account = rows[0];
+  if (!account || !account.enabled) {
+    throw new Error("The video's storage account is missing or disabled.");
+  }
+
+  const prefix = account.credential_prefix;
+  if (!/^[A-Z][A-Z0-9_]{1,50}$/.test(prefix)) {
+    throw new Error("The storage account credential reference is invalid.");
+  }
+  const primary = account.id === primaryStorageAccountId || account.account_code === "b2_primary";
+  const endpoint = account.endpoint ?? process.env[primary ? "B2_ENDPOINT" : `${prefix}_ENDPOINT`];
+  const region = account.region ?? process.env[primary ? "B2_REGION" : `${prefix}_REGION`];
+  const bucket = account.bucket ?? process.env[primary ? "B2_BUCKET" : `${prefix}_BUCKET`];
+  const accessKeyId = process.env[primary ? "B2_KEY_ID" : `${prefix}_KEY_ID`];
+  const secretAccessKey = process.env[primary ? "B2_APPLICATION_KEY" : `${prefix}_APPLICATION_KEY`];
+
+  if (!endpoint?.startsWith("https://") || !region || !bucket || !accessKeyId || !secretAccessKey) {
+    throw new Error("Storage credentials or endpoint configuration are missing for " + account.account_code + ".");
+  }
+
+  const connection = {
+    bucket,
+    client: new S3Client({
+      region,
+      endpoint,
+      forcePathStyle: true,
+      credentials: { accessKeyId, secretAccessKey },
+    }),
+  };
+  storageClients.set(storageAccountId, connection);
+  return connection;
+}
+
+async function recordStorageObject(
+  storageAccountId: string,
+  objectKey: string,
+  objectKind: string,
+  sizeBytes: number,
+  contentType: string,
+  videoId: string,
+): Promise<void> {
+  await supabase<void>("rpc/record_b2_storage_object", {
+    method: "POST",
+    body: JSON.stringify({
+      p_storage_account_id: storageAccountId,
+      p_object_key: objectKey,
+      p_object_kind: objectKind,
+      p_size_bytes: sizeBytes,
+      p_content_type: contentType,
+      p_video_id: videoId,
+    }),
+  });
+}
+
+async function markStorageObjectsDeleted(
+  storageAccountId: string,
+  objectKeys: string[],
+): Promise<void> {
+  if (!objectKeys.length) return;
+  await supabase<void>("rpc/mark_b2_storage_objects_deleted", {
+    method: "POST",
+    body: JSON.stringify({
+      p_storage_account_id: storageAccountId,
+      p_object_keys: objectKeys,
+    }),
+  });
+}
+
+async function releaseStorageReservation(reservationId: string | null): Promise<void> {
+  if (!reservationId) return;
+  await supabase<void>("rpc/release_b2_storage_reservation", {
+    method: "POST",
+    body: JSON.stringify({ p_reservation_id: reservationId, p_expired: true }),
+  });
+}
+
 
 async function claimJob(): Promise<Job | null> {
   const rows = await supabase<Job[]>("rpc/claim_video_processing_job", {
@@ -79,14 +168,14 @@ async function claimJob(): Promise<Job | null> {
 
 async function getVideo(videoId: string): Promise<Video> {
   const rows = await supabase<Video[]>(
-    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id,thumbnail_storage_key`,
+    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id,thumbnail_storage_key,storage_account_id,storage_reservation_id`,
   );
   if (!rows.length) throw new Error(`Video ${videoId} was not found.`);
   return rows[0];
 }
 
-async function downloadSource(key: string, path: string): Promise<void> {
-  const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+async function downloadSource(storage: StorageConnection, key: string, path: string): Promise<void> {
+  const object = await storage.client.send(new GetObjectCommand({ Bucket: storage.bucket, Key: key }));
   if (!object.Body) throw new Error("B2 returned an empty source object.");
   await pipeline(object.Body as NodeJS.ReadableStream, createWriteStream(path));
 }
@@ -107,25 +196,27 @@ async function runFfmpeg(args: string[]): Promise<void> {
 }
 
 async function uploadFile(
+  storage: StorageConnection,
   path: string,
   key: string,
   contentType: string,
   maximumBytes: number,
-): Promise<void> {
+): Promise<number> {
   const info = await stat(path);
   if (info.size <= 0) throw new Error(`FFmpeg created an empty file: ${key}`);
   if (info.size > maximumBytes) throw new Error(`Processed object exceeds the size limit: ${key}`);
-  await s3.send(new PutObjectCommand({
-    Bucket: bucket,
+  await storage.client.send(new PutObjectCommand({
+    Bucket: storage.bucket,
     Key: key,
     Body: createReadStream(path),
     ContentLength: info.size,
     ContentType: contentType,
   }));
-  const stored = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  const stored = await storage.client.send(new HeadObjectCommand({ Bucket: storage.bucket, Key: key }));
   if (stored.ContentLength !== info.size || stored.ContentType !== contentType) {
     throw new Error(`B2 verification failed for processed object: ${key}`);
   }
+  return info.size;
 }
 
 async function complete(videoId: string, playbackKey: string, thumbnailKey: string): Promise<void> {
@@ -204,6 +295,8 @@ async function probeSource(path: string): Promise<{ duration: number; width: num
 async function processVideoJob(job: Job): Promise<void> {
   const video = await getVideo(job.video_id);
   if (!video.storage_key) throw new Error("Source storage key is missing.");
+  if (!video.storage_account_id) throw new Error("Video storage account is missing.");
+  const storage = await getStorageConnection(video.storage_account_id);
   if (video.file_size_bytes <= 0 || video.file_size_bytes > maxInputBytes) throw new Error("Source file is outside the 1 byte–500 MB processing limit.");
   if (video.duration_seconds <= 0 || video.duration_seconds > 600) throw new Error("Video duration is outside the 10-minute processing limit.");
   if (!["video/mp4", "video/quicktime", "video/webm"].includes(video.mime_type)) throw new Error("Unsupported source MIME type: " + video.mime_type);
@@ -219,7 +312,7 @@ async function processVideoJob(job: Job): Promise<void> {
   const thumbnailKey = prefix + "/thumbnail.jpg";
 
   try {
-    await downloadSource(video.storage_key, source);
+    await downloadSource(storage, video.storage_key, source);
     const sourceInfo = await stat(source);
     if (sourceInfo.size !== video.file_size_bytes) throw new Error("Downloaded source size does not match the declared upload size.");
     const metadata = await probeSource(source);
@@ -231,14 +324,15 @@ async function processVideoJob(job: Job): Promise<void> {
     let outputAudioKey: string | null = null;
     let selectedSoundForMix = false;
     if (video.sound_id) {
-      const sounds = await supabase<Array<{ id: string; source_video_id: string; audio_storage_key: string }>>(
+      const sounds = await supabase<Array<{ id: string; source_video_id: string; audio_storage_key: string; storage_account_id: string }>>(
         "sounds?id=eq." + encodeURIComponent(video.sound_id) + "&select=id,source_video_id,audio_storage_key",
       );
       const sound = sounds[0];
       if (!sound) throw new Error("Selected sound is unavailable.");
       outputAudioKey = sound.audio_storage_key;
       if (sound.source_video_id !== video.id) {
-      const soundObject = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: sound.audio_storage_key }));
+      const soundStorage = await getStorageConnection(sound.storage_account_id);
+      const soundObject = await soundStorage.client.send(new GetObjectCommand({ Bucket: soundStorage.bucket, Key: sound.audio_storage_key }));
       if (!soundObject.Body) throw new Error("Selected sound audio is empty.");
       await pipeline(soundObject.Body as NodeJS.ReadableStream, createWriteStream(selectedSound));
       if ((await stat(selectedSound)).size <= 0) throw new Error("Selected sound audio is empty.");
@@ -252,7 +346,8 @@ async function processVideoJob(job: Job): Promise<void> {
       const originalSoundKey = existing[0]?.audio_storage_key || ("sounds/" + video.user_id + "/" + video.id + "/original.mp3");
       if (!existing.length) {
         await runFfmpeg(["-y", "-i", source, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k", "-t", String(metadata.duration), extractedSound]);
-        await uploadFile(extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
+        const extractedSoundBytes = await uploadFile(storage, extractedSound, originalSoundKey, "audio/mpeg", 40 * 1024 * 1024);
+        await recordStorageObject(video.storage_account_id, originalSoundKey, "sound_audio", extractedSoundBytes, "audio/mpeg", video.id);
         const created = await supabase<Array<{ id: string }>>("sounds", {
           method: "POST",
           headers: { Prefer: "return=representation" },
@@ -261,6 +356,7 @@ async function processVideoJob(job: Job): Promise<void> {
             creator_id: video.user_id,
             title: "Original sound",
             audio_storage_key: originalSoundKey,
+            storage_account_id: video.storage_account_id,
             duration_seconds: Math.min(metadata.duration, 600),
           }),
         });
@@ -291,14 +387,15 @@ async function processVideoJob(job: Job): Promise<void> {
     await runFfmpeg(args);
     await runFfmpeg(["-y", "-i", source, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "3", thumbnail]);
 
-    await uploadFile(output, playbackKey, "video/mp4", maxInputBytes);
+    const playbackBytes = await uploadFile(storage, output, playbackKey, "video/mp4", maxInputBytes);
+    await recordStorageObject(video.storage_account_id, playbackKey, "video_playback", playbackBytes, "video/mp4", video.id);
 
     // A creator-selected cover is uploaded before processing starts. Never replace it
     // with the automatically generated fallback thumbnail.
     let publishedThumbnailKey = thumbnailKey;
     if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
-      const customCover = await s3.send(new HeadObjectCommand({
-        Bucket: bucket,
+      const customCover = await storage.client.send(new HeadObjectCommand({
+        Bucket: storage.bucket,
         Key: video.thumbnail_storage_key,
       }));
       if (!Number.isSafeInteger(Number(customCover.ContentLength)) ||
@@ -309,7 +406,8 @@ async function processVideoJob(job: Job): Promise<void> {
       }
       publishedThumbnailKey = video.thumbnail_storage_key;
     } else {
-      await uploadFile(thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
+      const thumbnailBytes = await uploadFile(storage, thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
+      await recordStorageObject(video.storage_account_id, thumbnailKey, "video_thumbnail", thumbnailBytes, "image/jpeg", video.id);
     }
     await complete(video.id, playbackKey, publishedThumbnailKey);
     process.stdout.write("Published video " + video.id + (outputAudioKey ? " with sound " + outputAudioKey : "") + "\n");
@@ -319,14 +417,27 @@ async function processVideoJob(job: Job): Promise<void> {
 }
 async function cleanupExpiredUploads(): Promise<void> {
   const expiredBefore = encodeURIComponent(new Date().toISOString());
-  const expired = await supabase<Array<{ id: string; storage_key: string }>>(
-    `videos?status=eq.processing&upload_completed_at=is.null&upload_expires_at=lt.${expiredBefore}&select=id,storage_key`,
+  const expired = await supabase<Array<{
+    id: string;
+    storage_key: string;
+    storage_account_id: string;
+    storage_reservation_id: string | null;
+    thumbnail_storage_key: string | null;
+  }>>(
+    `videos?status=eq.processing&upload_completed_at=is.null&upload_expires_at=lt.${expiredBefore}&select=id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key`,
   );
 
   for (const video of expired) {
     try {
-      // Delete first; if B2 is unavailable, leave the row eligible for retry.
-      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
+      const storage = await getStorageConnection(video.storage_account_id);
+      const keys = [...new Set([video.storage_key, video.thumbnail_storage_key].filter(
+        (key): key is string => typeof key === "string" && key.length > 0,
+      ))];
+      await Promise.all(keys.map((key) =>
+        storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: key }))
+      ));
+      await markStorageObjectsDeleted(video.storage_account_id, keys);
+      await releaseStorageReservation(video.storage_reservation_id);
       await supabase<void>(
         `videos?id=eq.${encodeURIComponent(video.id)}&status=eq.processing&upload_completed_at=is.null`,
         {
