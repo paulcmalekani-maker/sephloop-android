@@ -418,6 +418,13 @@ Deno.serve(async (request) => {
         .eq("source_video_id", videoId);
       if (soundError) throw soundError;
 
+      const { data: inventoryObjects, error: inventoryError } = await admin
+        .from("storage_objects")
+        .select("object_key,storage_account_id")
+        .eq("video_id", videoId)
+        .neq("status", "deleted");
+      if (inventoryError) throw inventoryError;
+
       const objectsByAccount = new Map<string, string[]>();
       const addObject = (accountId: string | null, key: unknown) => {
         if (!accountId || typeof key !== "string" || !key) return;
@@ -425,6 +432,9 @@ Deno.serve(async (request) => {
         if (!keys.includes(key)) keys.push(key);
         objectsByAccount.set(accountId, keys);
       };
+      for (const object of inventoryObjects ?? []) {
+        addObject(object.storage_account_id, object.object_key);
+      }
       addObject(video.storage_account_id, video.storage_key);
       addObject(video.storage_account_id, video.playback_storage_key);
       addObject(video.storage_account_id, video.thumbnail_storage_key);
