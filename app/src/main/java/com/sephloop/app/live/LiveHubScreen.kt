@@ -94,6 +94,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     var error by remember { mutableStateOf<String?>(null) }
     var pendingHost by remember { mutableStateOf(false) }
     var connection by remember { mutableStateOf<LiveConnection?>(null) }
+    var endedReplayUrl by remember { mutableStateOf<String?>(null) }
 
     fun parseStream(value: JsonObject) = LiveStreamItem(
         id = value.string("id"),
@@ -168,7 +169,21 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             connection = LiveConnection(updated, result.string("server_url"), result.string("participant_token"), result.string("role"))
             error = null
         } catch (e: Exception) {
-            error = e.message ?: "Could not open this LIVE stream."
+            val replayOpened = runCatching {
+                val replayResult = gateway.invoke("live-replays", buildJsonObject {
+                    put("action", "list_replays")
+                    put("stream_id", streamId)
+                })
+                val replayId = replayResult["replay"]?.jsonObject?.string("id").orEmpty()
+                if (replayId.isNotBlank()) {
+                    val playback = gateway.invoke("live-replays", buildJsonObject {
+                        put("action", "playback_url")
+                        put("replay_id", replayId)
+                    })
+                    endedReplayUrl = playback.string("playback_url")
+                }
+            }.isSuccess
+            error = if (replayOpened && !endedReplayUrl.isNullOrBlank()) null else (e.message ?: "Could not open this LIVE stream.")
             refreshStreams()
         } finally {
             busy = false
@@ -265,6 +280,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
         }
         LiveNotificationPreferencesCard()
         LiveReplayLibraryCard()
+        endedReplayUrl?.let { LiveReplayPlayer(it) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = Color.White)
             androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
