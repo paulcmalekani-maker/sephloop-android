@@ -1,0 +1,61 @@
+name: Validate B2 storage foundation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: validate-b2-storage-foundation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Worker build and Edge Function type checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Generate worker lockfile
+        working-directory: worker
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install exact locked worker dependencies
+        working-directory: worker
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build worker
+        working-directory: worker
+        run: npm run build
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check storage Edge Functions and shared helper
+        run: |
+          deno check --all supabase/functions/_shared/b2-storage.ts
+          deno check --all supabase/functions/video-upload/index.ts
+          deno check --all supabase/functions/video-feed/index.ts
+          deno check --all supabase/functions/sound-library/index.ts
+
+      - name: Commit generated worker lockfile
+        run: |
+          if ! git diff --quiet -- worker/package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add worker/package-lock.json
+            git commit -m "Add reproducible worker dependency lockfile"
+            git push origin HEAD:main
+          fi
