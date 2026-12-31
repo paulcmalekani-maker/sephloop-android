@@ -98,7 +98,7 @@ Deno.serve(async (request) => {
               if (!replay.egress_id) continue;
               try {
                 await egress.stopEgress(replay.egress_id);
-                await admin.from("live_replays").update({ status: "processing" }).eq("id", replay.id);
+                await admin.from("live_replays").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", replay.id);
               } catch (stopError) {
                 console.warn("could not stop stale LIVE replay egress", stopError);
               }
@@ -265,7 +265,7 @@ Deno.serve(async (request) => {
             const config = liveKitConfig();
             const egress = new EgressClient(config.url.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:"), config.key, config.secret);
             await egress.stopEgress(replay.egress_id);
-            await admin.from("live_replays").update({ status: "processing" }).eq("id", replay.id);
+            await admin.from("live_replays").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", replay.id);
           } catch (stopError) {
             console.error("failed to stop LIVE replay egress after stream end", stopError);
           }
