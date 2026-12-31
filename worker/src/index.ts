@@ -155,6 +155,16 @@ async function reconcileStorageAccountUsage(account: StorageAccount): Promise<vo
         }
       }
 
+      // Keep the reconciliation lease alive while a large bucket is paginated.
+      await supabase<void>(
+        `storage_accounts?id=eq.${encodeURIComponent(account.id)}&reconciliation_in_progress=eq.true`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ reconciliation_started_at: new Date().toISOString() }),
+        },
+      );
+
       if (!page.IsTruncated) break;
       keyMarker = page.NextKeyMarker ?? undefined;
       versionIdMarker = page.NextVersionIdMarker ?? undefined;
