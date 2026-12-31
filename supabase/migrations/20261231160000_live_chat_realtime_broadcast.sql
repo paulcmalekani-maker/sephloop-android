@@ -58,3 +58,50 @@ drop trigger if exists live_comments_broadcast_changes on public.live_comments;
 create trigger live_comments_broadcast_changes
 after insert or update of is_hidden on public.live_comments
 for each row execute function public.broadcast_live_comment_change();
+
+create or replace function public.broadcast_live_engagement_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if TG_TABLE_NAME = 'live_reactions' then
+    perform realtime.send(
+      jsonb_build_object(
+        'id', NEW.id::text,
+        'user_id', NEW.user_id,
+        'emoji', NEW.emoji,
+        'created_at', NEW.created_at
+      ),
+      'new_reaction',
+      'live:' || NEW.stream_id::text,
+      true
+    );
+  elsif TG_TABLE_NAME = 'live_gifts' then
+    perform realtime.send(
+      jsonb_build_object(
+        'id', NEW.id::text,
+        'user_id', NEW.sender_id,
+        'gift_code', NEW.gift_code,
+        'created_at', NEW.created_at
+      ),
+      'new_gift',
+      'live:' || NEW.stream_id::text,
+      true
+    );
+  end if;
+  return NEW;
+end;
+$$;
+revoke all on function public.broadcast_live_engagement_change() from public, anon, authenticated;
+
+drop trigger if exists live_reactions_broadcast_changes on public.live_reactions;
+create trigger live_reactions_broadcast_changes
+after insert on public.live_reactions
+for each row execute function public.broadcast_live_engagement_change();
+
+drop trigger if exists live_gifts_broadcast_changes on public.live_gifts;
+create trigger live_gifts_broadcast_changes
+after insert on public.live_gifts
+for each row execute function public.broadcast_live_engagement_change();
