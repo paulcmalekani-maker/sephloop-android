@@ -50,15 +50,17 @@ private val InboxAccent = Color(0xFFB65CFF)
 private val InboxMuted = Color(0xFF9A9F9B)
 
 @Composable
-fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
+fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember { DirectMessageRepository() }
     val notificationRepository = remember { NotificationRepository() }
+    val liveNotificationRepository = remember { LiveNotificationRepository() }
     val scope = rememberCoroutineScope()
     var currentUserId by remember { mutableStateOf<String?>(null) }
     var conversations by remember { mutableStateOf<List<DmConversation>>(emptyList()) }
     var stories by remember { mutableStateOf<List<InboxStory>>(emptyList()) }
     var notifications by remember { mutableStateOf<List<SocialNotification>>(emptyList()) }
+    var liveNotifications by remember { mutableStateOf<List<LiveActivityNotification>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -89,6 +91,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
             conversations = repository.conversations()
             stories = repository.stories()
             notifications = notificationRepository.getNotifications(80)
+            liveNotifications = liveNotificationRepository.getNotifications()
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load your inbox."
         } finally {
@@ -498,7 +501,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                 if (moderationReports.isEmpty()) item { EmptyInbox("No reports", "There are no direct-message reports to review.") }
             }
         } else {
-            val filtered = notifications.filter { notification ->
+            val filtered = if (activityFilter == "LIVE") emptyList() else notifications.filter { notification ->
                 when (activityFilter) {
                     "Likes" -> notification.kind == "like"
                     "Comments" -> notification.kind == "comment" || notification.kind == "reply"
@@ -507,8 +510,9 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                     else -> true
                 }
             }
+            val filteredLive = if (activityFilter == "All" || activityFilter == "LIVE") liveNotifications else emptyList()
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(listOf("All", "Likes", "Comments", "Followers", "Replies")) { filter ->
+                items(listOf("All", "Likes", "Comments", "Followers", "Replies", "LIVE")) { filter ->
                     FilterChip(
                         selected = activityFilter == filter,
                         onClick = { activityFilter = filter },
@@ -518,18 +522,58 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(
-                    enabled = notifications.any { it.readAt == null },
+                    enabled = notifications.any { it.readAt == null } || liveNotifications.any { it.readAt == null },
                     onClick = {
                         scope.launch {
-                            runCatching { notificationRepository.markAllRead() }
-                                .onSuccess { notifications = notifications.map { if (it.readAt == null) it.copy(readAt = Instant.now().toString()) else it } }
+                            runCatching {
+                                notificationRepository.markAllRead()
+                                liveNotificationRepository.markAllRead()
+                            }
+                                .onSuccess {
+                                    val now = Instant.now().toString()
+                                    notifications = notifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
+                                    liveNotifications = liveNotifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
+                                }
                                 .onFailure { error = it.message ?: "Could not mark activity read." }
                         }
                     }
                 ) { Text("Mark all read") }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filtered, key = { it.id }) { item ->
+                items(filteredLive, key = { "live-" + it.id }) { item ->
+                    val action = when (item.kind) {
+                        "creator_live" -> "started a LIVE stream"
+                        "guest_request" -> "requested to join your LIVE"
+                        "guest_approved" -> "approved your guest request"
+                        "moderator_added" -> "made you a LIVE moderator"
+                        else -> "sent you a LIVE notification"
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenLive(item.streamId) },
+                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFF21182A) else InboxCard),
+                        shape = RoundedCornerShape(15.dp)
+                    ) {
+                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("LIVE", color = InboxAccent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(action, fontWeight = if (item.readAt == null) FontWeight.SemiBold else FontWeight.Normal)
+                                Text(item.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (item.readAt == null) TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { liveNotificationRepository.markRead(item.id) }
+                                        .onSuccess {
+                                            liveNotifications = liveNotifications.map { n ->
+                                                if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n
+                                            }
+                                        }
+                                        .onFailure { error = it.message ?: "Could not mark LIVE notification read." }
+                                }
+                            }) { Text("Read") }
+                        }
+                    }
+                }
+                items(filtered, key = { "social-" + it.id }) { item ->
                     val actor = item.actorDisplayName?.takeIf { it.isNotBlank() }
                         ?: item.actorUsername?.let { "@$it" } ?: "Someone"
                     val action = when (item.kind) {
@@ -560,7 +604,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}) {
                         }
                     }
                 }
-                if (filtered.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies and new followers will show here.") }
+                if (filtered.isEmpty() && filteredLive.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies, new followers and LIVE activity will show here.") }
             }
         }
     }
