@@ -421,6 +421,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             }
         }
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        LiveReplayControls(streamId = connection.stream.id, isHost = isHost)
         LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, isModerator = isModerator, canRequestGuest = connection.role == "viewer")
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (canPublish) {
@@ -437,6 +438,93 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
                 }, modifier = Modifier.weight(1f)) { Text(if (cameraEnabled) "Camera off" else "Camera on") }
             }
             Button(onClick = onLeave, modifier = Modifier.weight(1f)) { Text(if (isHost) "End LIVE" else "Leave") }
+        }
+    }
+}
+
+@Composable
+private fun LiveReplayControls(streamId: String, isHost: Boolean) {
+    val gateway = remember { EdgeFunctionGateway() }
+    val scope = rememberCoroutineScope()
+    var replayId by remember(streamId) { mutableStateOf<String?>(null) }
+    var status by remember(streamId) { mutableStateOf("none") }
+    var message by remember(streamId) { mutableStateOf<String?>(null) }
+    var busy by remember(streamId) { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        busy = true
+        try {
+            val result = gateway.invoke("live-replays", buildJsonObject {
+                put("action", "list_replays")
+                put("stream_id", streamId)
+            })
+            val replay = result["replay"]?.jsonObject
+            if (replay != null) {
+                replayId = replay.string("id")
+                status = replay.string("status")
+            }
+        } catch (e: Exception) {
+            message = e.message ?: "Unable to load replay."
+        } finally { busy = false }
+    }
+
+    LaunchedEffect(streamId) { refresh() }
+
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("LIVE replay", style = MaterialTheme.typography.titleMedium)
+            Text("Status: $status", style = MaterialTheme.typography.bodySmall)
+            if (isHost && status == "none") {
+                Button(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "start_recording")
+                                put("stream_id", streamId)
+                            })
+                            replayId = result.string("replay_id")
+                            status = result.string("status")
+                            message = "Recording started."
+                        } catch (e: Exception) { message = e.message ?: "Could not start recording." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Start recording") }
+            }
+            if (isHost && status == "recording" && replayId != null) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "stop_recording")
+                                put("replay_id", replayId!!)
+                            })
+                            status = "processing"
+                            message = "Recording stopped. Replay is processing."
+                        } catch (e: Exception) { message = e.message ?: "Could not stop recording." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Stop recording") }
+            }
+            if (isHost && status == "processing" && replayId != null) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "sync_replay")
+                                put("replay_id", replayId!!)
+                            })
+                            status = result.string("status")
+                            message = "Replay status: $status"
+                        } catch (e: Exception) { message = e.message ?: "Could not refresh replay." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Check replay") }
+            }
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
