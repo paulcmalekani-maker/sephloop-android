@@ -280,6 +280,18 @@ Deno.serve(async (request) => {
           data: { type: "live_guest_approved", stream_id: streamId },
         });
       }
+      if (decision === "rejected") {
+        const { error: notificationError } = await admin.from("live_notifications").upsert({
+          user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_rejected",
+          read_at: null, created_at: new Date().toISOString(),
+        }, { onConflict: "user_id,stream_id,kind,actor_id" });
+        if (notificationError) console.warn("guest rejection notification record failed", notificationError);
+        await sendLivePush(admin, [guestRequest.guest_id], {
+          title: "Guest request declined",
+          body: "The host declined your request to join the LIVE.",
+          data: { type: "live_guest_rejected", stream_id: streamId },
+        });
+      }
       return reply(200, { request: guestRequest });
     }
 
