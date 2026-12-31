@@ -295,6 +295,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     var cameraEnabled by remember(connection.token) { mutableStateOf(true) }
     val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
+    val isModerator = connection.role == "moderator"
     val canPublish = connection.role == "host" || connection.role == "guest"
     var mediaPermissionsGranted by remember(connection.token) {
         mutableStateOf(
@@ -399,7 +400,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
-                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else "Watching LIVE", color = Color(0xFFB9C0BB))
+                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = Color(0xFFB9C0BB))
             }
             Surface(color = Color(0xFFE53955), shape = CircleShape) {
                 Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White)
@@ -420,7 +421,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             }
         }
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, canRequestGuest = connection.role == "viewer")
+        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, isModerator = isModerator, canRequestGuest = connection.role == "viewer")
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (canPublish) {
                 OutlinedButton(onClick = {
