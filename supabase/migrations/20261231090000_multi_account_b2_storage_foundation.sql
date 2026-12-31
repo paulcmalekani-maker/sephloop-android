@@ -809,6 +809,25 @@ security invoker
 set search_path = ''
 as $$
 begin
+  -- Preserve the existing exhausted-job recovery behavior.
+  update public.video_processing_jobs
+  set status = 'failed',
+      last_error = coalesce(last_error, 'Processing worker claim expired after the maximum number of attempts.'),
+      claimed_at = null,
+      updated_at = now()
+  where status = 'processing'
+    and attempts >= 3
+    and claimed_at < now() - interval '15 minutes';
+
+  update public.videos v
+  set status = 'failed',
+      processing_error = coalesce(j.last_error, 'Video processing exhausted its retry limit.')
+  from public.video_processing_jobs j
+  where j.video_id = v.id
+    and j.status = 'failed'
+    and j.attempts >= 3
+    and v.status = 'processing';
+
   return query
   with candidate as (
     select j.id
