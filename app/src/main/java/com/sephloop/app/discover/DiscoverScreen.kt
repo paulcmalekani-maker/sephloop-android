@@ -253,6 +253,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 }
             }
         }
+    }
     selectedTrendingVideo?.let { video ->
         TrendingVideoPreviewDialog(
             video = video,
