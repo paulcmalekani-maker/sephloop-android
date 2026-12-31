@@ -1,6 +1,19 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
-import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+} from "npm:@aws-sdk/client-s3@3.850.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
+import {
+  finalizeStorageReservation,
+  getStorageConnection,
+  markStorageObjectsDeleted,
+  recordStorageObject,
+  releaseStorageReservation,
+  reserveStorageCapacity,
+} from "../_shared/b2-storage.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,24 +27,12 @@ const json = (status: number, body: unknown) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-function storageClient() {
-  const endpoint = Deno.env.get("B2_ENDPOINT");
-  const region = Deno.env.get("B2_REGION");
-  const accessKeyId = Deno.env.get("B2_KEY_ID");
-  const secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
-  if (!endpoint || !region || !accessKeyId || !secretAccessKey || !Deno.env.get("B2_BUCKET")) {
-    throw new Error("Video storage is not configured on the server.");
-  }
-  return new S3Client({
-    region,
-    endpoint,
-    forcePathStyle: true,
-    credentials: { accessKeyId, secretAccessKey },
-  });
-}
-
 function extensionFor(mime: string) {
   return mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "mp4";
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f-]{36}$/i.test(value);
 }
 
 Deno.serve(async (request) => {
@@ -59,9 +60,6 @@ Deno.serve(async (request) => {
 
     const body = await request.json();
     const action = body?.action;
-    const bucket = Deno.env.get("B2_BUCKET");
-    if (!bucket) return json(503, { error: "storage_not_configured" });
-    const s3 = storageClient();
 
     if (action === "create_upload") {
       const fileSize = Number(body.file_size_bytes);
@@ -70,12 +68,25 @@ Deno.serve(async (request) => {
       const visibility = String(body.visibility ?? "public");
       const caption = typeof body.caption === "string" ? body.caption.trim() : null;
       const soundId = body.sound_id == null || body.sound_id === "" ? null : String(body.sound_id);
-      if (soundId && !/^[0-9a-f-]{36}$/i.test(soundId)) return json(400, { error: "invalid_sound_id" });
+      const hasCustomCover = body.has_custom_cover === true;
+
+      if (soundId && !isUuid(soundId)) return json(400, { error: "invalid_sound_id" });
       if (soundId) {
-        const { data: sound, error: soundError } = await admin.from("sounds").select("id,source_video_id,creator_id").eq("id", soundId).maybeSingle();
+        const { data: sound, error: soundError } = await admin
+          .from("sounds")
+          .select("id,source_video_id,creator_id")
+          .eq("id", soundId)
+          .maybeSingle();
         if (soundError || !sound) return json(404, { error: "sound_not_found" });
-        const { data: source, error: sourceError } = await admin.from("videos").select("id,status,visibility").eq("id", sound.source_video_id).maybeSingle();
-        if (sourceError || !source || source.status !== "published" || (source.visibility !== "public" && sound.creator_id !== userData.user.id)) return json(403, { error: "sound_not_available" });
+        const { data: source, error: sourceError } = await admin
+          .from("videos")
+          .select("id,status,visibility")
+          .eq("id", sound.source_video_id)
+          .maybeSingle();
+        if (sourceError || !source || source.status !== "published" ||
+            (source.visibility !== "public" && sound.creator_id !== userData.user.id)) {
+          return json(403, { error: "sound_not_available" });
+        }
       }
 
       if (!Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 500 * 1024 * 1024) {
@@ -95,103 +106,194 @@ Deno.serve(async (request) => {
       const videoId = crypto.randomUUID();
       const storageKey = `videos/${userData.user.id}/${videoId}/source.${extensionFor(mime)}`;
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-      const command = new PutObjectCommand({
-        Bucket: bucket,
-        Key: storageKey,
-        ContentType: mime,
-      });
-      const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 600 });
-      let coverStorageKey: string | null = null;
-      let coverUploadUrl: string | null = null;
-      if (body.has_custom_cover === true) {
-        coverStorageKey = `videos/${userData.user.id}/${videoId}/custom-cover.jpg`;
-        coverUploadUrl = await getSignedUrl(
-          s3,
-          new PutObjectCommand({ Bucket: bucket, Key: coverStorageKey, ContentType: "image/jpeg" }),
+      const coverStorageKey = hasCustomCover
+        ? `videos/${userData.user.id}/${videoId}/custom-cover.jpg`
+        : null;
+      const reservedBytes = fileSize + (hasCustomCover ? 5 * 1024 * 1024 : 0);
+
+      let reservation: Awaited<ReturnType<typeof reserveStorageCapacity>> | null = null;
+      try {
+        reservation = await reserveStorageCapacity(admin, reservedBytes, videoId, expiresAt);
+        const storage = await getStorageConnection(admin, reservation.storage_account_id);
+        const uploadUrl = await getSignedUrl(
+          storage.client,
+          new PutObjectCommand({
+            Bucket: storage.bucket,
+            Key: storageKey,
+            ContentType: mime,
+          }),
           { expiresIn: 600 },
         );
-      }
+        const coverUploadUrl = coverStorageKey
+          ? await getSignedUrl(
+              storage.client,
+              new PutObjectCommand({
+                Bucket: storage.bucket,
+                Key: coverStorageKey,
+                ContentType: "image/jpeg",
+              }),
+              { expiresIn: 600 },
+            )
+          : null;
 
-      const { error: insertError } = await admin.from("videos").insert({
-        id: videoId,
-        user_id: userData.user.id,
-        caption,
-        storage_key: storageKey,
-        duration_seconds: duration,
-        visibility,
-        status: "processing",
-        file_size_bytes: fileSize,
-        mime_type: mime,
-        upload_expires_at: expiresAt,
-        sound_id: soundId,
-        thumbnail_storage_key: coverStorageKey,
-      });
-      if (insertError) {
-        console.error("video row insert failed", insertError);
-        return json(500, { error: "video_create_failed" });
-      }
+        const { error: insertError } = await admin.from("videos").insert({
+          id: videoId,
+          user_id: userData.user.id,
+          caption,
+          storage_key: storageKey,
+          storage_account_id: reservation.storage_account_id,
+          storage_reservation_id: reservation.reservation_id,
+          duration_seconds: duration,
+          visibility,
+          status: "processing",
+          file_size_bytes: fileSize,
+          mime_type: mime,
+          upload_expires_at: expiresAt,
+          sound_id: soundId,
+          thumbnail_storage_key: coverStorageKey,
+        });
+        if (insertError) throw insertError;
 
-      return json(200, {
-        video_id: videoId,
-        storage_key: storageKey,
-        upload_url: uploadUrl,
-        cover_upload_url: coverUploadUrl,
-        required_headers: { "Content-Type": mime },
-        expires_in: 600,
-        upload_expires_at: expiresAt,
-      });
+        return json(200, {
+          video_id: videoId,
+          storage_key: storageKey,
+          upload_url: uploadUrl,
+          cover_upload_url: coverUploadUrl,
+          required_headers: { "Content-Type": mime },
+          expires_in: 600,
+          upload_expires_at: expiresAt,
+        });
+      } catch (error) {
+        if (reservation) {
+          await releaseStorageReservation(admin, reservation.reservation_id).catch((releaseError) => {
+            console.error("storage reservation release failed", releaseError);
+          });
+        }
+        console.error("video upload reservation failed", error);
+        const message = error instanceof Error ? error.message : "";
+        if (message.includes("No healthy storage") ||
+            message.includes("safe allocation limits") ||
+            message.includes("capacity must be configured")) {
+          return json(503, { error: "storage_capacity_unavailable", message });
+        }
+        return json(503, { error: "storage_unavailable" });
+      }
     }
 
     if (action === "complete_upload") {
       const videoId = String(body.video_id ?? "");
-      if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
+      if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
 
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,thumbnail_storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
-      if (video.upload_completed_at) return json(200, { video_id: videoId, status: "processing", already_completed: true });
+      if (video.upload_completed_at) {
+        return json(200, { video_id: videoId, status: "processing", already_completed: true });
+      }
       if (!video.upload_expires_at || new Date(video.upload_expires_at).getTime() < Date.now()) {
         return json(410, { error: "upload_url_expired" });
       }
-
-      const object = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.storage_key }));
-      if (Number(object.ContentLength) !== Number(video.file_size_bytes)) {
-        const { error: rejectError } = await supabase.from("videos")
-          .update({ status: "failed", processing_error: "Uploaded object size did not match the declared size." })
-          .eq("id", videoId)
-          .eq("user_id", userData.user.id);
-        if (rejectError) throw rejectError;
-        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
-        return json(400, { error: "file_size_mismatch" });
-      }
-      if ((object.ContentType ?? "").toLowerCase() !== String(video.mime_type).toLowerCase()) {
-        const { error: rejectError } = await supabase.from("videos")
-          .update({ status: "failed", processing_error: "Uploaded object MIME type did not match the declared type." })
-          .eq("id", videoId)
-          .eq("user_id", userData.user.id);
-        if (rejectError) throw rejectError;
-        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.storage_key }));
-        return json(400, { error: "content_type_mismatch" });
+      if (!video.storage_account_id || !video.storage_reservation_id) {
+        return json(503, { error: "storage_location_missing" });
       }
 
-      if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
-        let cover: Awaited<ReturnType<typeof s3.send>>;
+      const storage = await getStorageConnection(admin, video.storage_account_id);
+      let sourceObject;
+      try {
+        sourceObject = await storage.client.send(
+          new HeadObjectCommand({ Bucket: storage.bucket, Key: video.storage_key }),
+        );
+      } catch {
+        return json(400, { error: "uploaded_file_missing" });
+      }
+
+      const sourceSize = Number(sourceObject.ContentLength);
+      const sourceMime = (sourceObject.ContentType ?? "").toLowerCase();
+      if (!Number.isSafeInteger(sourceSize) || sourceSize < 1 ||
+          sourceSize !== Number(video.file_size_bytes) ||
+          sourceMime !== String(video.mime_type).toLowerCase()) {
         try {
-          cover = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }));
-        } catch {
-          return json(400, { error: "custom_cover_missing", message: "The custom cover image was not uploaded. Please retry the upload." });
+          await storage.client.send(new DeleteObjectCommand({
+            Bucket: storage.bucket,
+            Key: video.storage_key,
+          }));
+          await releaseStorageReservation(admin, video.storage_reservation_id);
+        } catch (cleanupError) {
+          if (Number.isSafeInteger(sourceSize) && sourceSize > 0) {
+            await recordStorageObject(admin, video.storage_account_id, {
+              object_key: video.storage_key,
+              object_kind: "video_source",
+              size_bytes: sourceSize,
+              content_type: sourceMime || null,
+              video_id: videoId,
+            }).catch((recordError) => console.error("orphan source inventory failed", recordError));
+            await admin.from("storage_objects")
+              .update({ status: "pending_delete" })
+              .eq("storage_account_id", video.storage_account_id)
+              .eq("object_key", video.storage_key);
+          }
+          console.error("invalid upload cleanup failed", cleanupError);
         }
-        if (!Number.isSafeInteger(Number(cover.ContentLength)) || Number(cover.ContentLength) < 1 ||
-            Number(cover.ContentLength) > 5 * 1024 * 1024 ||
+        await admin.from("videos")
+          .update({ status: "failed", processing_error: "Uploaded object did not match the declared size or MIME type." })
+          .eq("id", videoId);
+        return json(400, { error: sourceSize !== Number(video.file_size_bytes) ? "file_size_mismatch" : "content_type_mismatch" });
+      }
+
+      let coverSize = 0;
+      if (video.thumbnail_storage_key?.endsWith("/custom-cover.jpg")) {
+        let cover;
+        try {
+          cover = await storage.client.send(
+            new HeadObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
+          );
+        } catch {
+          return json(400, {
+            error: "custom_cover_missing",
+            message: "The custom cover image was not uploaded. Please retry the upload.",
+          });
+        }
+        coverSize = Number(cover.ContentLength);
+        if (!Number.isSafeInteger(coverSize) || coverSize < 1 ||
+            coverSize > 5 * 1024 * 1024 ||
             (cover.ContentType ?? "").toLowerCase() !== "image/jpeg") {
-          await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }));
+          try {
+            await storage.client.send(new DeleteObjectCommand({
+              Bucket: storage.bucket,
+              Key: video.thumbnail_storage_key,
+            }));
+          } catch (cleanupError) {
+            console.error("invalid cover cleanup failed", cleanupError);
+          }
           return json(400, { error: "invalid_custom_cover" });
         }
       }
+
+      await finalizeStorageReservation(
+        admin,
+        video.storage_reservation_id,
+        sourceSize + coverSize,
+        [
+          {
+            object_key: video.storage_key,
+            object_kind: "video_source",
+            size_bytes: sourceSize,
+            content_type: sourceMime,
+          },
+          ...(coverSize > 0 && video.thumbnail_storage_key
+            ? [{
+                object_key: video.thumbnail_storage_key,
+                object_kind: "video_cover",
+                size_bytes: coverSize,
+                content_type: "image/jpeg",
+              }]
+            : []),
+        ],
+      );
 
       const completedAt = new Date().toISOString();
       const { error: updateError } = await admin
@@ -208,24 +310,56 @@ Deno.serve(async (request) => {
 
     if (action === "delete_video") {
       const videoId = String(body.video_id ?? "");
-      if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
+      if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
 
-      const keys = [...new Set([
-        video.storage_key,
-        video.playback_storage_key,
-        video.thumbnail_storage_key,
-      ].filter((key): key is string => typeof key === "string" && key.length > 0))];
-      await Promise.all(keys.map((key) =>
-        s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
-      ));
+      const { data: sounds, error: soundError } = await admin
+        .from("sounds")
+        .select("audio_storage_key,storage_account_id")
+        .eq("source_video_id", videoId);
+      if (soundError) throw soundError;
 
+      const objectsByAccount = new Map<string, string[]>();
+      const addObject = (accountId: string | null, key: unknown) => {
+        if (!accountId || typeof key !== "string" || !key) return;
+        const keys = objectsByAccount.get(accountId) ?? [];
+        if (!keys.includes(key)) keys.push(key);
+        objectsByAccount.set(accountId, keys);
+      };
+      addObject(video.storage_account_id, video.storage_key);
+      addObject(video.storage_account_id, video.playback_storage_key);
+      addObject(video.storage_account_id, video.thumbnail_storage_key);
+      for (const sound of sounds ?? []) addObject(sound.storage_account_id, sound.audio_storage_key);
+
+      try {
+        for (const [accountId, keys] of objectsByAccount) {
+          const storage = await getStorageConnection(admin, accountId);
+          await Promise.all(keys.map((key) =>
+            storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: key }))
+          ));
+          await markStorageObjectsDeleted(admin, accountId, keys);
+        }
+      } catch (deleteError) {
+        for (const [accountId, keys] of objectsByAccount) {
+          await admin.from("storage_objects")
+            .update({ status: "pending_delete" })
+            .eq("storage_account_id", accountId)
+            .in("object_key", keys)
+            .neq("status", "deleted");
+        }
+        console.error("video storage deletion pending", deleteError);
+        return json(503, { error: "storage_delete_pending", message: "The video is still recorded. Storage cleanup will need to be retried." });
+      }
+
+      if (video.storage_reservation_id) {
+        await releaseStorageReservation(admin, video.storage_reservation_id);
+      }
       const { error: deleteError } = await admin
         .from("videos")
         .delete()
@@ -240,17 +374,15 @@ Deno.serve(async (request) => {
 
     if (action === "playback_url") {
       const videoId = String(body.video_id ?? "");
-      if (!/^[0-9a-f-]{36}$/i.test(videoId)) return json(400, { error: "invalid_video_id" });
+      if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,visibility,status,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,visibility,status,storage_account_id,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
       if (video.user_id !== userData.user.id && video.visibility !== "public") {
-        if (video.visibility !== "followers") {
-          return json(403, { error: "video_access_denied" });
-        }
+        if (video.visibility !== "followers") return json(403, { error: "video_access_denied" });
         const { data: follow, error: followError } = await supabase
           .from("follows")
           .select("follower_id")
@@ -262,25 +394,38 @@ Deno.serve(async (request) => {
       if (video.status !== "published" || !video.playback_storage_key) {
         return json(409, { error: "video_not_ready" });
       }
+      if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
 
+      const storage = await getStorageConnection(admin, video.storage_account_id);
       const playbackUrl = await getSignedUrl(
-        s3,
-        new GetObjectCommand({ Bucket: bucket, Key: video.playback_storage_key }),
+        storage.client,
+        new GetObjectCommand({ Bucket: storage.bucket, Key: video.playback_storage_key }),
         { expiresIn: 900 },
       );
       const thumbnailUrl = video.thumbnail_storage_key
         ? await getSignedUrl(
-            s3,
-            new GetObjectCommand({ Bucket: bucket, Key: video.thumbnail_storage_key }),
+            storage.client,
+            new GetObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
             { expiresIn: 900 },
           )
         : null;
-      return json(200, { video_id: videoId, playback_url: playbackUrl, thumbnail_url: thumbnailUrl, expires_in: 900 });
+      return json(200, {
+        video_id: videoId,
+        playback_url: playbackUrl,
+        thumbnail_url: thumbnailUrl,
+        expires_in: 900,
+      });
     }
 
     return json(400, { error: "unsupported_action" });
   } catch (error) {
     console.error("video-upload error", error);
-    return json(500, { error: error instanceof Error && error.message.includes("not configured") ? "storage_not_configured" : "internal_error" });
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("Missing storage configuration") ||
+        message.includes("storage account") ||
+        message.includes("storage connection")) {
+      return json(503, { error: "storage_unavailable" });
+    }
+    return json(500, { error: "internal_error" });
   }
 });
