@@ -109,7 +109,7 @@ Deno.serve(async (request) => {
             file: { filepath: objectKey, file_type: "MP4", disable_manifest: true },
             storage: { s3: {
               access_key: accessKey, secret: secretKey, bucket: storage.bucket,
-              region: storage.account.region, endpoint: storage.account.endpoint, force_path_style: true,
+              region: storage.region, endpoint: storage.endpoint, force_path_style: true,
             } },
           }],
         });

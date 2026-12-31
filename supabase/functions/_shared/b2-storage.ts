@@ -22,6 +22,8 @@ export type StorageAccount = {
 export type StorageConnection = {
   account: StorageAccount;
   bucket: string;
+  endpoint: string;
+  region: string;
   client: S3Client;
 };
 
@@ -82,6 +84,8 @@ export async function getStorageConnection(
   return {
     account,
     bucket,
+    endpoint,
+    region,
     client: new S3Client({
       region,
       endpoint,
