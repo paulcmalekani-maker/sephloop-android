@@ -17,6 +17,7 @@ export type StorageAccount = {
   enabled: boolean;
   allocation_enabled: boolean;
   health_status: string;
+  reconciliation_in_progress?: boolean;
 };
 
 export type StorageConnection = {
@@ -49,7 +50,7 @@ export async function getStorageConnection(
 ): Promise<StorageConnection> {
   const { data, error } = await admin
     .from("storage_accounts")
-    .select("id,account_code,display_name,endpoint,region,bucket,credential_prefix,enabled,allocation_enabled,health_status")
+    .select("id,account_code,display_name,endpoint,region,bucket,credential_prefix,enabled,allocation_enabled,health_status,reconciliation_in_progress")
     .eq("id", storageAccountId)
     .maybeSingle();
 
