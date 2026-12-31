@@ -7,9 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.core.app.NotificationManagerCompat
 import com.sephloop.app.MainActivity
-import com.sephloop.app.R
 import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SupabaseClientProvider
 import com.google.firebase.messaging.FirebaseMessagingService
