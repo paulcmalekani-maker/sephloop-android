@@ -1,4 +1,5 @@
 package com.sephloop.app.feed
+import io.github.jan.supabase.auth.auth
 
 import android.view.ViewGroup
 import androidx.compose.material.icons.outlined.Share
