@@ -227,6 +227,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
             signOutError = null
             scope.launch {
                 try {
+                    runCatching { PushTokenRepository.unregisterIfConfigured() }
                     SupabaseClientProvider.client.auth.signOut()
                     onSignedOut()
                 } catch (exception: Exception) {
