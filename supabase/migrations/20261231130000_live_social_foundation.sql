@@ -10,6 +10,12 @@ alter table public.live_streams
   add column if not exists reaction_count bigint not null default 0
     check (reaction_count >= 0);
 
+alter table public.live_stream_participants
+  drop constraint if exists live_stream_participants_role_check;
+alter table public.live_stream_participants
+  add constraint live_stream_participants_role_check
+  check (role in ('host','viewer','guest'));
+
 create table if not exists public.live_guest_requests (
   id uuid primary key default gen_random_uuid(),
   stream_id uuid not null references public.live_streams(id) on delete cascade,
