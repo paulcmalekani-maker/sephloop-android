@@ -103,7 +103,7 @@ Deno.serve(async (request) => {
       const reserved = await admin.rpc("reserve_b2_storage", {
         p_requested_bytes: 3221225472,
         p_video_id: null,
-        p_expires_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+        p_expires_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
       });
       if (reserved.error) throw new Error("replay_storage_capacity_unavailable");
       const allocation = Array.isArray(reserved.data) ? reserved.data[0] : reserved.data;
@@ -218,14 +218,14 @@ Deno.serve(async (request) => {
       const info = active.find((item: any) => item.egress_id === replay.egress_id);
       if (info) {
         const status = String(info.status ?? "");
-        if (["EGRESS_FAILED","EGRESS_ABORTED","EGRESS_LIMIT_REACHED","4","5","6"].includes(status)) {
+        if (["EGRESS_FAILED","EGRESS_ABORTED","4","5"].includes(status)) {
           const storage = await getStorageConnection(admin, replay.storage_account_id);
           await deleteAllStorageObjectVersions(storage, replay.object_key).catch(() => 0);
           await releaseStorageReservation(admin, replay.reservation_id);
           await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed" }).eq("id", replay.id);
           return reply(200, { status: "failed" });
         }
-        if (!["EGRESS_COMPLETE", "3"].includes(status)) {
+        if (!["EGRESS_COMPLETE", "EGRESS_LIMIT_REACHED", "3", "6"].includes(status)) {
           return reply(200, { status: "recording" });
         }
       }
