@@ -41,6 +41,8 @@ type StorageAccount = {
   bucket: string | null;
   credential_prefix: string;
   enabled: boolean;
+  usage_reconciled_at: string | null;
+  reconciliation_in_progress: boolean;
 };
 
 type StorageConnection = { client: S3Client; bucket: string };
@@ -116,9 +118,97 @@ async function getStorageConnection(storageAccountId: string): Promise<StorageCo
   return connection;
 }
 
+async function reconcileStorageAccountUsage(account: StorageAccount): Promise<void> {
+  const storage = await getStorageConnection(account.id);
+  let began = false;
+
+  try {
+    await supabase<void>("rpc/begin_b2_storage_reconciliation", {
+      method: "POST",
+      body: JSON.stringify({ p_storage_account_id: account.id }),
+    });
+    began = true;
+
+    const sizesByKey = new Map<string, number>();
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    let totalBytes = 0;
+
+    do {
+      const page = await storage.client.send(new ListObjectVersionsCommand({
+        Bucket: storage.bucket,
+        KeyMarker: keyMarker,
+        VersionIdMarker: versionIdMarker,
+        MaxKeys: 1000,
+      }));
+
+      for (const version of page.Versions ?? []) {
+        if (!version.Key) continue;
+        const size = Number(version.Size ?? 0);
+        if (!Number.isSafeInteger(size) || size < 0) {
+          throw new Error("B2 returned an invalid object version size.");
+        }
+        sizesByKey.set(version.Key, (sizesByKey.get(version.Key) ?? 0) + size);
+        totalBytes += size;
+        if (!Number.isSafeInteger(totalBytes)) {
+          throw new Error("The B2 account usage exceeds the safe accounting range.");
+        }
+      }
+
+      if (!page.IsTruncated) break;
+      keyMarker = page.NextKeyMarker ?? undefined;
+      versionIdMarker = page.NextVersionIdMarker ?? undefined;
+      if (!keyMarker && !versionIdMarker) {
+        throw new Error("B2 returned an incomplete inventory pagination cursor.");
+      }
+    } while (true);
+
+    const objects = [...sizesByKey.entries()].map(([object_key, size_bytes]) => ({
+      object_key,
+      size_bytes,
+    }));
+    const batchSize = 250;
+    for (let offset = 0; offset < objects.length; offset += batchSize) {
+      await supabase<void>("rpc/record_b2_storage_objects_batch", {
+        method: "POST",
+        body: JSON.stringify({
+          p_storage_account_id: account.id,
+          p_objects: objects.slice(offset, offset + batchSize),
+        }),
+      });
+    }
+
+    await supabase<void>("rpc/finish_b2_storage_reconciliation", {
+      method: "POST",
+      body: JSON.stringify({
+        p_storage_account_id: account.id,
+        p_actual_bytes: totalBytes,
+      }),
+    });
+    process.stdout.write(
+      `Reconciled B2 account ${account.account_code}: ${objects.length} keys, ${totalBytes} bytes.\n`,
+    );
+  } catch (error) {
+    if (began) {
+      await supabase<void>("rpc/abort_b2_storage_reconciliation", {
+        method: "POST",
+        body: JSON.stringify({ p_storage_account_id: account.id }),
+      }).catch(abortError => {
+        process.stderr.write(`Unable to abort storage reconciliation: ${String(abortError)}\n`);
+      });
+    }
+    throw error;
+  }
+}
+
 async function refreshStorageAccountHealth(): Promise<void> {
+  await supabase<void>("rpc/abort_stale_b2_storage_reconciliations", {
+    method: "POST",
+    body: "{}",
+  });
+
   const accounts = await supabase<StorageAccount[]>(
-    "storage_accounts?enabled=eq.true&provider_authorized=eq.true&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled",
+    "storage_accounts?enabled=eq.true&provider_authorized=eq.true&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled,usage_reconciled_at,reconciliation_in_progress",
   );
 
   for (const account of accounts) {
@@ -138,6 +228,18 @@ async function refreshStorageAccountHealth(): Promise<void> {
           }),
         },
       );
+
+      if (process.env.STORAGE_RECONCILE_ON_START === "true" &&
+          !account.usage_reconciled_at &&
+          !account.reconciliation_in_progress) {
+        try {
+          await reconcileStorageAccountUsage(account);
+        } catch (reconcileError) {
+          process.stderr.write(
+            `B2 usage reconciliation for ${account.account_code} is pending: ${String(reconcileError)}\n`,
+          );
+        }
+      }
     } catch (error) {
       const detail = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
       await supabase<void>(
