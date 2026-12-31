@@ -31,6 +31,7 @@ Create an untracked `local.properties` file in the repository root:
 ```properties
 SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
 SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+GIPHY_API_KEY=YOUR_GIPHY_BETA_API_KEY
 ```
 
 Only the public publishable/anon key belongs in the APK. Never put the Supabase service-role key, B2 application key, B2 secret or worker secret in Android code or Git.
@@ -180,9 +181,9 @@ The Inbox includes one-to-one conversations, private group chats (up to 50 membe
 
 - Direct-message Edge Function `direct-messages` is deployed with JWT verification enabled.
 - The additive Inbox schema is tracked in `supabase/migrations/20261230220000_direct_messages_and_inbox.sql`.
-- FCM is the selected push provider and is available at no cost on Firebase's Spark plan. Enable Cloud Messaging in a Firebase project, register Android package `com.sephloop.app`, add the generated `google-services.json` locally (never commit it), and configure a server-side FCM credential in Supabase Edge Function Secrets. Never put service-account credentials in the APK or Git. The Android token service and server send path still need to be wired and tested.
-- Group creation, group-name editing, member listing, adding/removing members and leaving groups are implemented. Group avatar editing is not yet exposed.
-- GIF files can be attached from the device; there is no online GIF search catalogue yet.
+- FCM is integrated as the push provider and is available at no cost on Firebase's Spark plan. The Android app conditionally applies the Google Services plugin when `app/google-services.json` exists, requests Android notification permission, registers device tokens against the authenticated Supabase user and handles incoming notifications. The `direct-messages` Edge Function sends FCM HTTP v1 pushes when `FCM_SERVICE_ACCOUNT_JSON` is configured in Supabase Edge Function Secrets. Register Android package `com.sephloop.app` in Firebase, download `google-services.json` into `app/` locally (do not commit it), enable the Firebase Cloud Messaging API, and add a service-account JSON credential as the Supabase secret `FCM_SERVICE_ACCOUNT_JSON`. The service account needs permission to send FCM messages. Never put service-account credentials in the APK or Git. End-to-end delivery still requires the real Firebase project config and a device test.
+- Group creation, group-name editing, member listing, adding/removing members, leaving groups and private group avatars are implemented.
+- GIPHY search/trending and GIF sending are integrated. A valid GIPHY beta API key must be configured locally; API rate limits and GIPHY attribution rules apply.
 - Video and audio attachments now use in-app Media3 playback controls; actual playback still depends on the signed media URL and device codecs.
-- Realtime message updates are active while a conversation is open; background push delivery and live inbox badge updates while the chat is closed require the FCM integration.
+- Realtime message updates are active while a conversation is open. Background FCM delivery is implemented in source but cannot be verified until the Firebase project config and Supabase FCM service-account secret are supplied.
 - Moderator access must be assigned through trusted Auth app metadata in the Supabase Dashboard. The report queue currently covers direct-message reports only.
