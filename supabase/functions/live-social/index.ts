@@ -254,6 +254,10 @@ Deno.serve(async (request) => {
       }
       if (decision === "removed") {
         await restrictAndRemoveParticipant(stream.room_name, guestRequest.guest_id);
+        const removedAt = new Date().toISOString();
+        await admin.from("live_stream_participants").update({
+          left_at: removedAt, last_seen_at: removedAt,
+        }).eq("stream_id", streamId).eq("user_id", guestRequest.guest_id).is("left_at", null);
       }
       if (decision === "approved") {
         const { error: notificationError } = await admin.from("live_notifications").upsert({
@@ -284,6 +288,10 @@ Deno.serve(async (request) => {
       if (!data) return reply(404, { error: "approved_guest_not_found" });
       if (muted) {
         await restrictAndRemoveParticipant(stream.room_name, target);
+        const mutedAt = new Date().toISOString();
+        await admin.from("live_stream_participants").update({
+          left_at: mutedAt, last_seen_at: mutedAt,
+        }).eq("stream_id", streamId).eq("user_id", target).is("left_at", null);
       }
       return reply(200, { guest: data });
     }
@@ -342,6 +350,10 @@ Deno.serve(async (request) => {
         await admin.from("live_guest_requests").update({ status: "removed", updated_at: new Date().toISOString() })
           .eq("stream_id", streamId).eq("guest_id", target);
         await restrictAndRemoveParticipant(stream.room_name, target);
+        const bannedAt = new Date().toISOString();
+        await admin.from("live_stream_participants").update({
+          left_at: bannedAt, last_seen_at: bannedAt,
+        }).eq("stream_id", streamId).eq("user_id", target).is("left_at", null);
       } else {
         const { error } = await admin.from("live_bans").delete().eq("stream_id", streamId).eq("user_id", target);
         if (error) throw error;
