@@ -568,3 +568,21 @@ drop policy if exists "Group admins delete group avatars" on storage.objects;
 create policy "Group admins delete group avatars" on storage.objects for delete to authenticated
 using (bucket_id='dm-group-media' and (storage.foldername(name))[1] in
  (select m.conversation_id::text from public.dm_conversation_members m where m.user_id=(select auth.uid()) and m.role in ('owner','admin')));
+
+
+-- FCM device registrations: tokens are private to their authenticated owner.
+create table if not exists public.device_push_tokens(
+ token text primary key,
+ user_id uuid not null references public.profiles(id) on delete cascade,
+ platform text not null default 'android' check(platform in ('android')),
+ updated_at timestamptz not null default now()
+);
+alter table public.device_push_tokens enable row level security;
+revoke all on public.device_push_tokens from public, anon, authenticated;
+grant select,insert,update,delete on public.device_push_tokens to authenticated;
+drop policy if exists "Users manage their own push tokens" on public.device_push_tokens;
+create policy "Users manage their own push tokens" on public.device_push_tokens
+for all to authenticated
+using (user_id=(select auth.uid()))
+with check (user_id=(select auth.uid()));
+create index if not exists device_push_tokens_user_idx on public.device_push_tokens(user_id);
