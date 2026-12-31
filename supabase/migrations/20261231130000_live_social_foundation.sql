@@ -116,3 +116,53 @@ grant usage, select on sequence public.live_reactions_id_seq to service_role;
 
 -- Keep canonical stream records server-controlled, including new social settings.
 revoke all on public.live_streams from anon, authenticated;
+
+-- Serialize guest approvals so concurrent host/moderator requests cannot exceed seat capacity.
+create or replace function public.approve_live_guest_request(
+  p_stream_id uuid,
+  p_request_id uuid,
+  p_max_guest_slots integer
+) returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_guest_id uuid;
+  v_status text;
+  v_approved_count integer;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_stream_id::text, 0));
+
+  select r.guest_id, r.status
+    into v_guest_id, v_status
+    from public.live_guest_requests r
+   where r.id = p_request_id and r.stream_id = p_stream_id
+   for update;
+
+  if v_guest_id is null then
+    raise exception 'guest_request_not_found';
+  end if;
+
+  if v_status = 'approved' then
+    return v_guest_id;
+  end if;
+
+  select count(*)::integer into v_approved_count
+    from public.live_guest_requests r
+   where r.stream_id = p_stream_id and r.status = 'approved';
+
+  if v_approved_count >= p_max_guest_slots then
+    raise exception 'guest_slots_full';
+  end if;
+
+  update public.live_guest_requests
+     set status = 'approved', updated_at = pg_catalog.now()
+   where id = p_request_id and stream_id = p_stream_id;
+
+  return v_guest_id;
+end;
+$$;
+
+revoke all on function public.approve_live_guest_request(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.approve_live_guest_request(uuid, uuid, integer) to service_role;
