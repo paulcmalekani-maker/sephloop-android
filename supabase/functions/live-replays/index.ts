@@ -71,6 +71,10 @@ Deno.serve(async (request) => {
       if (stream.host_id !== user.id) return reply(403, { error: "host_only_action" });
       const { data: existing } = await admin.from("live_replays").select("id,status").eq("stream_id", streamId).maybeSingle();
       if (existing && !["failed","deleted"].includes(existing.status)) return reply(409, { error: "recording_already_exists", replay: existing });
+      if (existing) {
+        const { error: removeOldError } = await admin.from("live_replays").delete().eq("id", existing.id);
+        if (removeOldError) throw removeOldError;
+      }
       const reserved = await admin.rpc("reserve_b2_storage", {
         p_requested_bytes: 3221225472,
         p_video_id: null,
@@ -130,9 +134,11 @@ Deno.serve(async (request) => {
         .select("id,host_id,visibility").eq("id", streamId).maybeSingle();
       if (streamError) throw streamError;
       if (!stream || !await canView(admin, stream, user.id)) return reply(403, { error: "live_stream_private" });
-      const { data, error } = await admin.from("live_replays")
+      let replayQuery = admin.from("live_replays")
         .select("id,stream_id,status,size_bytes,duration_ms,created_at,ready_at")
-        .eq("stream_id", streamId).eq("status", "ready").maybeSingle();
+        .eq("stream_id", streamId);
+      if (stream.host_id !== user.id) replayQuery = replayQuery.eq("status", "ready");
+      const { data, error } = await replayQuery.maybeSingle();
       if (error) throw error;
       return reply(200, { replay: data ?? null });
     }
