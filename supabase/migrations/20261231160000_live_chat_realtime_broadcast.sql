@@ -7,7 +7,7 @@ set search_path = ''
 as $$
   select auth.uid() is not null and exists (
     select 1 from public.live_streams s
-    where s.id = p_stream_id and (
+    where s.id = p_stream_id and s.status = 'live' and (
       s.host_id = auth.uid()
       or exists (select 1 from public.live_moderators m where m.stream_id = s.id and m.user_id = auth.uid())
       or exists (select 1 from public.live_guest_requests g where g.stream_id = s.id and g.guest_id = auth.uid() and g.status = 'approved')
