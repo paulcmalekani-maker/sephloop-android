@@ -64,6 +64,12 @@ Deno.serve(async (request) => {
     const action = String(body?.action ?? "");
 
     if (action === "list_live") {
+      const staleCutoff = new Date(Date.now() - 90_000).toISOString();
+      const now = new Date().toISOString();
+      const { error: expireError } = await admin.from("live_streams")
+        .update({ status: "ended", ended_at: now, participant_count: 0 })
+        .eq("status", "live").lt("last_heartbeat_at", staleCutoff);
+      if (expireError) throw expireError;
       const { data, error } = await admin.from("live_streams")
         .select("id,host_id,title,description,participant_count,created_at")
         .eq("status", "live").order("created_at", { ascending: false }).limit(50);
@@ -78,7 +84,7 @@ Deno.serve(async (request) => {
       const config = liveKitConfig();
       const roomName = `sephloop-${crypto.randomUUID()}`;
       const { data: stream, error } = await admin.from("live_streams").insert({
-        host_id: user.id, room_name: roomName, title, description, status: "live", participant_count: 1,
+        host_id: user.id, room_name: roomName, title, description, status: "live", participant_count: 1, last_heartbeat_at: new Date().toISOString(),
       }).select("id,host_id,title,description,participant_count,created_at").single();
       if (error || !stream) throw error ?? new Error("stream_create_failed");
       const { error: participantError } = await admin.from("live_stream_participants").upsert({
@@ -104,9 +110,11 @@ Deno.serve(async (request) => {
         stream_id: stream.id, user_id: user.id, role, joined_at: now, last_seen_at: now, left_at: null,
       });
       if (participantError) throw participantError;
+      if (role === "host") await admin.from("live_streams").update({ last_heartbeat_at: now }).eq("id", stream.id);
+      const recentCutoff = new Date(Date.now() - 60_000).toISOString();
       const { count, error: countError } = await admin.from("live_stream_participants")
         .select("user_id", { count: "exact", head: true })
-        .eq("stream_id", stream.id).is("left_at", null);
+        .eq("stream_id", stream.id).is("left_at", null).gt("last_seen_at", recentCutoff);
       if (countError) throw countError;
       await admin.from("live_streams").update({ participant_count: count ?? 1 }).eq("id", stream.id);
       const participantToken = await mintToken(config, user.id, user.user_metadata?.display_name ?? "SephLoop viewer", stream.room_name, role);
@@ -115,6 +123,30 @@ Deno.serve(async (request) => {
           participant_count: count ?? 1, created_at: stream.created_at },
         server_url: config.url, participant_token: participantToken, role,
       });
+    }
+
+    if (action === "heartbeat_live") {
+      const streamId = String(body.stream_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(streamId)) return json(400, { error: "invalid_stream_id" });
+      const { data: stream, error } = await admin.from("live_streams")
+        .select("id,host_id,status").eq("id", streamId).eq("status", "live").maybeSingle();
+      if (error || !stream) return json(404, { error: "live_stream_not_found" });
+      const now = new Date().toISOString();
+      const { error: participantError } = await admin.from("live_stream_participants")
+        .update({ last_seen_at: now }).eq("stream_id", streamId).eq("user_id", user.id).is("left_at", null);
+      if (participantError) throw participantError;
+      if (stream.host_id === user.id) {
+        const { error: hostError } = await admin.from("live_streams")
+          .update({ last_heartbeat_at: now }).eq("id", streamId).eq("host_id", user.id);
+        if (hostError) throw hostError;
+      }
+      const recentCutoff = new Date(Date.now() - 60_000).toISOString();
+      const { count, error: countError } = await admin.from("live_stream_participants")
+        .select("user_id", { count: "exact", head: true })
+        .eq("stream_id", streamId).is("left_at", null).gt("last_seen_at", recentCutoff);
+      if (countError) throw countError;
+      await admin.from("live_streams").update({ participant_count: count ?? 0 }).eq("id", streamId).eq("status", "live");
+      return json(200, { heartbeat: true, participant_count: count ?? 0 });
     }
 
     if (action === "leave_live" || action === "end_live") {
@@ -136,8 +168,9 @@ Deno.serve(async (request) => {
       const leftAt = new Date().toISOString();
       await admin.from("live_stream_participants").update({ left_at: leftAt, last_seen_at: leftAt })
         .eq("stream_id", streamId).eq("user_id", user.id);
+      const recentCutoff = new Date(Date.now() - 60_000).toISOString();
       const { count } = await admin.from("live_stream_participants").select("user_id", { count: "exact", head: true })
-        .eq("stream_id", streamId).is("left_at", null);
+        .eq("stream_id", streamId).is("left_at", null).gt("last_seen_at", recentCutoff);
       await admin.from("live_streams").update({ participant_count: count ?? 0 }).eq("id", streamId).eq("status", "live");
       return json(200, { left: true });
     }
