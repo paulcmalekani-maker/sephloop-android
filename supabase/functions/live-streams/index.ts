@@ -23,7 +23,7 @@ async function mintToken(
   identity: string,
   displayName: string,
   roomName: string,
-  role: "host" | "viewer" | "guest",
+  role: "host" | "viewer" | "guest" | "moderator" | "muted_guest",
 ) {
   const token = new AccessToken(config.key, config.secret, {
     identity,
@@ -146,7 +146,8 @@ Deno.serve(async (request) => {
       if (stream.visibility === "followers" && !isHost && !isApprovedGuest && !isModerator && !follow) {
         return json(403, { error: "live_stream_followers_only" });
       }
-      const role = isHost ? "host" : isApprovedGuest && !guestRequest?.is_muted ? "guest" : "viewer";
+      const role = isHost ? "host" : isApprovedGuest ? (guestRequest?.is_muted ? "muted_guest" : "guest") : isModerator ? "moderator" : "viewer";
+      const participantRole = role === "host" ? "host" : role === "guest" ? "guest" : "viewer";
       if (isApprovedGuest) {
         const { count: guests, error: guestCountError } = await admin.from("live_guest_requests")
           .select("id", { count: "exact", head: true }).eq("stream_id", stream.id).eq("status", "approved");
@@ -157,7 +158,7 @@ Deno.serve(async (request) => {
       }
       const now = new Date().toISOString();
       const { error: participantError } = await admin.from("live_stream_participants").upsert({
-        stream_id: stream.id, user_id: user.id, role, joined_at: now, last_seen_at: now, left_at: null,
+        stream_id: stream.id, user_id: user.id, role: participantRole, joined_at: now, last_seen_at: now, left_at: null,
       });
       if (participantError) throw participantError;
       if (role === "host") await admin.from("live_streams").update({ last_heartbeat_at: now }).eq("id", stream.id);
