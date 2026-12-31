@@ -50,8 +50,29 @@ export async function sendLivePush(
     if (!projectId) throw new Error("FCM service account is missing project_id");
     const uniqueRecipients = [...new Set(recipientIds.filter(Boolean))];
     if (!uniqueRecipients.length) return;
+    const eventType = String(payload.data.type ?? "").replace(/^live_/, "");
+    const preferenceColumn = ({
+      creator_live: "creator_live",
+      guest_request: "guest_request",
+      guest_approved: "guest_approved",
+      moderator_added: "moderator_added",
+      replay_ready: "replay_ready",
+      live_reminder: "live_reminder",
+      live_mention: "live_mention",
+      stream_scheduled: "stream_scheduled",
+    } as Record<string, string>)[eventType];
+    const { data: preferences, error: preferenceError } = await admin
+      .from("live_notification_preferences").select("*").in("user_id", uniqueRecipients);
+    if (preferenceError) throw preferenceError;
+    const byUser = new Map((preferences ?? []).map((row: any) => [row.user_id, row]));
+    const eligible = uniqueRecipients.filter((id) => {
+      const preference = byUser.get(id);
+      return preference?.push_enabled !== false &&
+        (!preferenceColumn || preference?.[preferenceColumn] !== false);
+    });
+    if (!eligible.length) return;
     const { data: devices, error } = await admin.from("device_push_tokens")
-      .select("token,user_id").in("user_id", uniqueRecipients);
+      .select("token,user_id").in("user_id", eligible);
     if (error) throw error;
     if (!devices?.length) return;
     const accessToken = await getFcmAccessToken(account);
