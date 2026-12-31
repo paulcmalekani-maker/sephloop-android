@@ -131,13 +131,17 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         }.filterNotNull()
     }
 
+    suspend fun refreshComments() {
+        val result = gateway.invoke("live-social", buildJsonObject {
+            put("action", "list_comments")
+            put("stream_id", streamId)
+        })
+        comments = result["comments"]?.jsonArray?.let(::parseComments).orEmpty()
+    }
+
     suspend fun refresh() {
         try {
-            val result = gateway.invoke("live-social", buildJsonObject {
-                put("action", "list_comments")
-                put("stream_id", streamId)
-            })
-            comments = result["comments"]?.jsonArray?.let(::parseComments).orEmpty()
+            refreshComments()
             refreshModeration()
             message = null
         } catch (e: Exception) {
@@ -152,8 +156,18 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         val hiddenComments = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "comment_hidden")
         val newReactions = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_reaction")
         val newGifts = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_gift")
-        val commentJob = launch { newComments.collect { refresh() } }
-        val hiddenJob = launch { hiddenComments.collect { refresh() } }
+        val commentJob = launch {
+            newComments.collect {
+                runCatching { refreshComments() }
+                    .onFailure { message = it.message ?: "Could not refresh LIVE comments." }
+            }
+        }
+        val hiddenJob = launch {
+            hiddenComments.collect {
+                runCatching { refreshComments() }
+                    .onFailure { message = it.message ?: "Could not refresh LIVE comments." }
+            }
+        }
         val moderationJob = if (canModerate) launch {
             while (true) {
                 delay(8_000)
