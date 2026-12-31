@@ -452,7 +452,13 @@ private fun HomeShell(
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
             AppDestination.CREATE -> Unit
-            AppDestination.INBOX -> InboxScreen(onCreatorSelected = { selectedCreator = it })
+            AppDestination.INBOX -> InboxScreen(
+                onCreatorSelected = { selectedCreator = it },
+                onOpenLive = { streamId ->
+                    pendingLiveId = streamId
+                    liveOpen = true
+                }
+            )
             AppDestination.PROFILE -> ProfileScreen(
                 onSignOut = requestSignOut,
                 onCreatorSelected = { selectedCreator = it },
