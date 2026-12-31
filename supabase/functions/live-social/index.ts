@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { RoomServiceClient } from "npm:livekit-server-sdk@2.21.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,6 +12,7 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
 const allowedEmoji = new Set(["❤️", "👏", "😂", "🔥", "💜"]);
 const allowedGifts = new Set(["heart", "flower", "star", "fire", "crown"]);
+const liveKitHost = (value: string) => value.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -30,6 +32,12 @@ Deno.serve(async (request) => {
     const user = authData.user;
     if (authError || !user) return reply(401, { error: "unauthorized" });
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const liveUrl = Deno.env.get("LIVEKIT_URL");
+    const liveKey = Deno.env.get("LIVEKIT_API_KEY");
+    const liveSecret = Deno.env.get("LIVEKIT_API_SECRET");
+    const roomService = liveUrl && liveKey && liveSecret
+      ? new RoomServiceClient(liveKitHost(liveUrl), liveKey, liveSecret)
+      : null;
     const body = await request.json();
     const action = String(body?.action ?? "");
     const streamId = String(body?.stream_id ?? "");
@@ -37,7 +45,7 @@ Deno.serve(async (request) => {
     const getStream = async () => {
       if (!uuid(streamId)) throw new Error("invalid_stream_id");
       const { data, error } = await admin.from("live_streams")
-        .select("id,host_id,title,status,visibility,slow_mode_seconds,max_guest_slots")
+        .select("id,host_id,title,room_name,status,visibility,slow_mode_seconds,max_guest_slots")
         .eq("id", streamId).maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("live_stream_not_found");
@@ -194,6 +202,10 @@ Deno.serve(async (request) => {
         if (error) throw error;
         guestRequest = data;
       }
+      if (decision === "removed" && roomService) {
+        await roomService.removeParticipant(stream.room_name, guestRequest.guest_id)
+          .catch((error) => console.error("failed to remove LIVE guest", error));
+      }
       if (decision === "approved") {
         await admin.from("live_notifications").upsert({
           user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_approved",
@@ -234,6 +246,10 @@ Deno.serve(async (request) => {
         if (error) throw error;
         await admin.from("live_guest_requests").update({ status: "removed", updated_at: new Date().toISOString() })
           .eq("stream_id", streamId).eq("guest_id", target);
+        if (roomService) {
+          await roomService.removeParticipant(stream.room_name, target)
+            .catch((error) => console.error("failed to disconnect banned LIVE participant", error));
+        }
       } else {
         const { error } = await admin.from("live_bans").delete().eq("stream_id", streamId).eq("user_id", target);
         if (error) throw error;
