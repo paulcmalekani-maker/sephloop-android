@@ -3,7 +3,7 @@ alter table public.live_notifications
 alter table public.live_notifications
   add constraint live_notifications_kind_check
   check (kind in (
-    'creator_live','guest_request','guest_approved','moderator_added',
+    'creator_live','guest_request','guest_approved','guest_rejected','moderator_added',
     'replay_ready','live_reminder','live_mention','stream_scheduled'
   ));
 
