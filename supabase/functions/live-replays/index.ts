@@ -1,0 +1,204 @@
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { AccessToken } from "npm:livekit-server-sdk@2.21.0";
+import { HeadObjectCommand, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.850.0";
+import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
+import { getStorageConnection, finalizeStorageReservation, releaseStorageReservation } from "../_shared/b2-storage.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), {
+  status, headers: { ...cors, "Content-Type": "application/json" },
+});
+const uuid = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+const LIVEKIT = () => {
+  const url = Deno.env.get("LIVEKIT_URL")?.trim();
+  const key = Deno.env.get("LIVEKIT_API_KEY")?.trim();
+  const secret = Deno.env.get("LIVEKIT_API_SECRET")?.trim();
+  if (!url || !key || !secret || !/^wss:\/\//i.test(url)) throw new Error("livekit_not_configured");
+  return { http: url.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:"), key, secret };
+};
+async function liveKitRequest(config: ReturnType<typeof LIVEKIT>, method: string, payload: unknown) {
+  const token = new AccessToken(config.key, config.secret, { identity: "sephloop-replay-service", ttl: "2m" });
+  token.addGrant({ roomRecord: true });
+  const response = await fetch(`${config.http}/twirp/livekit.Egress/${method}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await token.toJwt()}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`egress_${method.toLowerCase()}_failed_${response.status}`);
+  return data as Record<string, any>;
+}
+async function canView(admin: any, stream: any, userId: string) {
+  if (stream.host_id === userId) return true;
+  if (stream.visibility === "private") return false;
+  if (stream.visibility === "followers") {
+    const { data, error } = await admin.from("follows").select("follower_id")
+      .eq("follower_id", userId).eq("following_id", stream.host_id).maybeSingle();
+    if (error) throw error;
+    return !!data;
+  }
+  return true;
+}
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method !== "POST") return reply(405, { error: "method_not_allowed" });
+  let reservationId: string | null = null;
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const anon = Deno.env.get("SUPABASE_ANON_KEY");
+    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const authorization = request.headers.get("Authorization");
+    if (!url || !anon || !service || !authorization) return reply(401, { error: "unauthorized" });
+    const userClient = createClient(url, anon, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: auth, error: authError } = await userClient.auth.getUser();
+    if (authError || !auth.user) return reply(401, { error: "unauthorized" });
+    const user = auth.user;
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const body = await request.json();
+    const action = String(body?.action ?? "");
+    const streamId = String(body?.stream_id ?? body?.replay_id ?? "");
+    if (!uuid(streamId)) return reply(400, { error: "invalid_id" });
+
+    if (action === "start_recording") {
+      const { data: stream, error } = await admin.from("live_streams")
+        .select("id,host_id,room_name,status,title").eq("id", streamId).maybeSingle();
+      if (error) throw error;
+      if (!stream || stream.status !== "live") return reply(404, { error: "live_stream_not_found" });
+      if (stream.host_id !== user.id) return reply(403, { error: "host_only_action" });
+      const { data: existing } = await admin.from("live_replays").select("id,status").eq("stream_id", streamId).maybeSingle();
+      if (existing && !["failed","deleted"].includes(existing.status)) return reply(409, { error: "recording_already_exists", replay: existing });
+      const reserved = await admin.rpc("reserve_b2_storage", {
+        p_requested_bytes: 3221225472,
+        p_video_id: null,
+        p_expires_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+      });
+      if (reserved.error) throw new Error("replay_storage_capacity_unavailable");
+      const allocation = Array.isArray(reserved.data) ? reserved.data[0] : reserved.data;
+      if (!allocation?.reservation_id || !allocation?.storage_account_id) throw new Error("replay_storage_reservation_incomplete");
+      reservationId = allocation.reservation_id;
+      const storage = await getStorageConnection(admin, allocation.storage_account_id);
+      const prefix = storage.account.credential_prefix;
+      const primary = storage.account.account_code === "b2_primary";
+      const accessKey = Deno.env.get(primary ? "B2_KEY_ID" : `${prefix}_KEY_ID`);
+      const secretKey = Deno.env.get(primary ? "B2_APPLICATION_KEY" : `${prefix}_APPLICATION_KEY`);
+      if (!accessKey || !secretKey) throw new Error("replay_storage_credentials_missing");
+      const replayId = crypto.randomUUID();
+      const objectKey = `live-replays/${user.id}/${replayId}.mp4`;
+      const { data: replay, error: insertError } = await admin.from("live_replays").insert({
+        id: replayId, stream_id: streamId, host_id: user.id,
+        storage_account_id: allocation.storage_account_id, reservation_id: reservationId,
+        object_key: objectKey, status: "reserved",
+      }).select("id,status").single();
+      if (insertError) throw insertError;
+      const config = LIVEKIT();
+      try {
+        const egress = await liveKitRequest(config, "StartEgress", {
+          room_name: stream.room_name,
+          template: { layout: "speaker" },
+          preset: "PORTRAIT_H264_720P_30",
+          outputs: [{
+            file: { filepath: objectKey, file_type: "MP4", disable_manifest: true },
+            storage: { s3: {
+              access_key: accessKey, secret: secretKey, bucket: storage.bucket,
+              region: storage.account.region, endpoint: storage.account.endpoint, force_path_style: true,
+            } },
+          }],
+        });
+        if (!egress.egress_id) throw new Error("egress_id_missing");
+        const { error: updateError } = await admin.from("live_replays").update({
+          egress_id: egress.egress_id, status: "recording", started_at: new Date().toISOString(),
+        }).eq("id", replay.id);
+        if (updateError) throw updateError;
+        return reply(200, { replay_id: replay.id, status: "recording" });
+      } catch (error) {
+        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_start_failed" }).eq("id", replay.id);
+        await releaseStorageReservation(admin, reservationId);
+        reservationId = null;
+        throw error;
+      }
+    }
+
+    const { data: replay, error: replayError } = await admin.from("live_replays")
+      .select("id,stream_id,host_id,storage_account_id,reservation_id,object_key,egress_id,status")
+      .eq(action === "list_replays" ? "stream_id" : "id", streamId).maybeSingle();
+    if (action === "list_replays") {
+      const { data: stream, error: streamError } = await admin.from("live_streams")
+        .select("id,host_id,visibility").eq("id", streamId).maybeSingle();
+      if (streamError) throw streamError;
+      if (!stream || !await canView(admin, stream, user.id)) return reply(403, { error: "live_stream_private" });
+      const { data, error } = await admin.from("live_replays")
+        .select("id,stream_id,status,size_bytes,duration_ms,created_at,ready_at")
+        .eq("stream_id", streamId).eq("status", "ready").maybeSingle();
+      if (error) throw error;
+      return reply(200, { replay: data ?? null });
+    }
+    if (replayError) throw replayError;
+    if (!replay) return reply(404, { error: "replay_not_found" });
+    const { data: stream, error: streamError } = await admin.from("live_streams")
+      .select("id,host_id,visibility").eq("id", replay.stream_id).maybeSingle();
+    if (streamError) throw streamError;
+    if (!stream || !await canView(admin, stream, user.id)) return reply(403, { error: "live_stream_private" });
+    if (action === "stop_recording") {
+      if (replay.host_id !== user.id) return reply(403, { error: "host_only_action" });
+      if (replay.status !== "recording" || !replay.egress_id) return reply(409, { error: "recording_not_active" });
+      await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: replay.egress_id });
+      await admin.from("live_replays").update({ status: "processing" }).eq("id", replay.id);
+      return reply(200, { status: "processing" });
+    }
+    if (action === "sync_replay") {
+      if (replay.host_id !== user.id) return reply(403, { error: "host_only_action" });
+      if (!replay.egress_id || !["recording","processing"].includes(replay.status)) return reply(409, { error: "replay_not_syncable" });
+      const egress = await liveKitRequest(LIVEKIT(), "ListEgress", { egress_id: replay.egress_id });
+      const info = (egress.egresses ?? [])[0];
+      if (!info) return reply(200, { status: replay.status });
+      const status = String(info.status ?? "");
+      if (status === "EGRESS_COMPLETE" || status === "3") {
+        const storage = await getStorageConnection(admin, replay.storage_account_id);
+        const head = await storage.client.send(new HeadObjectCommand({ Bucket: storage.bucket, Key: replay.object_key }));
+        const size = Number(head.ContentLength ?? 0);
+        if (size <= 0) throw new Error("replay_object_empty");
+        await finalizeStorageReservation(admin, replay.reservation_id, size, [{
+          object_key: replay.object_key, object_kind: "live_replay", size_bytes: size,
+          content_type: head.ContentType ?? "video/mp4",
+        }]);
+        const { error } = await admin.from("live_replays").update({
+          status: "ready", size_bytes: size, duration_ms: Number(info.duration ?? 0) / 1_000_000,
+          ready_at: new Date().toISOString(), failure_code: null,
+        }).eq("id", replay.id);
+        if (error) throw error;
+        return reply(200, { status: "ready" });
+      }
+      if (status === "EGRESS_FAILED" || status === "EGRESS_ABORTED" || status === "4" || status === "5") {
+        await releaseStorageReservation(admin, replay.reservation_id);
+        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed" }).eq("id", replay.id);
+        return reply(200, { status: "failed" });
+      }
+      return reply(200, { status: "recording" });
+    }
+    if (action === "playback_url") {
+      if (replay.status !== "ready") return reply(409, { error: "replay_not_ready" });
+      const storage = await getStorageConnection(admin, replay.storage_account_id);
+      const signedUrl = await getSignedUrl(storage.client, new GetObjectCommand({
+        Bucket: storage.bucket, Key: replay.object_key, ResponseContentType: "video/mp4",
+      }), { expiresIn: 300 });
+      return reply(200, { playback_url: signedUrl, expires_in: 300 });
+    }
+    return reply(400, { error: "unsupported_action" });
+  } catch (error) {
+    if (reservationId) {
+      const url = Deno.env.get("SUPABASE_URL");
+      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (url && service) {
+        const admin = createClient(url, service);
+        await releaseStorageReservation(admin, reservationId).catch(() => {});
+      }
+    }
+    console.error("live-replays error", error);
+    const message = error instanceof Error ? error.message : "internal_error";
+    return reply(message.includes("livekit_not_configured") ? 503 : 500, { error: message });
+  }
+});

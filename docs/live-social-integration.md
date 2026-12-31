@@ -28,11 +28,12 @@ The integration branch extends the existing `live_streams` and `live_stream_part
 
 ## Deliberately not included yet
 
-- LiveKit Egress recording and replay playback. The older branch wrote replay files directly to a single B2 bucket. That path must be redesigned around the current account-aware B2 storage foundation before recording can be enabled.
+- Host-opt-in LiveKit Egress recording to the account selected by the existing B2 capacity allocator. Recordings are inventoried as `live_replay` objects, finalized against actual object size, and served through short-lived signed playback URLs. The host can start, stop and synchronize recording status; viewers can list and play ready replays when the stream visibility policy allows it.
+- Replay reservations are intentionally conservative (3 GiB per recording) and must be finalized or released after Egress completion. The replay Edge Function is not deployed until the migration and type checks pass.
 - Paid gifts, coins or creator payouts. Current gift rows are symbolic events only and do not charge users.
 - A dedicated moderator-management screen and full ban/unban management screen. Host quick actions are available in the live chat; moderators can use the authenticated backend actions.
 - Real-time Realtime subscriptions. The initial chat panel polls the authenticated Edge Function; this avoids granting direct client access to the protected social tables.
 
 ## Validation and deployment
 
-The migration and Edge Functions in this branch have not been applied to the production Supabase project or deployed. The manual validation workflow now checks the two Live Edge Functions as well as the existing storage functions. Do not deploy until the migration, Deno checks and Android build have passed.
+The migration and Edge Functions in this branch have not been applied to the production Supabase project or deployed. The replay implementation is code-only until its migration, Deno checks, Android integration and a real Egress/B2 test have passed. The manual validation workflow now checks the two Live Edge Functions as well as the existing storage functions. Do not deploy until the migration, Deno checks and Android build have passed.
