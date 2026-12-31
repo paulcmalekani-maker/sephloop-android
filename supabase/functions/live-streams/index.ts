@@ -1,6 +1,6 @@
 import { sendLivePush } from "../_shared/live-push.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
-import { AccessToken } from "npm:livekit-server-sdk@2.21.0";
+import { AccessToken, EgressClient } from "npm:livekit-server-sdk@2.21.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -220,6 +220,18 @@ Deno.serve(async (request) => {
         if (error) throw error;
         await admin.from("live_stream_participants").update({ left_at: endedAt, last_seen_at: endedAt })
           .eq("stream_id", streamId).is("left_at", null);
+        const { data: replay } = await admin.from("live_replays")
+          .select("id,egress_id,status").eq("stream_id", streamId).maybeSingle();
+        if (replay?.status === "recording" && replay.egress_id) {
+          try {
+            const config = liveKitConfig();
+            const egress = new EgressClient(config.url.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:"), config.key, config.secret);
+            await egress.stopEgress(replay.egress_id);
+            await admin.from("live_replays").update({ status: "processing" }).eq("id", replay.id);
+          } catch (stopError) {
+            console.error("failed to stop LIVE replay egress after stream end", stopError);
+          }
+        }
         return json(200, { ended: true });
       }
       const leftAt = new Date().toISOString();
