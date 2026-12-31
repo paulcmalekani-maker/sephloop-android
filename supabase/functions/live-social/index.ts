@@ -392,7 +392,8 @@ Deno.serve(async (request) => {
     const message = error instanceof Error ? error.message : "internal_error";
     const status = message === "invalid_stream_id" ? 400
       : message === "live_stream_not_found" ? 404
-      : message === "you_are_banned" ? 403 : 500;
+      : message === "you_are_banned" ? 403
+      : message === "live_stream_not_active" ? 409 : 500;
     if (status === 500) console.error("live-social error", error);
     return reply(status, { error: message });
   }
