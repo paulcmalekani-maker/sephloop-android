@@ -44,7 +44,12 @@ async function sendConversationPush(client: ReturnType<typeof createClient>, con
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     if (!serviceRoleKey || !supabaseUrl) throw new Error("Supabase server credentials are unavailable.");
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-    const { data: devices } = await admin.from("device_push_tokens").select("token,user_id").in("user_id", recipientIds);
+    const { data: mutedRows } = await admin.from("dm_conversation_settings")
+      .select("user_id").eq("conversation_id", conversationId).eq("is_muted", true).in("user_id", recipientIds);
+    const mutedUsers = new Set((mutedRows ?? []).map((row: { user_id: string }) => row.user_id));
+    const notifyIds = recipientIds.filter((id) => !mutedUsers.has(id));
+    if (!notifyIds.length) return;
+    const { data: devices } = await admin.from("device_push_tokens").select("token,user_id").in("user_id", notifyIds);
     const { data: sender } = await client.from("profiles").select("username,display_name").eq("id", senderId).maybeSingle();
     const title = conversation.conversation_type === "group"
       ? String(conversation.group_name ?? "Group message")
