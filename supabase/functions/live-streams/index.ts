@@ -273,12 +273,22 @@ Deno.serve(async (request) => {
         return json(200, { ended: true });
       }
       const leftAt = new Date().toISOString();
-      await admin.from("live_stream_participants").update({ left_at: leftAt, last_seen_at: leftAt })
+      const { error: participantLeaveError } = await admin.from("live_stream_participants")
+        .update({ left_at: leftAt, last_seen_at: leftAt })
         .eq("stream_id", streamId).eq("user_id", user.id);
+      if (participantLeaveError) throw participantLeaveError;
+      const { error: guestLeaveError } = await admin.from("live_guest_requests")
+        .update({ status: "left", updated_at: leftAt })
+        .eq("stream_id", streamId).eq("guest_id", user.id).eq("status", "approved");
+      if (guestLeaveError) throw guestLeaveError;
       const recentCutoff = new Date(Date.now() - 60_000).toISOString();
-      const { count } = await admin.from("live_stream_participants").select("user_id", { count: "exact", head: true })
+      const { count, error: countError } = await admin.from("live_stream_participants")
+        .select("user_id", { count: "exact", head: true })
         .eq("stream_id", streamId).is("left_at", null).gt("last_seen_at", recentCutoff);
-      await admin.from("live_streams").update({ participant_count: count ?? 0 }).eq("id", streamId).eq("status", "live");
+      if (countError) throw countError;
+      const { error: participantCountError } = await admin.from("live_streams")
+        .update({ participant_count: count ?? 0 }).eq("id", streamId).eq("status", "live");
+      if (participantCountError) throw participantCountError;
       return json(200, { left: true });
     }
 
