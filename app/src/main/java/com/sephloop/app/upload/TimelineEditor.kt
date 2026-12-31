@@ -24,6 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.times
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -48,8 +51,8 @@ private data class TimelineClip(
 )
 
 private data class DrawStroke(val points: List<Pair<Float, Float>>, val color: Color, val width: Float, val start: Float, val end: Float)
-private data class TextOverlay(val id: Int, val text: String, val font: Int = 0, val size: Float = 42f, val start: Float, val end: Float)
-private data class StickerOverlay(val id: Int, val sticker: String, val motion: Int = 0, val start: Float, val end: Float)
+private data class TextOverlay(val id: Int, val text: String, val font: Int = 0, val size: Float = 42f, val x: Float = 0f, val y: Float = 0f, val scale: Float = 1f, val rotation: Float = 0f, val start: Float, val end: Float)
+private data class StickerOverlay(val id: Int, val sticker: String, val motion: Int = 0, val x: Float = 0f, val y: Float = 0f, val scale: Float = 1f, val rotation: Float = 0f, val start: Float, val end: Float)
 
 /** TikTok-inspired multi-track editor. All timeline edits are exported into the final MP4. */
 @Composable
@@ -140,12 +143,18 @@ fun TimelineEditorScreen(
                 factory = { ctx -> PlayerView(ctx).apply { useController = true; this.player = player } },
                 update = { it.player = player }
             )
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 stickerOverlays.filter { previewSecond in it.start..it.end }.forEach { item ->
-                    Text(item.sticker, style = MaterialTheme.typography.displayMedium)
+                    Text(item.sticker, modifier = Modifier.align(Alignment.Center)
+                        .offset(x = maxWidth * item.x, y = maxHeight * item.y)
+                        .graphicsLayer(scaleX = item.scale, scaleY = item.scale, rotationZ = item.rotation),
+                        style = MaterialTheme.typography.displayMedium)
                 }
                 textOverlays.filter { it.text.isNotBlank() && previewSecond in it.start..it.end }.forEach { item ->
-                    Text(item.text, color = Color.White,
+                    Text(item.text, modifier = Modifier.align(Alignment.Center)
+                        .offset(x = maxWidth * item.x, y = maxHeight * item.y)
+                        .graphicsLayer(scaleX = item.scale, scaleY = item.scale, rotationZ = item.rotation),
+                        color = Color.White,
                         style = MaterialTheme.typography.headlineMedium.copy(fontSize = item.size.sp),
                         fontFamily = when(item.font) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif })
                 }
@@ -258,6 +267,14 @@ fun TimelineEditorScreen(
                     Text("Timing · ${selectedText.start.toInt()}s – ${selectedText.end.toInt()}s", color = Color.LightGray)
                     Slider(selectedText.start.coerceIn(0f, timelineDurationSeconds), { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(start = v.coerceAtMost(it.end)) else it } }, valueRange = 0f..timelineDurationSeconds)
                     Slider(selectedText.end.coerceIn(selectedText.start, timelineDurationSeconds), { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(end = v.coerceAtLeast(it.start)) else it } }, valueRange = 0f..timelineDurationSeconds)
+                    Text("Position X · ${selectedText.x}", color = Color.LightGray)
+                    Slider(selectedText.x, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(x = v) else it } }, valueRange = -0.4f..0.4f)
+                    Text("Position Y · ${selectedText.y}", color = Color.LightGray)
+                    Slider(selectedText.y, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(y = v) else it } }, valueRange = -0.4f..0.4f)
+                    Text("Scale · ${selectedText.scale}", color = Color.LightGray)
+                    Slider(selectedText.scale, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(scale = v) else it } }, valueRange = 0.5f..2.5f)
+                    Text("Rotation · ${selectedText.rotation.toInt()}°", color = Color.LightGray)
+                    Slider(selectedText.rotation, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(rotation = v) else it } }, valueRange = -180f..180f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { val id = nextOverlayId++; textOverlays = textOverlays + selectedText.copy(id = id); selectedTextId = id }) { Text("Duplicate") }
                         TextButton(onClick = { textOverlays = textOverlays.filterNot { it.id == selectedText.id }; selectedTextId = textOverlays.lastOrNull()?.id }) { Text("Delete layer") }
@@ -292,6 +309,14 @@ fun TimelineEditorScreen(
                     Text("Timing · ${selectedSticker.start.toInt()}s – ${selectedSticker.end.toInt()}s", color = Color.LightGray)
                     Slider(selectedSticker.start.coerceIn(0f, timelineDurationSeconds), { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(start = v.coerceAtMost(it.end)) else it } }, valueRange = 0f..timelineDurationSeconds)
                     Slider(selectedSticker.end.coerceIn(selectedSticker.start, timelineDurationSeconds), { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(end = v.coerceAtLeast(it.start)) else it } }, valueRange = 0f..timelineDurationSeconds)
+                    Text("Position X · ${selectedSticker.x}", color = Color.LightGray)
+                    Slider(selectedSticker.x, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(x = v) else it } }, valueRange = -0.4f..0.4f)
+                    Text("Position Y · ${selectedSticker.y}", color = Color.LightGray)
+                    Slider(selectedSticker.y, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(y = v) else it } }, valueRange = -0.4f..0.4f)
+                    Text("Scale · ${selectedSticker.scale}", color = Color.LightGray)
+                    Slider(selectedSticker.scale, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(scale = v) else it } }, valueRange = 0.5f..3f)
+                    Text("Rotation · ${selectedSticker.rotation.toInt()}°", color = Color.LightGray)
+                    Slider(selectedSticker.rotation, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(rotation = v) else it } }, valueRange = -180f..180f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { val id = nextOverlayId++; stickerOverlays = stickerOverlays + selectedSticker.copy(id = id); selectedStickerId = id }) { Text("Duplicate") }
                         TextButton(onClick = { stickerOverlays = stickerOverlays.filterNot { it.id == selectedSticker.id }; selectedStickerId = stickerOverlays.lastOrNull()?.id }) { Text("Delete layer") }
@@ -358,15 +383,16 @@ private fun createTimelineOverlay(
                     2 -> 1f
                     else -> (1.0 + 0.14 * kotlin.math.sin(phase)).toFloat()
                 }
-                val centerX = w * (0.5f + ((index % 3) - 1) * 0.20f)
-                val centerY = h * (0.34f + (index / 3) * 0.12f)
+                val centerX = w * (0.5f + item.x)
+                val centerY = h * (0.5f + item.y)
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                     color = android.graphics.Color.WHITE; textSize = 150f * (w / 1080f)
                     textAlign = android.graphics.Paint.Align.CENTER
                     setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
                 }
                 canvas.save()
-                canvas.scale(scale, scale, centerX, centerY)
+                canvas.scale(scale * item.scale, scale * item.scale, centerX, centerY)
+                canvas.rotate(item.rotation, centerX, centerY)
                 if (item.motion == 1) canvas.translate(0f, (-kotlin.math.abs(kotlin.math.sin(phase)) * h * 0.025f).toFloat())
                 if (item.motion == 2) canvas.rotate((seconds * 45f) % 360f, centerX, centerY)
                 canvas.drawText(item.sticker, centerX, centerY, paint)
@@ -380,7 +406,13 @@ private fun createTimelineOverlay(
                     setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
                 }
                 item.text.chunked(24).forEachIndexed { lineIndex, line ->
-                    canvas.drawText(line, w * 0.5f, h * (0.52f + index * 0.10f) + lineIndex * (item.size * 2f * w / 1080f), paint)
+                    canvas.save()
+                    val centerX = w * (0.5f + item.x)
+                    val centerY = h * (0.52f + item.y + index * 0.10f)
+                    canvas.rotate(item.rotation, centerX, centerY)
+                    canvas.scale(item.scale, item.scale, centerX, centerY)
+                    canvas.drawText(line, centerX, centerY + lineIndex * (item.size * 2f * w / 1080f), paint)
+                    canvas.restore()
                 }
             }
             strokes.filter { seconds >= it.start && seconds <= it.end }.forEach { stroke ->
