@@ -140,7 +140,7 @@ Deno.serve(async (request) => {
       const { data: followers, error: followersError } = await admin.from("follows")
         .select("follower_id").eq("following_id", user.id);
       if (followersError) throw followersError;
-      if (followers?.length) {
+      if (followers?.length && stream.visibility !== "private") {
         const { error: notificationError } = await admin.from("live_notifications").upsert(
           followers.map((follower: any) => ({
             user_id: follower.follower_id, actor_id: user.id, stream_id: stream.id, kind: "creator_live",
