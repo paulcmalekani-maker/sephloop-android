@@ -39,6 +39,21 @@ Deno.serve(async (request) => {
     const roomService = liveUrl && liveKey && liveSecret
       ? new RoomServiceClient(liveKitHost(liveUrl), liveKey, liveSecret)
       : null;
+    const restrictAndRemoveParticipant = async (roomName: string, identity: string) => {
+      if (!roomService) return;
+      try {
+        await roomService.updateParticipant(roomName, identity, {
+          permission: { canPublish: false, canPublishData: false, canSubscribe: true },
+        });
+      } catch (error) {
+        console.warn("could not revoke LIVE publishing permission before disconnect", error);
+      }
+      try {
+        await roomService.removeParticipant(roomName, identity);
+      } catch (error) {
+        console.warn("could not disconnect restricted LIVE participant", error);
+      }
+    };
     const body = await request.json();
     const action = String(body?.action ?? "");
     const streamId = String(body?.stream_id ?? "");
@@ -236,9 +251,8 @@ Deno.serve(async (request) => {
         if (error) throw error;
         guestRequest = data;
       }
-      if (decision === "removed" && roomService) {
-        await roomService.removeParticipant(stream.room_name, guestRequest.guest_id)
-          .catch((error) => console.error("failed to remove LIVE guest", error));
+      if (decision === "removed") {
+        await restrictAndRemoveParticipant(stream.room_name, guestRequest.guest_id);
       }
       if (decision === "approved") {
         const { error: notificationError } = await admin.from("live_notifications").upsert({
@@ -266,9 +280,8 @@ Deno.serve(async (request) => {
         .select("guest_id,is_muted").maybeSingle();
       if (error) throw error;
       if (!data) return reply(404, { error: "approved_guest_not_found" });
-      if (muted && roomService) {
-        await roomService.removeParticipant(stream.room_name, target)
-          .catch((error) => console.error("failed to mute LIVE guest", error));
+      if (muted) {
+        await restrictAndRemoveParticipant(stream.room_name, target);
       }
       return reply(200, { guest: data });
     }
@@ -325,10 +338,7 @@ Deno.serve(async (request) => {
         if (error) throw error;
         await admin.from("live_guest_requests").update({ status: "removed", updated_at: new Date().toISOString() })
           .eq("stream_id", streamId).eq("guest_id", target);
-        if (roomService) {
-          await roomService.removeParticipant(stream.room_name, target)
-            .catch((error) => console.error("failed to disconnect banned LIVE participant", error));
-        }
+        await restrictAndRemoveParticipant(stream.room_name, target);
       } else {
         const { error } = await admin.from("live_bans").delete().eq("stream_id", streamId).eq("user_id", target);
         if (error) throw error;
