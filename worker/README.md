@@ -1,6 +1,6 @@
 # SephLoop video processing worker
 
-This service claims jobs from `video_processing_jobs`, downloads the original video from private Backblaze B2 storage, extracts an MP3 for reusable original sound when no sound was selected, and transcodes the video with FFmpeg to H.264/AAC MP4. When a creator reuses another sound, the worker downloads that sound and mixes it with the source audio (source audio at 25%, selected sound at full level). It creates a JPEG thumbnail, uploads processed objects to B2, and marks the video as published.
+This service claims jobs from `video_processing_jobs`, downloads each original video from the Backblaze B2 account recorded on that video, extracts an MP3 for reusable original sound when no sound was selected, transcodes the video with FFmpeg to H.264/AAC MP4, and writes the processed video, thumbnail and extracted audio back to the same assigned account. Reused sounds are read from the account recorded on the sound itself.
 
 ## Required environment
 
@@ -8,14 +8,17 @@ Set these only in the worker host's secret manager:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY` — server-side only; never add to Android or GitHub source.
-- `B2_ENDPOINT` — S3-compatible endpoint for the bucket's actual region.
-- `B2_REGION`
-- `B2_BUCKET`
-- `B2_KEY_ID`
-- `B2_APPLICATION_KEY`
+- Account 1 legacy settings: `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, and `B2_APPLICATION_KEY`.
 - Optional `POLL_INTERVAL_MS` (default 5000).
 
-The B2 application key should be restricted to the dedicated private bucket and have the read, write and delete capabilities needed for upload, output verification and expired-source cleanup.
+For any additional account that is explicitly authorized for this use, add its application-key credentials to the worker host's secret manager using the exact prefix recorded in `public.storage_accounts.credential_prefix`. For example, a prefix of `B2_ACCOUNT_2` requires:
+
+- `B2_ACCOUNT_2_KEY_ID`
+- `B2_ACCOUNT_2_APPLICATION_KEY`
+
+The account's endpoint, region and bucket are read from `public.storage_accounts`. Do not put application keys in that table, in GitHub, or in the Android app. Use a bucket-restricted Backblaze application key, not the master key.
+
+**Additional accounts are not eligible for allocation by default.** The registry requires explicit provider authorization, a configured safe capacity limit and a completed usage reconciliation before more than one account can receive uploads. Confirm the arrangement is permitted by Backblaze before authorizing another account; the system must not be used to circumvent provider storage limits or pricing.
 
 ## Run locally
 
@@ -36,18 +39,23 @@ docker run --env-file .env sephloop-video-worker
 
 Run this process on a computer you control for development and testing, or on a persistent Docker host for production. The computer/host must stay online while jobs are processed. The database claim function uses row locking so multiple replicas can safely claim different jobs.
 
-## Operational notes
+## Storage routing and accounting
 
-- The worker never exposes B2 credentials to the Android client.
+- Every video stores its immutable `storage_account_id`; the worker reads that account's endpoint, region and bucket from Supabase.
+- The source, processed video and generated thumbnail stay in the same assigned account.
+- A reused sound is downloaded from the account stored on its `sounds` row.
+- Every processed output and extracted sound is verified in B2 and recorded in `storage_objects`; repeated processing updates the inventory instead of counting the same key twice.
+- Expired uploads are deleted from their assigned account before the reservation is released and the video is marked failed.
+- Existing files are never silently redirected to another account. A migration must copy and verify an object before changing its recorded location.
+- Health state controls new allocation. A degraded account's existing objects remain addressable so playback, processing and deletion can still be retried.
+
+## Processing behavior
+
 - The source object's size is checked against the declared upload size; FFprobe independently validates actual duration and caps source resolution at 4K before transcoding.
 - FFmpeg output is normalized to MP4/H.264/AAC with fast-start metadata.
 - Failed jobs are returned to pending until the queue's three-attempt limit is reached.
 - Monitor container logs and Supabase Edge/Postgres logs. Configure restart-on-failure at the hosting provider.
-- This worker expects `claim_video_processing_job()`, `complete_video_processing_job()` and `fail_video_processing_job()` RPCs, plus the `video_processing_jobs` / `videos` columns documented in the repository's backend migrations. The required queue schema and atomic claim/complete/fail RPC migrations are applied to the hosted Supabase project and tracked in `supabase/migrations/`. The completion and failure RPCs update the video and queue state atomically.
-
-
-- Expired uploads are cleaned up from B2 before their database rows are marked failed. If B2 is temporarily unavailable, the worker leaves the row eligible for another cleanup attempt.
-
+- This worker expects `claim_video_processing_job()`, `complete_video_processing_job()` and `fail_video_processing_job()` RPCs, plus the `video_processing_jobs` / `videos` columns documented in the repository's backend migrations. The completion and failure RPCs update the video and queue state atomically.
 
 ## Cloudflare Workers
 
@@ -57,8 +65,8 @@ Do not put the Supabase service-role key or B2 application credentials in that p
 
 ## Reusable sounds
 
-- Each new upload with an audio track gets an Original sound MP3 stored under sounds/<creator>/<video>/original.mp3 and a row in public.sounds.
-- A video created with a selected sound stores its sound_id; the worker applies that audio during processing while preserving quieter source audio when present.
-- The sound row is linked to its source video, and the database trigger increments use_count for each reuse.
-- Sound audio is served to signed-in clients through the sound-library Edge Function using short-lived B2 signed URLs.
+- Each new upload with an audio track gets an Original sound MP3 stored under `sounds/<creator>/<video>/original.mp3` and a row in `public.sounds`.
+- A video created with a selected sound stores its `sound_id`; the worker applies that audio during processing while preserving quieter source audio when present.
+- The sound row stores its own `storage_account_id`, and the database trigger increments `use_count` for each reuse.
+- Sound audio is served to signed-in clients through the `sound-library` Edge Function using short-lived B2 signed URLs.
 - Original sound rows are retry-safe: a worker retry reuses the existing row and does not mix the source video with its own extracted sound twice.
