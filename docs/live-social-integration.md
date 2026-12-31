@@ -12,7 +12,7 @@ The integration branch extends the existing `live_streams` and `live_stream_part
 - Emoji reactions and symbolic gift events.
 - Host/moderator support in the backend for guest request review, comment hiding and user bans.
 - Live reports and in-app live notifications for followed creators, guest requests, guest approvals and moderator additions.
-- Android live chat, reaction controls, guest-seat request and host approval controls.
+- Android live chat, reaction controls, guest-seat request and host approval controls, host comment hiding and bans, moderator assignment, slow-mode settings, symbolic gifts and live reporting.
 
 ## Security model
 
@@ -26,7 +26,7 @@ The integration branch extends the existing `live_streams` and `live_stream_part
 
 - LiveKit Egress recording and replay playback. The older branch wrote replay files directly to a single B2 bucket. That path must be redesigned around the current account-aware B2 storage foundation before recording can be enabled.
 - Paid gifts, coins or creator payouts. Current gift rows are symbolic events only and do not charge users.
-- A full moderator-management screen and complete moderation UI. Backend authorization actions exist; Android moderation controls are being expanded separately.
+- A dedicated moderator-management screen and full ban/unban management screen. Host quick actions are available in the live chat; moderators can use the authenticated backend actions.
 - Real-time Realtime subscriptions. The initial chat panel polls the authenticated Edge Function; this avoids granting direct client access to the protected social tables.
 
 ## Validation and deployment
