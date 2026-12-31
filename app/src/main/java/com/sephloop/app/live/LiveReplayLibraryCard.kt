@@ -27,7 +27,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-private data class ReplayLibraryItem(val id: String, val createdAt: String)
+private data class ReplayLibraryItem(
+    val id: String,
+    val createdAt: String,
+    val status: String
+)
 
 @Composable
 fun LiveReplayLibraryCard() {
@@ -37,44 +41,95 @@ fun LiveReplayLibraryCard() {
     var playbackUrl by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        runCatching {
-            val result = gateway.invoke("live-replays", buildJsonObject { put("action", "list_my_replays") })
-            replays = result["replays"]?.jsonArray?.mapNotNull { item ->
-                runCatching {
-                    val row = item.jsonObject
-                    ReplayLibraryItem(
-                        id = row["id"]?.jsonPrimitive?.content.orEmpty(),
-                        createdAt = row["ready_at"]?.jsonPrimitive?.content.orEmpty()
-                    )
-                }.getOrNull()
-            }.orEmpty()
-        }.onFailure { message = it.message ?: "Unable to load your replays." }
+
+    suspend fun refreshReplays() {
+        val result = gateway.invoke("live-replays", buildJsonObject { put("action", "list_my_replays") })
+        replays = result["replays"]?.jsonArray?.mapNotNull { item ->
+            runCatching {
+                val row = item.jsonObject
+                ReplayLibraryItem(
+                    id = row["id"]?.jsonPrimitive?.content.orEmpty(),
+                    createdAt = row["ready_at"]?.jsonPrimitive?.content
+                        ?: row["created_at"]?.jsonPrimitive?.content.orEmpty(),
+                    status = row["status"]?.jsonPrimitive?.content.orEmpty()
+                )
+            }.getOrNull()
+        }.orEmpty()
     }
+
+    LaunchedEffect(Unit) {
+        runCatching { refreshReplays() }
+            .onFailure { message = it.message ?: "Unable to load your replays." }
+    }
+
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your LIVE replays", style = MaterialTheme.typography.titleMedium)
-            if (replays.isEmpty()) Text("No completed replays yet.", style = MaterialTheme.typography.bodySmall)
+            if (replays.isEmpty()) {
+                Text("No LIVE recordings yet.", style = MaterialTheme.typography.bodySmall)
+            }
             replays.forEach { replay ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(replay.createdAt.replace("T", " ").take(16), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        scope.launch {
-                            busy = true
-                            runCatching {
-                                val result = gateway.invoke("live-replays", buildJsonObject {
-                                    put("action", "playback_url")
-                                    put("replay_id", replay.id)
-                                })
-                                playbackUrl = result["playback_url"]?.jsonPrimitive?.content
-                                message = null
-                            }.onFailure { message = it.message ?: "Unable to open replay." }
-                            busy = false
-                        }
-                    }, enabled = !busy) { Text("Play") }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            replay.createdAt.replace("T", " ").take(16),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            when (replay.status) {
+                                "ready" -> "Ready to watch"
+                                "recording" -> "Recording still active"
+                                "processing" -> "Finishing upload"
+                                "failed" -> "Recording failed"
+                                "deleted" -> "Deleted"
+                                else -> replay.status.replaceFirstChar { it.uppercase() }
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    when (replay.status) {
+                        "ready" -> OutlinedButton(onClick = {
+                            scope.launch {
+                                busy = true
+                                runCatching {
+                                    val result = gateway.invoke("live-replays", buildJsonObject {
+                                        put("action", "playback_url")
+                                        put("replay_id", replay.id)
+                                    })
+                                    playbackUrl = result["playback_url"]?.jsonPrimitive?.content
+                                    message = null
+                                }.onFailure { message = it.message ?: "Unable to open replay." }
+                                busy = false
+                            }
+                        }, enabled = !busy) { Text("Play") }
+                        "recording", "processing" -> OutlinedButton(onClick = {
+                            scope.launch {
+                                busy = true
+                                runCatching {
+                                    if (replay.status == "recording") {
+                                        gateway.invoke("live-replays", buildJsonObject {
+                                            put("action", "stop_recording")
+                                            put("replay_id", replay.id)
+                                        })
+                                    }
+                                    val result = gateway.invoke("live-replays", buildJsonObject {
+                                        put("action", "sync_replay")
+                                        put("replay_id", replay.id)
+                                    })
+                                    val returnedStatus = result["status"]?.jsonPrimitive?.content.orEmpty()
+                                    val nextStatus = if (returnedStatus == "recording") "processing" else returnedStatus
+                                    replays = replays.map { if (it.id == replay.id) it.copy(status = nextStatus) else it }
+                                    message = if (nextStatus == "ready") "Replay is ready." else "Replay status: $nextStatus"
+                                    if (nextStatus == "ready") refreshReplays()
+                                }.onFailure { message = it.message ?: "Unable to check replay status." }
+                                busy = false
+                            }
+                        }, enabled = !busy) { Text(if (replay.status == "recording") "Stop & check" else "Check") }
+                    }
                 }
             }
-            if (busy) Text("Preparing replay…", style = MaterialTheme.typography.bodySmall)
+            if (busy) Text("Working…", style = MaterialTheme.typography.bodySmall)
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             playbackUrl?.let { LiveReplayPlayer(it) }
         }
