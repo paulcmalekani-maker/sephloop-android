@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -112,6 +113,54 @@ async function getStorageConnection(storageAccountId: string): Promise<StorageCo
   };
   storageClients.set(storageAccountId, connection);
   return connection;
+}
+
+async function refreshStorageAccountHealth(): Promise<void> {
+  const accounts = await supabase<StorageAccount[]>(
+    "storage_accounts?enabled=eq.true&provider_authorized=eq.true&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled",
+  );
+
+  for (const account of accounts) {
+    const checkedAt = new Date().toISOString();
+    try {
+      const storage = await getStorageConnection(account.id);
+      await storage.client.send(new HeadBucketCommand({ Bucket: storage.bucket }));
+      await supabase<void>(
+        `storage_accounts?id=eq.${encodeURIComponent(account.id)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            health_status: "healthy",
+            last_health_check_at: checkedAt,
+            last_health_error: null,
+          }),
+        },
+      );
+    } catch (error) {
+      const detail = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+      await supabase<void>(
+        `storage_accounts?id=eq.${encodeURIComponent(account.id)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            health_status: "unavailable",
+            last_health_check_at: checkedAt,
+            last_health_error: detail,
+          }),
+        },
+      );
+      process.stderr.write(`B2 account ${account.account_code} is unavailable: ${detail}\n`);
+    }
+  }
+}
+
+let lastStorageHealthCheckAt = 0;
+async function refreshStorageHealthIfDue(): Promise<void> {
+  if (Date.now() - lastStorageHealthCheckAt < 5 * 60 * 1000) return;
+  lastStorageHealthCheckAt = Date.now();
+  await refreshStorageAccountHealth();
 }
 
 async function recordStorageObject(
@@ -463,6 +512,7 @@ async function main(): Promise<void> {
 ");
   while (true) {
     try {
+      await refreshStorageHealthIfDue();
       await cleanupExpiredUploads();
       const job = await claimJob();
       if (!job) {
