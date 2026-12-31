@@ -27,12 +27,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.realtime.broadcastFlow
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -67,6 +68,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     var draft by remember(streamId) { mutableStateOf("") }
     var busy by remember(streamId) { mutableStateOf(false) }
     var message by remember(streamId) { mutableStateOf<String?>(null) }
+    var showModeration by remember(streamId) { mutableStateOf(false) }
+    var moderatorUserId by remember(streamId) { mutableStateOf("") }
 
     fun parseComments(array: JsonArray): List<LiveChatComment> = array.mapNotNull { item ->
         runCatching {
@@ -160,7 +163,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("LIVE chat", style = MaterialTheme.typography.titleSmall)
                 if (canModerate) {
-                    Text(if (isHost) "Host controls" else "Moderator controls", style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = { showModeration = true }) { Text("Manage LIVE") }
                 } else if (canRequestGuest) {
                     TextButton(onClick = {
                         scope.launch {
@@ -443,5 +446,77 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 }
             }
         }
+    if (showModeration && canModerate) {
+        Dialog(onDismissRequest = { showModeration = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Card(Modifier.fillMaxWidth().padding(12.dp).height(620.dp), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("LIVE moderation", style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = { showModeration = false }) { Text("Close") }
+                    }
+                    if (isHost) {
+                        Text("Appoint moderator", style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(value = moderatorUserId, onValueChange = { moderatorUserId = it.trim().take(36) },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("User ID") }, singleLine = true)
+                        Button(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    gateway.invoke("live-social", buildJsonObject {
+                                        put("action", "add_moderator")
+                                        put("stream_id", streamId)
+                                        put("user_id", moderatorUserId)
+                                    })
+                                    moderatorUserId = ""
+                                    refresh()
+                                }.onFailure { message = it.message ?: "Could not appoint moderator." }
+                            }
+                        }, enabled = moderatorUserId.length == 36 && !busy) { Text("Appoint") }
+                    }
+                    Text("Moderators", style = MaterialTheme.typography.titleSmall)
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(moderators, key = { it }) { moderatorId ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(moderatorId, style = MaterialTheme.typography.bodySmall)
+                                if (isHost) TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "remove_moderator")
+                                                put("stream_id", streamId)
+                                                put("user_id", moderatorId)
+                                            })
+                                            refresh()
+                                        }.onFailure { message = it.message }
+                                    }
+                                }) { Text("Remove") }
+                            }
+                        }
+                        item { Text("Banned viewers", style = MaterialTheme.typography.titleSmall) }
+                        items(bannedUsers, key = { it.first }) { banned ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(banned.first, style = MaterialTheme.typography.bodySmall)
+                                    if (banned.second.isNotBlank()) Text(banned.second, style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "unban_user")
+                                                put("stream_id", streamId)
+                                                put("user_id", banned.first)
+                                            })
+                                            refresh()
+                                        }.onFailure { message = it.message }
+                                    }
+                                }) { Text("Unban") }
+                            }
+                        }
+                    }
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
     }
 }
