@@ -496,7 +496,8 @@ $$;
 
 create or replace function public.mark_b2_storage_objects_deleted(
   p_storage_account_id uuid,
-  p_object_keys text[]
+  p_object_keys text[],
+  p_removed_bytes bigint default null
 )
 returns void
 language plpgsql
@@ -504,13 +505,20 @@ security invoker
 set search_path = ''
 as $$
 declare
+  v_inventory_removed bigint := 0;
   v_removed_bytes bigint := 0;
+  v_usage_reconciled boolean := false;
 begin
   if p_object_keys is null or cardinality(p_object_keys) = 0 then
     return;
   end if;
+  if p_removed_bytes is not null and p_removed_bytes < 0 then
+    raise exception 'invalid_removed_storage_bytes';
+  end if;
 
-  perform 1 from public.storage_accounts
+  select (usage_reconciled_at is not null)
+  into v_usage_reconciled
+  from public.storage_accounts
   where id = p_storage_account_id
   for update;
   if not found then
@@ -525,7 +533,18 @@ begin
       and status in ('present','pending_delete')
     returning size_bytes
   )
-  select coalesce(sum(size_bytes), 0) into v_removed_bytes from changed;
+  select coalesce(sum(size_bytes), 0)
+  into v_inventory_removed
+  from changed;
+
+  -- Before the first complete version inventory, subtract only bytes the
+  -- local object ledger knows about. Once reconciled, use B2's measured
+  -- version sizes supplied by the caller.
+  v_removed_bytes := case
+    when v_usage_reconciled and p_removed_bytes is not null
+      then p_removed_bytes
+    else v_inventory_removed
+  end;
 
   update public.storage_accounts
   set used_bytes = greatest(0, used_bytes - v_removed_bytes),
@@ -609,7 +628,7 @@ revoke all on function public.reserve_b2_storage(bigint, uuid, timestamptz) from
 revoke all on function public.finalize_b2_storage_reservation(uuid, bigint, jsonb) from public, anon, authenticated;
 revoke all on function public.release_b2_storage_reservation(uuid, boolean) from public, anon, authenticated;
 revoke all on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) from public, anon, authenticated;
-revoke all on function public.mark_b2_storage_objects_deleted(uuid, text[]) from public, anon, authenticated;
+revoke all on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) from public, anon, authenticated;
 revoke all on function public.reconcile_b2_storage_usage(uuid, bigint) from public, anon, authenticated;
 revoke all on function public.expire_b2_storage_reservations() from public, anon, authenticated;
 
@@ -617,6 +636,6 @@ grant execute on function public.reserve_b2_storage(bigint, uuid, timestamptz) t
 grant execute on function public.finalize_b2_storage_reservation(uuid, bigint, jsonb) to service_role;
 grant execute on function public.release_b2_storage_reservation(uuid, boolean) to service_role;
 grant execute on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) to service_role;
-grant execute on function public.mark_b2_storage_objects_deleted(uuid, text[]) to service_role;
+grant execute on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) to service_role;
 grant execute on function public.reconcile_b2_storage_usage(uuid, bigint) to service_role;
 grant execute on function public.expire_b2_storage_reservations() to service_role;
