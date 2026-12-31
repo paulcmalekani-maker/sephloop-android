@@ -276,6 +276,19 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
     val canPublish = connection.role == "host" || connection.role == "guest"
+    val guestPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true) {
+            scope.launch {
+                room.localParticipant.setMicrophoneEnabled(true)
+                room.localParticipant.setCameraEnabled(true)
+                videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+            }
+        } else {
+            status = "Camera and microphone permissions are needed to join as a guest."
+        }
+    }
 
     DisposableEffect(canPublish, connected) {
         val serviceIntent = Intent(context, LiveStreamingForegroundService::class.java)
@@ -305,10 +318,20 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false))
             connected = true
             status = "Connected"
-            if (canPublish) {
+            if (canPublish && isHost) {
                 room.localParticipant.setMicrophoneEnabled(true)
                 room.localParticipant.setCameraEnabled(true)
                 videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+            } else if (canPublish) {
+                val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                val audioGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (cameraGranted && audioGranted) {
+                    room.localParticipant.setMicrophoneEnabled(true)
+                    room.localParticipant.setCameraEnabled(true)
+                    videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                } else {
+                    guestPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                }
             } else {
                 videoTrack = room.remoteParticipants.values.firstNotNullOfOrNull { participant ->
                     participant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
