@@ -14,3 +14,6 @@ verify_jwt = true
 
 [functions.live-streams]
 verify_jwt = true
+
+[functions.live-social]
+verify_jwt = true
