@@ -43,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.sephloop.app.data.EdgeFunctionGateway
-import com.sephloop.app.data.SephLoopApplication
-import io.github.jan.supabase.auth.auth
 import io.livekit.android.LiveKit
 import io.livekit.android.ConnectOptions
 import io.livekit.android.events.RoomEvent
@@ -53,10 +51,8 @@ import io.livekit.android.renderer.SurfaceViewRenderer
 import io.livekit.android.room.Room
 import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -264,7 +260,21 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     var renderer by remember(connection.token) { mutableStateOf<SurfaceViewRenderer?>(null) }
     var micEnabled by remember(connection.token) { mutableStateOf(true) }
     var cameraEnabled by remember(connection.token) { mutableStateOf(true) }
+    val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
+
+    LaunchedEffect(connection.stream.id, connected) {
+        if (!connected) return@LaunchedEffect
+        while (true) {
+            delay(20_000)
+            runCatching {
+                gateway.invoke("live-streams", buildJsonObject {
+                    put("action", "heartbeat_live")
+                    put("stream_id", connection.stream.id)
+                })
+            }
+        }
+    }
 
     LaunchedEffect(connection.token) {
         try {
