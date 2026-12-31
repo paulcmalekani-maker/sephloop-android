@@ -1,4 +1,5 @@
 package com.sephloop.app.auth
+import io.github.jan.supabase.auth.auth
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
