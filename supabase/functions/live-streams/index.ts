@@ -145,7 +145,7 @@ Deno.serve(async (request) => {
           followers.map((follower: any) => ({
             user_id: follower.follower_id, actor_id: user.id, stream_id: stream.id, kind: "creator_live",
           })),
-          { onConflict: "user_id,stream_id,kind" },
+          { onConflict: "user_id,stream_id,kind,actor_id" },
         );
         if (notificationError) console.error("live creator notifications failed", notificationError);
         await sendLivePush(admin, followers.map((follower: any) => follower.follower_id), {
