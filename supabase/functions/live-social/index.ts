@@ -267,6 +267,16 @@ Deno.serve(async (request) => {
         await admin.from("live_stream_participants").update({
           left_at: removedAt, last_seen_at: removedAt,
         }).eq("stream_id", streamId).eq("user_id", guestRequest.guest_id).is("left_at", null);
+        const { error: notificationError } = await admin.from("live_notifications").upsert({
+          user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_removed",
+          read_at: null, created_at: removedAt,
+        }, { onConflict: "user_id,stream_id,kind,actor_id" });
+        if (notificationError) console.warn("guest removal notification record failed", notificationError);
+        await sendLivePush(admin, [guestRequest.guest_id], {
+          title: "You were removed from the LIVE stage",
+          body: "The host removed you from the guest stage. You may still watch if the stream allows it.",
+          data: { type: "live_guest_removed", stream_id: streamId },
+        });
       }
       if (decision === "approved") {
         const { error: notificationError } = await admin.from("live_notifications").upsert({
