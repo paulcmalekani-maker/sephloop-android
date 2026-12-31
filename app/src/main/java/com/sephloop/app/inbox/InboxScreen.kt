@@ -800,7 +800,7 @@ private fun DirectChatScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBack) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
-            Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 42)
+            Avatar(if (conversation.isGroup) groupAvatarUrl else conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 42)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username, fontWeight = FontWeight.SemiBold)
                 Text(if (conversation.isGroup) "Group chat" else "@${conversation.otherProfile.username}", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
