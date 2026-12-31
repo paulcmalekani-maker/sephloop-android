@@ -36,23 +36,43 @@ Deno.serve(async (req: Request) => {
     if (action === "group_details") {
       const conversationId = String(body.conversation_id ?? "");
       const { data: group, error: groupError } = await client.from("dm_conversations")
-        .select("id,group_name,conversation_type").eq("id", conversationId)
+        .select("id,group_name,group_avatar_path,conversation_type").eq("id", conversationId)
         .eq("conversation_type", "group").maybeSingle();
       if (groupError) throw groupError;
       if (!group) return reply(404, { error: "group_not_found" });
       const { data: memberships, error: memberError } = await client.from("dm_conversation_members")
         .select("user_id,role,joined_at").eq("conversation_id", conversationId).order("joined_at");
       if (memberError) throw memberError;
+      const avatar = group.group_avatar_path
+        ? await client.storage.from("dm-group-media").createSignedUrl(group.group_avatar_path, 3600)
+        : { data: null, error: null };
+      if (avatar.error) throw avatar.error;
       const ids = (memberships ?? []).map((m: { user_id: string }) => m.user_id);
       const { data: profiles, error: profileError } = ids.length
         ? await client.from("profiles").select("id,username,display_name,avatar_url").in("id", ids)
         : { data: [], error: null };
       if (profileError) throw profileError;
       const byId = new Map((profiles ?? []).map((p: Record<string, unknown>) => [String(p.id), p]));
-      return reply(200, { group, members: (memberships ?? []).map((m: Record<string, unknown>) => ({
+      return reply(200, { group: { ...group, group_avatar_url: avatar.data?.signedUrl ?? null }, members: (memberships ?? []).map((m: Record<string, unknown>) => ({
         ...m, profile: byId.get(String(m.user_id)) ?? null
       })) });
     }
+    if (action === "set_group_avatar") {
+      const conversationId = String(body.conversation_id ?? "");
+      const path = String(body.media_path ?? "");
+      if (!path.startsWith(conversationId + "/") || path.split("/").length !== 2) {
+        return reply(400, { error: "invalid_group_avatar_path" });
+      }
+      const { data, error } = await client.from("dm_conversations")
+        .update({ group_avatar_path: path }).eq("id", conversationId)
+        .eq("conversation_type", "group").select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(403, { error: "group_admin_required" });
+      const { data: signed, error: signError } = await client.storage.from("dm-group-media").createSignedUrl(path, 3600);
+      if (signError) throw signError;
+      return reply(200, { avatar_url: signed.signedUrl });
+    }
+
     if (action === "rename_group") {
       const conversationId = String(body.conversation_id ?? "");
       const name = String(body.name ?? "").trim();
