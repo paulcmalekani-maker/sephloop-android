@@ -164,17 +164,30 @@ Deno.serve(async (request) => {
       if (!uuid(requestId) || !["approved", "rejected", "removed"].includes(decision)) {
         return reply(400, { error: "invalid_guest_decision" });
       }
+      let guestRequest: any;
       if (decision === "approved") {
-        const { count, error: countError } = await admin.from("live_guest_requests")
-          .select("id", { count: "exact", head: true }).eq("stream_id", streamId).eq("status", "approved");
-        if (countError) throw countError;
-        if ((count ?? 0) >= stream.max_guest_slots) return reply(409, { error: "guest_slots_full" });
+        const { error: approveError } = await admin.rpc("approve_live_guest_request", {
+          p_stream_id: streamId,
+          p_request_id: requestId,
+          p_max_guest_slots: stream.max_guest_slots,
+        });
+        if (approveError) {
+          if (approveError.message?.includes("guest_slots_full")) return reply(409, { error: "guest_slots_full" });
+          if (approveError.message?.includes("guest_request_not_found")) return reply(404, { error: "guest_request_not_found" });
+          throw approveError;
+        }
+        const { data, error } = await admin.from("live_guest_requests")
+          .select("id,guest_id,status").eq("id", requestId).eq("stream_id", streamId).single();
+        if (error) throw error;
+        guestRequest = data;
+      } else {
+        const { data, error } = await admin.from("live_guest_requests")
+          .update({ status: decision, updated_at: new Date().toISOString() })
+          .eq("id", requestId).eq("stream_id", streamId)
+          .select("id,guest_id,status").single();
+        if (error) throw error;
+        guestRequest = data;
       }
-      const { data: guestRequest, error } = await admin.from("live_guest_requests")
-        .update({ status: decision, updated_at: new Date().toISOString() })
-        .eq("id", requestId).eq("stream_id", streamId)
-        .select("id,guest_id,status").single();
-      if (error) throw error;
       if (decision === "approved") {
         await admin.from("live_notifications").upsert({
           user_id: guestRequest.guest_id, actor_id: user.id, stream_id: streamId, kind: "guest_approved",
