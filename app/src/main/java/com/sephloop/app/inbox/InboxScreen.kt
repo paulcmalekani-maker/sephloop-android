@@ -2,7 +2,6 @@ package com.sephloop.app.inbox
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.realtime.channel
-import io.github.jan.supabase.realtime.createChannel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 
 import android.Manifest
@@ -133,13 +132,12 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
 
     LaunchedEffect(selected?.id) {
         val conversationId = selected?.id ?: return@LaunchedEffect
-        val channel = SupabaseClientProvider.client.realtime.createChannel("dm-messages-" + conversationId)
+        val channel = SupabaseClientProvider.client.realtime.channel("dm-messages-" + conversationId)
         val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "dm_messages"
         }
         try {
-            SupabaseClientProvider.client.realtime.connect()
-            channel.join(blockUntilJoined = true)
+            channel.subscribe(blockUntilSubscribed = true)
             changes.collect {
                 runCatching { repository.messages(conversationId) }.onSuccess { messages = it }
             }
