@@ -549,3 +549,22 @@ create policy "Group admins can rename groups" on public.dm_conversations
 for update to authenticated
 using (conversation_type='group' and private.dm_group_role(id,(select auth.uid())) in ('owner','admin'))
 with check (conversation_type='group' and private.dm_group_role(id,(select auth.uid())) in ('owner','admin'));
+
+ 
+-- Private group avatars, readable only by current group members.
+alter table public.dm_conversations add column if not exists group_avatar_path text;
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('dm-group-media','dm-group-media',false,5242880,array['image/jpeg','image/png','image/webp'])
+on conflict(id) do update set public=false,file_size_limit=5242880,allowed_mime_types=excluded.allowed_mime_types;
+drop policy if exists "Group members upload group avatars" on storage.objects;
+create policy "Group members upload group avatars" on storage.objects for insert to authenticated
+with check (bucket_id='dm-group-media' and (storage.foldername(name))[1] in
+ (select m.conversation_id::text from public.dm_conversation_members m where m.user_id=(select auth.uid()) and m.role in ('owner','admin')));
+drop policy if exists "Group members read group avatars" on storage.objects;
+create policy "Group members read group avatars" on storage.objects for select to authenticated
+using (bucket_id='dm-group-media' and (storage.foldername(name))[1] in
+ (select m.conversation_id::text from public.dm_conversation_members m where m.user_id=(select auth.uid())));
+drop policy if exists "Group admins delete group avatars" on storage.objects;
+create policy "Group admins delete group avatars" on storage.objects for delete to authenticated
+using (bucket_id='dm-group-media' and (storage.foldername(name))[1] in
+ (select m.conversation_id::text from public.dm_conversation_members m where m.user_id=(select auth.uid()) and m.role in ('owner','admin')));
