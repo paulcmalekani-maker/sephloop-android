@@ -38,6 +38,8 @@ data class InboxStory(
     val creator: Profile
 )
 
+data class DmGroupMember(val userId: String, val role: String, val profile: Profile)
+
 data class DmReport(val id: String, val conversationId: String, val reporterId: String, val reportedUserId: String, val reason: String, val status: String, val createdAt: String)
 
 class DirectMessageRepository {
@@ -123,6 +125,35 @@ class DirectMessageRepository {
             put("member_ids", JsonArray(memberIds.map { JsonPrimitive(it) }))
         })
         return result["conversation_id"]?.jsonPrimitive?.content ?: error("Could not create group.")
+    }
+
+    suspend fun groupDetails(conversationId: String): Pair<String, List<DmGroupMember>> {
+        val result = gateway.invoke("direct-messages", payload("group_details") { put("conversation_id", conversationId) })
+        val groupName = result["group"]?.jsonObject?.string("group_name") ?: "Group"
+        val members = result["members"]?.jsonArray?.mapNotNull { value ->
+            val item = value.jsonObject
+            val profile = profile(item["profile"]?.jsonObject) ?: return@mapNotNull null
+            DmGroupMember(item.string("user_id") ?: profile.id, item.string("role") ?: "member", profile)
+        } ?: emptyList()
+        return groupName to members
+    }
+
+    suspend fun renameGroup(conversationId: String, name: String) {
+        gateway.invoke("direct-messages", payload("rename_group") {
+            put("conversation_id", conversationId); put("name", name)
+        })
+    }
+
+    suspend fun addGroupMember(conversationId: String, memberId: String) {
+        gateway.invoke("direct-messages", payload("add_group_member") {
+            put("conversation_id", conversationId); put("member_id", memberId)
+        })
+    }
+
+    suspend fun removeGroupMember(conversationId: String, memberId: String) {
+        gateway.invoke("direct-messages", payload("remove_group_member") {
+            put("conversation_id", conversationId); put("member_id", memberId)
+        })
     }
 
     suspend fun start(recipientId: String): String {
