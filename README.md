@@ -187,3 +187,29 @@ The Inbox includes one-to-one conversations, private group chats (up to 50 membe
 - Video and audio attachments now use in-app Media3 playback controls; actual playback still depends on the signed media URL and device codecs.
 - Realtime message updates are active while a conversation is open. Background FCM delivery is implemented in source but cannot be verified until the Firebase project config and Supabase FCM service-account secret are supplied.
 - Moderator access must be assigned through trusted Auth app metadata in the Supabase Dashboard. The report queue currently covers direct-message reports only.
+
+
+## LIVE streaming (LiveKit)
+
+SephLoop's first LIVE implementation uses the LiveKit Android SDK and the authenticated Supabase `live-streams` Edge Function.
+
+### Supabase Edge Function secrets
+
+Configure these secrets in the Supabase project before testing LIVE:
+
+- `LIVEKIT_URL`: your LiveKit server WebSocket URL (must begin with `wss://`).
+- `LIVEKIT_API_KEY`: the LiveKit project API key.
+- `LIVEKIT_API_SECRET`: the matching LiveKit API secret.
+
+Keep all three values in Supabase Edge Function Secrets. Never place the API secret in `local.properties`, Android BuildConfig, the APK, or GitHub source.
+
+### Initial LIVE workflow
+
+- Discover lists currently active streams.
+- A signed-in creator can create a stream and receive a host token.
+- Hosts can publish camera and microphone tracks.
+- Viewers receive a token with publishing disabled and can subscribe to the host.
+- Hosts can end their stream; viewers can leave.
+- Access tokens are short-lived (10 minutes). The app requests a fresh token when joining a stream.
+
+The LIVE foundation currently provides host video/audio and viewer playback. Chat, moderation tools, guest co-hosts, recording/egress, reconnect UX, push invitations and background host service remain follow-up work. Validate the SDK build and test with two real Android accounts before treating LIVE as production-ready.
