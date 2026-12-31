@@ -1,5 +1,10 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
-import { HeadBucketCommand, S3Client } from "npm:@aws-sdk/client-s3@3.850.0";
+import {
+  DeleteObjectCommand,
+  HeadBucketCommand,
+  ListObjectVersionsCommand,
+  S3Client,
+} from "npm:@aws-sdk/client-s3@3.850.0";
 
 export type StorageAccount = {
   id: string;
@@ -84,6 +89,119 @@ export async function getStorageConnection(
       credentials: { accessKeyId, secretAccessKey },
     }),
   };
+}
+
+export async function deleteAllStorageObjectVersions(
+  storage: StorageConnection,
+  objectKey: string,
+): Promise<number> {
+  const versions: Array<{ versionId: string; sizeBytes: number }> = [];
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  do {
+    const page = await storage.client.send(new ListObjectVersionsCommand({
+      Bucket: storage.bucket,
+      Prefix: objectKey,
+      KeyMarker: keyMarker,
+      VersionIdMarker: versionIdMarker,
+      MaxKeys: 1000,
+    }));
+
+    for (const version of page.Versions ?? []) {
+      if (version.Key === objectKey && version.VersionId) {
+        versions.push({
+          versionId: version.VersionId,
+          sizeBytes: Number(version.Size ?? 0),
+        });
+      }
+    }
+    for (const marker of page.DeleteMarkers ?? []) {
+      if (marker.Key === objectKey && marker.VersionId) {
+        versions.push({ versionId: marker.VersionId, sizeBytes: 0 });
+      }
+    }
+
+    if (!page.IsTruncated) break;
+    keyMarker = page.NextKeyMarker ?? undefined;
+    versionIdMarker = page.NextVersionIdMarker ?? undefined;
+    if (!keyMarker && !versionIdMarker) {
+      throw new Error("B2 returned an incomplete object-version pagination cursor.");
+    }
+  } while (true);
+
+  let removedBytes = 0;
+  for (const version of versions) {
+    await storage.client.send(new DeleteObjectCommand({
+      Bucket: storage.bucket,
+      Key: objectKey,
+      VersionId: version.versionId,
+    }));
+    removedBytes += version.sizeBytes;
+  }
+  return removedBytes;
+}
+
+export async function deleteSupersededStorageObjectVersions(
+  storage: StorageConnection,
+  objectKey: string,
+  keepVersionId: string | null | undefined,
+): Promise<number> {
+  const versions: Array<{ versionId: string; sizeBytes: number; keep: boolean }> = [];
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  do {
+    const page = await storage.client.send(new ListObjectVersionsCommand({
+      Bucket: storage.bucket,
+      Prefix: objectKey,
+      KeyMarker: keyMarker,
+      VersionIdMarker: versionIdMarker,
+      MaxKeys: 1000,
+    }));
+
+    for (const version of page.Versions ?? []) {
+      if (version.Key === objectKey && version.VersionId) {
+        versions.push({
+          versionId: version.VersionId,
+          sizeBytes: Number(version.Size ?? 0),
+          keep: keepVersionId ? version.VersionId === keepVersionId : version.IsLatest === true,
+        });
+      }
+    }
+    for (const marker of page.DeleteMarkers ?? []) {
+      if (marker.Key === objectKey && marker.VersionId) {
+        versions.push({
+          versionId: marker.VersionId,
+          sizeBytes: 0,
+          keep: false,
+        });
+      }
+    }
+
+    if (!page.IsTruncated) break;
+    keyMarker = page.NextKeyMarker ?? undefined;
+    versionIdMarker = page.NextVersionIdMarker ?? undefined;
+    if (!keyMarker && !versionIdMarker) {
+      throw new Error("B2 returned an incomplete object-version pagination cursor.");
+    }
+  } while (true);
+
+  if (!versions.some((version) => version.keep)) {
+    throw new Error("The uploaded B2 object version could not be identified.");
+  }
+
+  let removedBytes = 0;
+  for (const version of versions) {
+    if (version.keep) continue;
+    await storage.client.send(new DeleteObjectCommand({
+      Bucket: storage.bucket,
+      Key: objectKey,
+      VersionId: version.versionId,
+    }));
+    removedBytes += version.sizeBytes;
+  }
+  return removedBytes;
 }
 
 export async function verifyStorageAccountHealth(
