@@ -296,6 +296,20 @@ async function recordStorageObject(
   });
 }
 
+async function markStorageObjectsPendingDelete(
+  storageAccountId: string,
+  objectKeys: string[],
+): Promise<void> {
+  if (!objectKeys.length) return;
+  await supabase<void>("rpc/mark_b2_storage_objects_pending_delete", {
+    method: "POST",
+    body: JSON.stringify({
+      p_storage_account_id: storageAccountId,
+      p_object_keys: objectKeys,
+    }),
+  });
+}
+
 async function markStorageObjectsDeleted(
   storageAccountId: string,
   objectKeys: string[],
@@ -422,6 +436,7 @@ async function uploadFile(
   if (info.size > maximumBytes) throw new Error(`Processed object exceeds the size limit: ${key}`);
   // A retry reuses deterministic keys. Remove old B2 versions before writing
   // a replacement so hidden versions do not accumulate indefinitely.
+  await markStorageObjectsPendingDelete(storageAccountId, [key]);
   const removedBytes = await deleteAllObjectVersions(storage, key);
   await markStorageObjectsDeleted(storageAccountId, [key], removedBytes);
   await storage.client.send(new PutObjectCommand({
@@ -653,6 +668,7 @@ async function cleanupExpiredUploads(): Promise<void> {
       const keys = [...new Set([video.storage_key, video.thumbnail_storage_key].filter(
         (key): key is string => typeof key === "string" && key.length > 0,
       ))];
+      await markStorageObjectsPendingDelete(video.storage_account_id, keys);
       let removedBytes = 0;
       for (const key of keys) {
         removedBytes += await deleteAllObjectVersions(storage, key);
