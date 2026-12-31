@@ -946,6 +946,7 @@ private fun CreatorAnalyticsDialog(
     analytics: CreatorAnalytics,
     videos: List<Video>,
     daily: List<CreatorDailyAnalytics>,
+    selectedDays: Int,
     onRangeSelected: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
