@@ -216,8 +216,15 @@ Deno.serve(async (request) => {
       } catch (headError) {
         const statusCode = (headError as any)?.$metadata?.httpStatusCode;
         if (statusCode !== 404) throw headError;
+        const startedAt = Date.parse(replay.started_at ?? "");
+        const uploadGraceMs = 15 * 60 * 1000;
+        if (Number.isFinite(startedAt) && Date.now() - startedAt < uploadGraceMs) {
+          return reply(200, { status: "processing" });
+        }
         await releaseStorageReservation(admin, replay.reservation_id);
-        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_finished_without_object" }).eq("id", replay.id);
+        await admin.from("live_replays").update({
+          status: "failed", failure_code: "egress_finished_without_object",
+        }).eq("id", replay.id);
         return reply(200, { status: "failed" });
       }
       const size = Number(head.ContentLength ?? 0);
