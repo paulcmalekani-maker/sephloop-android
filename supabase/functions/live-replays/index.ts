@@ -123,6 +123,7 @@ Deno.serve(async (request) => {
         object_key: objectKey, status: "reserved",
       }).select("id,status").single();
       if (insertError) throw insertError;
+      let egressId: string | null = null;
       try {
         const egress = await liveKitRequest(config, "StartEgress", {
           room_name: stream.room_name,
@@ -136,13 +137,27 @@ Deno.serve(async (request) => {
             } },
           }],
         });
-        if (!egress.egress_id) throw new Error("egress_id_missing");
+        egressId = typeof egress.egress_id === "string" ? egress.egress_id : null;
+        if (!egressId) throw new Error("egress_id_missing");
         const { error: updateError } = await admin.from("live_replays").update({
-          egress_id: egress.egress_id, status: "recording", started_at: new Date().toISOString(),
+          egress_id: egressId, status: "recording", started_at: new Date().toISOString(),
         }).eq("id", replay.id);
         if (updateError) throw updateError;
         return reply(200, { replay_id: replay.id, status: "recording" });
       } catch (error) {
+        if (egressId) {
+          await liveKitRequest(config, "StopEgress", { egress_id: egressId }).catch((stopError) => {
+            console.warn("could not stop Egress after replay state persistence failed", stopError);
+          });
+          const { error: recoveryError } = await admin.from("live_replays").update({
+            egress_id: egressId, status: "processing", started_at: new Date().toISOString(),
+            failure_code: "egress_start_state_recovery",
+          }).eq("id", replay.id);
+          if (!recoveryError) {
+            reservationId = null;
+            return reply(202, { replay_id: replay.id, status: "processing" });
+          }
+        }
         await admin.from("live_replays").update({ status: "failed", failure_code: "egress_start_failed" }).eq("id", replay.id);
         await releaseStorageReservation(admin, reservationId);
         reservationId = null;
