@@ -26,6 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -674,9 +678,11 @@ private fun DirectChatScreen(
                                     AsyncImage(model = message.mediaUrl, imageLoader = messageImageLoader, contentDescription = message.mediaName ?: "Message attachment",
                                         modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                                 } else {
-                                    TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(message.mediaUrl))) } }) {
-                                        Text(if (message.messageType == "video") "▶ Play video" else "▶ Play audio")
-                                    }
+                                    DmMediaPlayer(
+                                        url = message.mediaUrl,
+                                        isVideo = message.messageType == "video",
+                                        modifier = Modifier.widthIn(max = 280.dp)
+                                    )
                                 }
                             }
                             if (message.body.isNotBlank()) Text(message.body, color = Color.White)
@@ -806,4 +812,39 @@ private fun EmptyInbox(title: String, subtitle: String) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(subtitle, color = InboxMuted, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+
+@Composable
+private fun DmMediaPlayer(url: String, isVideo: Boolean, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            prepare()
+            playWhenReady = false
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+    AndroidView(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(if (isVideo) 210.dp else 58.dp)
+            .clip(RoundedCornerShape(12.dp)),
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                this.player = player
+                useController = true
+                controllerAutoShow = true
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                if (!isVideo) {
+                    useArtwork = false
+                    setShowSubtitleButton(false)
+                }
+            }
+        },
+        update = { it.player = player }
+    )
 }
