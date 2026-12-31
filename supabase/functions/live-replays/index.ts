@@ -140,7 +140,7 @@ Deno.serve(async (request) => {
         egressId = typeof egress.egress_id === "string" ? egress.egress_id : null;
         if (!egressId) throw new Error("egress_id_missing");
         const { error: updateError } = await admin.from("live_replays").update({
-          egress_id: egressId, status: "recording", started_at: new Date().toISOString(),
+          egress_id: egressId, status: "recording", started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         }).eq("id", replay.id);
         if (updateError) throw updateError;
         return reply(200, { replay_id: replay.id, status: "recording" });
@@ -150,7 +150,7 @@ Deno.serve(async (request) => {
             console.warn("could not stop Egress after replay state persistence failed", stopError);
           });
           const { error: recoveryError } = await admin.from("live_replays").update({
-            egress_id: egressId, status: "processing", started_at: new Date().toISOString(),
+            egress_id: egressId, status: "processing", started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
             failure_code: "egress_start_state_recovery",
           }).eq("id", replay.id);
           if (!recoveryError) {
@@ -158,7 +158,7 @@ Deno.serve(async (request) => {
             return reply(202, { replay_id: replay.id, status: "processing" });
           }
         }
-        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_start_failed" }).eq("id", replay.id);
+        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_start_failed", updated_at: new Date().toISOString() }).eq("id", replay.id);
         await releaseStorageReservation(admin, reservationId);
         reservationId = null;
         throw error;
@@ -174,13 +174,13 @@ Deno.serve(async (request) => {
       if (activeReplay.status === "recording" && activeReplay.egress_id) {
         await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: activeReplay.egress_id });
         const { error: updateError } = await admin.from("live_replays")
-          .update({ status: "processing" }).eq("id", activeReplay.id);
+          .update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", activeReplay.id);
         if (updateError) throw updateError;
       }
       return reply(200, { replay_id: activeReplay.id, status: "processing" });
     }
     const { data: replay, error: replayError } = await admin.from("live_replays")
-      .select("id,stream_id,host_id,storage_account_id,reservation_id,object_key,egress_id,status,started_at")
+      .select("id,stream_id,host_id,storage_account_id,reservation_id,object_key,egress_id,status,started_at,updated_at")
       .eq(action === "list_replays" ? "stream_id" : "id", streamId).maybeSingle();
     if (action === "list_replays") {
       const { data: stream, error: streamError } = await admin.from("live_streams")
@@ -206,7 +206,7 @@ Deno.serve(async (request) => {
       if (replay.status !== "recording" || !replay.egress_id) return reply(409, { error: "recording_not_active" });
       await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: replay.egress_id });
       const { error: updateError } = await admin.from("live_replays")
-        .update({ status: "processing" }).eq("id", replay.id);
+        .update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", replay.id);
       if (updateError) throw updateError;
       return reply(200, { status: "processing" });
     }
@@ -222,7 +222,7 @@ Deno.serve(async (request) => {
           const storage = await getStorageConnection(admin, replay.storage_account_id);
           await deleteAllStorageObjectVersions(storage, replay.object_key).catch(() => 0);
           await releaseStorageReservation(admin, replay.reservation_id);
-          await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed" }).eq("id", replay.id);
+          await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed", updated_at: new Date().toISOString() }).eq("id", replay.id);
           return reply(200, { status: "failed" });
         }
         if (!["EGRESS_COMPLETE", "EGRESS_LIMIT_REACHED", "3", "6"].includes(status)) {
@@ -237,14 +237,21 @@ Deno.serve(async (request) => {
       } catch (headError) {
         const statusCode = (headError as any)?.$metadata?.httpStatusCode;
         if (statusCode !== 404) throw headError;
-        const startedAt = Date.parse(replay.started_at ?? "");
+        const processingSince = Date.parse(replay.updated_at ?? replay.started_at ?? "");
         const uploadGraceMs = 15 * 60 * 1000;
-        if (Number.isFinite(startedAt) && Date.now() - startedAt < uploadGraceMs) {
+        if (replay.status === "recording") {
+          const { error: processingError } = await admin.from("live_replays").update({
+            status: "processing", updated_at: new Date().toISOString(),
+          }).eq("id", replay.id);
+          if (processingError) throw processingError;
+          return reply(200, { status: "processing" });
+        }
+        if (Number.isFinite(processingSince) && Date.now() - processingSince < uploadGraceMs) {
           return reply(200, { status: "processing" });
         }
         await releaseStorageReservation(admin, replay.reservation_id);
         await admin.from("live_replays").update({
-          status: "failed", failure_code: "egress_finished_without_object",
+          status: "failed", failure_code: "egress_finished_without_object", updated_at: new Date().toISOString(),
         }).eq("id", replay.id);
         return reply(200, { status: "failed" });
       }
@@ -254,7 +261,7 @@ Deno.serve(async (request) => {
         await deleteAllStorageObjectVersions(storage, replay.object_key);
         await releaseStorageReservation(admin, replay.reservation_id);
         await admin.from("live_replays").update({
-          status: "failed", failure_code: "replay_exceeded_reserved_capacity",
+          status: "failed", failure_code: "replay_exceeded_reserved_capacity", updated_at: new Date().toISOString(),
         }).eq("id", replay.id);
         return reply(200, { status: "failed", error: "replay_exceeded_reserved_capacity" });
       }
@@ -264,7 +271,7 @@ Deno.serve(async (request) => {
       }]);
       const { error } = await admin.from("live_replays").update({
         status: "ready", size_bytes: size, duration_ms: Math.max(0, Date.now() - Date.parse(replay.started_at ?? new Date().toISOString())),
-        ready_at: new Date().toISOString(), failure_code: null,
+        ready_at: new Date().toISOString(), failure_code: null, updated_at: new Date().toISOString(),
       }).eq("id", replay.id);
       if (error) throw error;
       const { error: notificationError } = await admin.from("live_notifications").upsert({
