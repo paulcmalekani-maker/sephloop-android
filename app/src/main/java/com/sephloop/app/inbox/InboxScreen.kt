@@ -622,6 +622,19 @@ private fun DirectChatScreen(
     var showGroupInfo by remember { mutableStateOf(false) }
     var groupNameInput by remember(conversation.id) { mutableStateOf(conversation.otherProfile.displayName ?: conversation.otherProfile.username) }
     var groupMembers by remember { mutableStateOf<List<DmGroupMember>>(emptyList()) }
+    var groupAvatarUrl by remember { mutableStateOf<String?>(null) }
+    val groupAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) chatScope.launch {
+            groupBusy = true
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read image.")
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                dmRepository.uploadGroupAvatar(conversation.id, bytes, mime)
+            }.onSuccess { groupAvatarUrl = it; groupError = "Group photo updated." }
+                .onFailure { groupError = it.message ?: "Could not update group photo." }
+            groupBusy = false
+        }
+    }
     var groupSearch by remember { mutableStateOf("") }
     var groupSearchResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var groupBusy by remember { mutableStateOf(false) }
@@ -648,7 +661,9 @@ private fun DirectChatScreen(
                     Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Avatar(groupAvatarUrl, groupNameInput, 76)
                     if (myGroupRole == "owner" || myGroupRole == "admin") {
+                        OutlinedButton(enabled = !groupBusy, onClick = { groupAvatarPicker.launch("image/*") }) { Text("Change group photo") }
                         OutlinedTextField(
                             value = groupNameInput,
                             onValueChange = { groupNameInput = it.take(60) },
@@ -682,7 +697,7 @@ private fun DirectChatScreen(
                                         runCatching { dmRepository.addGroupMember(conversation.id, candidate.id) }
                                             .onSuccess {
                                                 groupSearch = ""
-                                                runCatching { dmRepository.groupDetails(conversation.id) }.onSuccess { (_, members) -> groupMembers = members }
+                                                runCatching { dmRepository.groupDetails(conversation.id) }.onSuccess { (_, avatar, members) -> groupAvatarUrl = avatar; groupMembers = members }
                                             }.onFailure { groupError = it.message ?: "Could not add member." }
                                         groupBusy = false
                                     }
@@ -749,8 +764,9 @@ private fun DirectChatScreen(
                         showGroupInfo = true
                         chatScope.launch {
                             groupBusy = true
-                            runCatching { dmRepository.groupDetails(conversation.id) }.onSuccess { (name, members) ->
+                            runCatching { dmRepository.groupDetails(conversation.id) }.onSuccess { (name, avatar, members) ->
                                 groupNameInput = name
+                                groupAvatarUrl = avatar
                                 groupMembers = members
                                 myGroupRole = members.firstOrNull { it.userId == currentUserId }?.role ?: "member"
                             }.onFailure { groupError = it.message ?: "Could not load group details." }
