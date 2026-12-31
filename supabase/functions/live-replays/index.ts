@@ -284,8 +284,8 @@ Deno.serve(async (request) => {
       const storage = await getStorageConnection(admin, replay.storage_account_id);
       const signedUrl = await getSignedUrl(storage.client, new GetObjectCommand({
         Bucket: storage.bucket, Key: replay.object_key, ResponseContentType: "video/mp4",
-      }), { expiresIn: 300 });
-      return reply(200, { playback_url: signedUrl, expires_in: 300 });
+      }), { expiresIn: 21600 });
+      return reply(200, { playback_url: signedUrl, expires_in: 21600 });
     }
     return reply(400, { error: "unsupported_action" });
   } catch (error) {
