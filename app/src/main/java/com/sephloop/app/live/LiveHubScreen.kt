@@ -324,7 +324,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
 
     DisposableEffect(room) {
         onDispose {
-            runCatching { room.disconnect() }
+            runCatching { renderer?.release() }
             runCatching { room.release() }
         }
     }
