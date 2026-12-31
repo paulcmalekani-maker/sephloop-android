@@ -1,10 +1,8 @@
 package com.sephloop.app.live
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,13 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.EdgeFunctionGateway
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -54,7 +50,7 @@ private data class LiveGuestRequest(
 )
 
 @Composable
-fun LiveSocialPanel(streamId: String, isHost: Boolean) {
+fun LiveSocialPanel(streamId: String, isHost: Boolean, canRequestGuest: Boolean) {
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
     var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
@@ -145,12 +141,6 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Guest request · ${request.guestId.take(8)}", style = MaterialTheme.typography.labelSmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "Approve",
-                                    modifier = Modifier.padding(3.dp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
                                 OutlinedButton(
                                     onClick = {
                                         scope.launch {
@@ -219,7 +209,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean) {
                     enabled = draft.isNotBlank() && !busy
                 ) { Text("Send") }
             }
-            if (!isHost) {
+            if (canRequestGuest) {
                 OutlinedButton(
                     onClick = {
                         scope.launch {
