@@ -173,7 +173,9 @@ Deno.serve(async (request) => {
       if (activeReplay.host_id !== user.id) return reply(403, { error: "host_only_action" });
       if (activeReplay.status === "recording" && activeReplay.egress_id) {
         await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: activeReplay.egress_id });
-        await admin.from("live_replays").update({ status: "processing" }).eq("id", activeReplay.id);
+        const { error: updateError } = await admin.from("live_replays")
+          .update({ status: "processing" }).eq("id", activeReplay.id);
+        if (updateError) throw updateError;
       }
       return reply(200, { replay_id: activeReplay.id, status: "processing" });
     }
@@ -203,7 +205,9 @@ Deno.serve(async (request) => {
       if (replay.host_id !== user.id) return reply(403, { error: "host_only_action" });
       if (replay.status !== "recording" || !replay.egress_id) return reply(409, { error: "recording_not_active" });
       await liveKitRequest(LIVEKIT(), "StopEgress", { egress_id: replay.egress_id });
-      await admin.from("live_replays").update({ status: "processing" }).eq("id", replay.id);
+      const { error: updateError } = await admin.from("live_replays")
+        .update({ status: "processing" }).eq("id", replay.id);
+      if (updateError) throw updateError;
       return reply(200, { status: "processing" });
     }
     if (action === "sync_replay") {
