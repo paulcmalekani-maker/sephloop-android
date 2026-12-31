@@ -449,6 +449,7 @@ private fun LiveReplayControls(streamId: String, isHost: Boolean) {
     var replayId by remember(streamId) { mutableStateOf<String?>(null) }
     var status by remember(streamId) { mutableStateOf("none") }
     var message by remember(streamId) { mutableStateOf<String?>(null) }
+    var playbackUrl by remember(streamId) { mutableStateOf<String?>(null) }
     var busy by remember(streamId) { mutableStateOf(false) }
 
     suspend fun refresh() {
@@ -474,7 +475,7 @@ private fun LiveReplayControls(streamId: String, isHost: Boolean) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LIVE replay", style = MaterialTheme.typography.titleMedium)
             Text("Status: $status", style = MaterialTheme.typography.bodySmall)
-            if (isHost && status == "none") {
+            if (isHost && (status == "none" || status == "failed")) {
                 Button(onClick = {
                     scope.launch {
                         busy = true
@@ -523,8 +524,25 @@ private fun LiveReplayControls(streamId: String, isHost: Boolean) {
                     }
                 }, enabled = !busy) { Text("Check replay") }
             }
+            if (status == "ready" && replayId != null) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "playback_url")
+                                put("replay_id", replayId!!)
+                            })
+                            playbackUrl = result["playback_url"]?.jsonPrimitive?.content
+                            message = null
+                        } catch (e: Exception) { message = e.message ?: "Unable to open replay." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Play replay") }
+            }
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            playbackUrl?.let { LiveReplayPlayer(it) }
         }
     }
 }
