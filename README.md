@@ -191,7 +191,7 @@ The Inbox includes one-to-one conversations, private group chats (up to 50 membe
 
 ## LIVE streaming (LiveKit)
 
-SephLoop's first LIVE implementation uses the LiveKit Android SDK and the authenticated Supabase `live-streams` Edge Function.
+SephLoop uses the self-hosted, open-source LiveKit Server Community Edition (not LiveKit Cloud), the LiveKit Android SDK, and the authenticated Supabase `live-streams` Edge Function. See [`deploy/livekit/README.md`](deploy/livekit/README.md) for the VPS, DNS, TLS and firewall deployment steps.
 
 ### Supabase Edge Function secrets
 
