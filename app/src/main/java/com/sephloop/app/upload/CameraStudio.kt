@@ -106,11 +106,9 @@ fun CameraStudioScreen(
     var clipCount by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<SelectedVideo?>(null) }
     var recordedClips by remember { mutableStateOf(listOf<SelectedVideo>()) }
-    var caption by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var starting by remember { mutableStateOf(false) }
     var cameraReady by remember { mutableStateOf(false) }
-    var editorMode by remember { mutableStateOf(false) }
 
     val galleryPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -119,7 +117,8 @@ fun CameraStudioScreen(
             runCatching { inspectStudioVideo(context, uri) }
                 .onSuccess {
                     selected = it
-                    editorMode = true
+                    recordedClips = listOf(it)
+                    clipCount = 1
                     error = null
                 }
                 .onFailure { error = it.message ?: "Unable to open this video." }
@@ -212,22 +211,13 @@ fun CameraStudioScreen(
                 context, videoCapture, hasAudioPermission,
                 onRecording = { recording = it; recordingNow = true; starting = false },
                 onError = { error = it; starting = false },
-                onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { selected = it; clipCount += 1 }.onFailure { error = it.message } }
+                onFinalized = { uri -> runCatching { inspectStudioVideo(context, uri) }.onSuccess { clip -> selected = clip; recordedClips = recordedClips + clip; clipCount = recordedClips.size }.onFailure { error = it.message } }
             )
         }
     }
 
     Column(Modifier.fillMaxSize().background(StudioBlack)) {
-        if (editorMode && selected != null) {
-            StudioReviewEditor(
-                video = selected!!,
-                caption = caption,
-                onCaptionChange = { caption = it },
-                onBack = { editorMode = false },
-                onContinue = { onContinue(recordedClips.ifEmpty { listOf(selected!!) }, caption.trim()) }
-            )
-        } else {
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).padding(vertical = 8.dp)) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(28.dp),
@@ -327,7 +317,7 @@ fun CameraStudioScreen(
                                     recording = null
                                     recordingNow = false
                                 } else if (selected != null) {
-                                    editorMode = true
+                                    onContinue(recordedClips.ifEmpty { listOf(selected!!) }, "")
                                 }
                             },
                             enabled = recordingNow || selected != null
@@ -354,7 +344,6 @@ fun CameraStudioScreen(
                 Text(it, color = Color(0xFFFF9CA9), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall)
             }
-        }
     }
 }
 
@@ -373,42 +362,6 @@ private fun StudioSideAction(label: String, value: String, enabled: Boolean = tr
             }
         }
         Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
-private fun StudioReviewEditor(
-    video: SelectedVideo,
-    caption: String,
-    onCaptionChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onContinue: () -> Unit
-) {
-    Column(Modifier.fillMaxSize().background(StudioBlack).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onBack) { Text("Back") }
-            Text("Edit video", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Button(onClick = onContinue, colors = ButtonDefaults.buttonColors(containerColor = StudioAccent)) { Text("Next") }
-        }
-        Surface(Modifier.fillMaxWidth().weight(1f), color = Color(0xFF17191E), shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Video ready", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                Text(video.displayName ?: "Selected clip", color = Color(0xFFB9BDC5))
-                Text("${video.durationMs / 1000}s · ${video.sizeBytes / (1024 * 1024)} MB", color = Color(0xFFB9BDC5))
-            }
-        }
-        Text("Timeline", color = Color.White, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(8) {
-                Box(Modifier.weight(1f).fillMaxSize().background(if (it == 0) StudioAccent else Color(0xFF333740), RoundedCornerShape(5.dp)))
-            }
-        }
-        Text("Text and stickers editing will be added in the next editor pass; no placeholder tools are shown as working.",
-            color = Color(0xFFB9BDC5), style = MaterialTheme.typography.bodySmall)
-        androidx.compose.material3.OutlinedTextField(
-            value = caption, onValueChange = onCaptionChange, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Caption") }, minLines = 2
-        )
     }
 }
 
