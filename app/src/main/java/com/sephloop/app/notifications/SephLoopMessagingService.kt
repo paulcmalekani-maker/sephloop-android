@@ -1,4 +1,5 @@
 package com.sephloop.app.notifications
+import io.github.jan.supabase.auth.auth
 
 import android.app.Notification
 import android.app.NotificationChannel
