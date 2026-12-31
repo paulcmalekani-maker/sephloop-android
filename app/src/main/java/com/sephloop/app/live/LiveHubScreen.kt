@@ -95,6 +95,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     var pendingHost by remember { mutableStateOf(false) }
     var connection by remember { mutableStateOf<LiveConnection?>(null) }
     var endedReplayUrl by remember { mutableStateOf<String?>(null) }
+    var privateRequestSent by remember(initialStreamId) { mutableStateOf(false) }
 
     fun parseStream(value: JsonObject) = LiveStreamItem(
         id = value.string("id"),
@@ -167,6 +168,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             })
             val updated = parseStream(result["stream"]!!.jsonObject)
             connection = LiveConnection(updated, result.string("server_url"), result.string("participant_token"), result.string("role"))
+            privateRequestSent = false
             error = null
         } catch (e: Exception) {
             val replayOpened = runCatching {
@@ -185,6 +187,23 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             }.isSuccess
             error = if (replayOpened && !endedReplayUrl.isNullOrBlank()) null else (e.message ?: "Could not open this LIVE stream.")
             refreshStreams()
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun requestPrivateStreamAccess() {
+        val streamId = initialStreamId ?: return
+        busy = true
+        try {
+            gateway.invoke("live-social", buildJsonObject {
+                put("action", "request_guest")
+                put("stream_id", streamId)
+            })
+            privateRequestSent = true
+            error = "Access request sent. Wait for the host to approve you, then try joining again."
+        } catch (e: Exception) {
+            error = e.message ?: "Could not request access to this private LIVE."
         } finally {
             busy = false
         }
@@ -291,6 +310,30 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (initialStreamId != null && (privateRequestSent || error?.contains("live_stream_private") == true)) {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Private LIVE", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (privateRequestSent) "Your request is waiting for the host. Once approved, try joining again."
+                        else "This stream is private. You can request access from the host using this invite link.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                if (privateRequestSent) joinStreamById(initialStreamId)
+                                else requestPrivateStreamAccess()
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (privateRequestSent) "Try joining again" else "Request access")
+                    }
+                }
+            }
+        }
         when {
             loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             streams.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
