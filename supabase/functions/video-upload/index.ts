@@ -12,6 +12,7 @@ import {
   finalizeStorageReservation,
   getStorageConnection,
   markStorageObjectsDeleted,
+  markStorageObjectsPendingDelete,
   recordStorageObject,
   releaseStorageReservation,
   reserveStorageCapacity,
@@ -248,6 +249,7 @@ Deno.serve(async (request) => {
           ...(video.thumbnail_storage_key ? [video.thumbnail_storage_key] : []),
         ];
         let cleanupComplete = true;
+        await markStorageObjectsPendingDelete(admin, video.storage_account_id, cleanupKeys);
         for (const key of cleanupKeys) {
           try {
             await deleteAllStorageObjectVersions(storage, key);
@@ -278,6 +280,7 @@ Deno.serve(async (request) => {
           }
         }
         if (cleanupComplete) {
+          await markStorageObjectsDeleted(admin, video.storage_account_id, cleanupKeys);
           await releaseStorageReservation(admin, video.storage_reservation_id);
         }
         await admin.from("videos")
@@ -307,7 +310,9 @@ Deno.serve(async (request) => {
             coverSize > 5 * 1024 * 1024 ||
             (cover.ContentType ?? "").toLowerCase() !== "image/jpeg") {
           try {
+            await markStorageObjectsPendingDelete(admin, video.storage_account_id, [video.thumbnail_storage_key]);
             await deleteAllStorageObjectVersions(storage, video.thumbnail_storage_key);
+            await markStorageObjectsDeleted(admin, video.storage_account_id, [video.thumbnail_storage_key]);
           } catch (cleanupError) {
             console.error("invalid cover cleanup failed", cleanupError);
           }
@@ -419,6 +424,7 @@ Deno.serve(async (request) => {
           if (storage.account.reconciliation_in_progress) {
             throw new Error("Storage is being reconciled; retry deletion shortly.");
           }
+          await markStorageObjectsPendingDelete(admin, accountId, keys);
           let removedBytes = 0;
           for (const key of keys) {
             removedBytes += await deleteAllStorageObjectVersions(storage, key);
