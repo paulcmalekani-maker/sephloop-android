@@ -46,6 +46,7 @@ import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SephLoopApplication
 import io.github.jan.supabase.auth.auth
 import io.livekit.android.LiveKit
+import io.livekit.android.ConnectOptions
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.renderer.SurfaceViewRenderer
@@ -267,7 +268,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
 
     LaunchedEffect(connection.token) {
         try {
-            room.connect(connection.serverUrl, connection.token)
+            room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false))
             connected = true
             status = "Connected"
             if (isHost) {
