@@ -199,6 +199,7 @@ Deno.serve(async (request) => {
       if (error) throw error;
       const { error: notificationError } = await admin.from("live_notifications").upsert({
         user_id: stream.host_id, actor_id: user.id, stream_id: streamId, kind: "guest_request",
+        read_at: null, created_at: new Date().toISOString(),
       }, { onConflict: "user_id,stream_id,kind,actor_id" });
       if (notificationError) console.error("guest request notification failed", notificationError);
       await sendLivePush(admin, [stream.host_id], {
