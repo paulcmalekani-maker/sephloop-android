@@ -1,4 +1,6 @@
 package com.sephloop.app.inbox
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.realtime.realtime
 
 import android.Manifest
 import android.content.pm.PackageManager
