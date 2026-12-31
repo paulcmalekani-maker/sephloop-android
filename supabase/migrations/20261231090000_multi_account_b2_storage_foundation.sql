@@ -572,7 +572,18 @@ begin
   with expired as (
     update public.storage_reservations
     set status = 'expired', updated_at = now()
-    where status = 'reserved' and expires_at <= now()
+    where status = 'reserved'
+      and expires_at <= now()
+      and (
+        video_id is null
+        or not exists (
+          select 1
+          from public.videos v
+          where v.id = storage_reservations.video_id
+            and v.status = 'processing'
+            and v.upload_completed_at is null
+        )
+      )
     returning storage_account_id, requested_bytes
   ),
   totals as (
