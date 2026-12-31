@@ -1,6 +1,12 @@
 package com.sephloop.app.data
 
 import kotlinx.serialization.json.*
+import com.sephloop.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 data class DmConversation(
     val id: String,
@@ -39,6 +45,7 @@ data class InboxStory(
 )
 
 data class DmGroupMember(val userId: String, val role: String, val profile: Profile)
+data class DmGif(val id: String, val title: String, val previewUrl: String, val originalUrl: String)
 
 data class DmReport(val id: String, val conversationId: String, val reporterId: String, val reportedUserId: String, val reason: String, val status: String, val createdAt: String)
 
@@ -187,6 +194,53 @@ class DirectMessageRepository {
             item.string("created_at") ?: "",
             item.string("read_at")
         )
+    }
+
+    suspend fun searchGifs(query: String, offset: Int = 0): List<DmGif> = withContext(Dispatchers.IO) {
+        val key = BuildConfig.GIPHY_API_KEY
+        require(key.isNotBlank()) { "GIPHY_API_KEY is not configured in local.properties." }
+        val endpoint = if (query.isBlank()) "trending" else "search"
+        val encoded = URLEncoder.encode(query.take(50), "UTF-8")
+        val url = URL("https://api.giphy.com/v1/gifs/$endpoint?api_key=$key&limit=24&rating=pg-13&offset=${offset.coerceIn(0, 4999)}" + if (query.isBlank()) "" else "&q=$encoded")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 10000; readTimeout = 15000
+        }
+        try {
+            if (connection.responseCode !in 200..299) error("GIPHY search failed (HTTP ${connection.responseCode}).")
+            val json = Json.parseToJsonElement(connection.inputStream.bufferedReader().use { it.readText() }).jsonObject
+            json["data"]?.jsonArray?.mapNotNull { item ->
+                val obj = item.jsonObject
+                val images = obj["images"]?.jsonObject ?: return@mapNotNull null
+                val preview = images["fixed_width"]?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+                    ?: images["downsized"]?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                val original = images["original"]?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull ?: preview
+                DmGif(obj["id"]?.jsonPrimitive?.contentOrNull ?: preview, obj["title"]?.jsonPrimitive?.contentOrNull ?: "GIF", preview, original)
+            } ?: emptyList()
+        } finally { connection.disconnect() }
+    }
+
+    suspend fun sendGif(conversationId: String, gif: DmGif): DmMessage = withContext(Dispatchers.IO) {
+        val connection = (URL(gif.originalUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000; readTimeout = 20000
+        }
+        val bytes = try {
+            require(connection.responseCode in 200..299) { "Could not download this GIF." }
+            connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 50 * 1024 * 1024) { "GIF is larger than 50 MB." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+        } finally { connection.disconnect() }
+        sendAttachment(conversationId, bytes, "giphy-${gif.id}.gif", "image/gif", "gif")
     }
 
     suspend fun sendSticker(conversationId: String, sticker: String): DmMessage {
