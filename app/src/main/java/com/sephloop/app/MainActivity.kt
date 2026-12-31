@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
     private var authIntentVersion by mutableStateOf(0)
     private var pendingProfileUsername by mutableStateOf<String?>(null)
+    private var pendingLiveStreamId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,6 +115,8 @@ class MainActivity : ComponentActivity() {
                         passwordRecoveryRequested = passwordRecoveryRequested,
                         authIntentVersion = authIntentVersion,
                         profileUsername = pendingProfileUsername,
+                        liveStreamId = pendingLiveStreamId,
+                        onLiveDeepLinkConsumed = { pendingLiveStreamId = null },
                         onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
                     )
                 }
@@ -132,6 +135,9 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data
         if (uri?.scheme == "sephloop" && uri.host == "profile") {
             pendingProfileUsername = uri.pathSegments.firstOrNull()
+        }
+        if (uri?.scheme == "sephloop" && uri.host == "live") {
+            pendingLiveStreamId = uri.pathSegments.firstOrNull()
         }
         passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
             uri?.fragment?.contains("type=recovery") == true
@@ -152,6 +158,8 @@ private fun SephLoopApp(
     passwordRecoveryRequested: Boolean,
     authIntentVersion: Int,
     profileUsername: String?,
+    liveStreamId: String?,
+    onLiveDeepLinkConsumed: () -> Unit,
     onPasswordRecoveryComplete: () -> Unit
 ) {
     var authenticated by remember { mutableStateOf(false) }
@@ -175,7 +183,12 @@ private fun SephLoopApp(
     when {
         passwordRecoveryRequested -> PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
         checkingSession -> LoadingScreen()
-        authenticated -> HomeShell(profileUsername = profileUsername, onSignedOut = { authenticated = false })
+        authenticated -> HomeShell(
+            profileUsername = profileUsername,
+            liveStreamId = liveStreamId,
+            onLiveDeepLinkConsumed = onLiveDeepLinkConsumed,
+            onSignedOut = { authenticated = false }
+        )
         else -> AuthScreen(onAuthenticated = { authenticated = true })
     }
 }
@@ -194,10 +207,22 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
+private fun HomeShell(
+    profileUsername: String?,
+    liveStreamId: String?,
+    onLiveDeepLinkConsumed: () -> Unit,
+    onSignedOut: () -> Unit
+) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var settingsOpen by remember { mutableStateOf(false) }
     var liveOpen by remember { mutableStateOf(false) }
+    var pendingLiveId by remember { mutableStateOf(liveStreamId) }
+    LaunchedEffect(liveStreamId) {
+        if (!liveStreamId.isNullOrBlank()) {
+            pendingLiveId = liveStreamId
+            liveOpen = true
+        }
+    }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedClips by remember { mutableStateOf<List<SelectedVideo>>(emptyList()) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
@@ -242,7 +267,14 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     }
 
     if (liveOpen) {
-        LiveHubScreen(onBack = { liveOpen = false })
+        LiveHubScreen(
+            initialStreamId = pendingLiveId,
+            onBack = {
+                liveOpen = false
+                pendingLiveId = null
+                onLiveDeepLinkConsumed()
+            }
+        )
         return
     }
 
