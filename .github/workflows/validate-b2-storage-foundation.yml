@@ -16,10 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out main
+      - name: Check out selected branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -46,9 +46,13 @@ jobs:
       - name: Type-check storage Edge Functions and shared helper
         run: |
           deno check --all supabase/functions/_shared/b2-storage.ts
+          deno check --all supabase/functions/_shared/live-push.ts
           deno check --all supabase/functions/video-upload/index.ts
           deno check --all supabase/functions/video-feed/index.ts
           deno check --all supabase/functions/sound-library/index.ts
+          deno check --all supabase/functions/live-streams/index.ts
+          deno check --all supabase/functions/live-social/index.ts
+          deno check --all supabase/functions/live-replays/index.ts
 
       - name: Commit generated worker lockfile
         run: |
@@ -57,5 +61,5 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add worker/package-lock.json
             git commit -m "Add reproducible worker dependency lockfile"
-            git push origin HEAD:main
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi

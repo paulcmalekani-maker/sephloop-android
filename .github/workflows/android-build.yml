@@ -53,3 +53,26 @@ jobs:
         run: npm run build
       - name: Build worker container
         run: docker build -f worker/Dockerfile worker
+
+  deno:
+    name: Supabase Edge Function type checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check storage and LIVE Edge Functions
+        run: |
+          deno check --all supabase/functions/_shared/b2-storage.ts
+          deno check --all supabase/functions/_shared/live-push.ts
+          deno check --all supabase/functions/video-upload/index.ts
+          deno check --all supabase/functions/video-feed/index.ts
+          deno check --all supabase/functions/sound-library/index.ts
+          deno check --all supabase/functions/live-streams/index.ts
+          deno check --all supabase/functions/live-social/index.ts
+          deno check --all supabase/functions/live-replays/index.ts

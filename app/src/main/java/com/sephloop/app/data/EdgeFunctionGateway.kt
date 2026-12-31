@@ -34,7 +34,9 @@ class EdgeFunctionGateway(
             "video-feed",
             "sound-library",
             "direct-messages",
-            "live-streams"
+            "live-streams",
+            "live-social",
+            "live-replays"
         )
     }
 }

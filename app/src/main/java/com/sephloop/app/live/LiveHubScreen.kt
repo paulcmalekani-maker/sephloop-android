@@ -81,18 +81,21 @@ private fun JsonObject.string(key: String): String = this[key]?.jsonPrimitive?.c
 private fun JsonObject.int(key: String): Int = this[key]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
 
 @Composable
-fun LiveHubScreen(onBack: () -> Unit) {
+fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     val context = LocalContext.current
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var visibility by remember { mutableStateOf("public") }
     var streams by remember { mutableStateOf<List<LiveStreamItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingHost by remember { mutableStateOf(false) }
     var connection by remember { mutableStateOf<LiveConnection?>(null) }
+    var endedReplayUrl by remember { mutableStateOf<String?>(null) }
+    var guestRequestSent by remember(initialStreamId) { mutableStateOf(false) }
 
     fun parseStream(value: JsonObject) = LiveStreamItem(
         id = value.string("id"),
@@ -127,6 +130,7 @@ fun LiveHubScreen(onBack: () -> Unit) {
                 put("action", "create_live")
                 put("title", title.trim())
                 put("description", description.trim())
+                put("visibility", visibility)
             })
             val stream = parseStream(result["stream"]!!.jsonObject)
             connection = LiveConnection(stream, result.string("server_url"), result.string("participant_token"), result.string("role"))
@@ -155,6 +159,59 @@ fun LiveHubScreen(onBack: () -> Unit) {
         }
     }
 
+    suspend fun joinStreamById(streamId: String) {
+        busy = true
+        endedReplayUrl = null
+        try {
+            val result = gateway.invoke("live-streams", buildJsonObject {
+                put("action", "join_live")
+                put("stream_id", streamId)
+            })
+            val updated = parseStream(result["stream"]!!.jsonObject)
+            connection = LiveConnection(updated, result.string("server_url"), result.string("participant_token"), result.string("role"))
+            guestRequestSent = false
+            error = null
+        } catch (e: Exception) {
+            val replayOpened = runCatching {
+                val replayResult = gateway.invoke("live-replays", buildJsonObject {
+                    put("action", "list_replays")
+                    put("stream_id", streamId)
+                })
+                val replayId = replayResult["replay"]?.jsonObject?.string("id").orEmpty()
+                if (replayId.isNotBlank()) {
+                    val playback = gateway.invoke("live-replays", buildJsonObject {
+                        put("action", "playback_url")
+                        put("replay_id", replayId)
+                    })
+                    endedReplayUrl = playback.string("playback_url")
+                }
+            }.isSuccess
+            val joinError = if (replayOpened && !endedReplayUrl.isNullOrBlank()) null
+                else (e.message ?: "Could not open this LIVE stream.")
+            refreshStreams()
+            error = joinError
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun requestGuestAccess() {
+        val streamId = initialStreamId ?: return
+        busy = true
+        try {
+            gateway.invoke("live-social", buildJsonObject {
+                put("action", "request_guest")
+                put("stream_id", streamId)
+            })
+            guestRequestSent = true
+            error = "Access request sent. Wait for the host to approve you, then try joining again."
+        } catch (e: Exception) {
+            error = e.message ?: "Could not request access to this private LIVE."
+        } finally {
+            busy = false
+        }
+    }
+
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true) {
             if (pendingHost) scope.launch { startHost() }
@@ -164,21 +221,50 @@ fun LiveHubScreen(onBack: () -> Unit) {
         pendingHost = false
     }
 
-    LaunchedEffect(Unit) { refreshStreams() }
+    LaunchedEffect(initialStreamId) {
+        if (!initialStreamId.isNullOrBlank()) joinStreamById(initialStreamId) else refreshStreams()
+    }
 
     connection?.let { active ->
         LiveRoomScreen(
             connection = active,
+            errorMessage = error,
+            onShare = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "Join my LIVE on SephLoop: sephloop://live/${active.stream.id}")
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share LIVE invite"))
+            },
             onLeave = {
                 scope.launch {
-                    runCatching {
+                    val leaveResult = runCatching {
+                        if (active.role == "host") {
+                            runCatching {
+                                val stopped = gateway.invoke("live-replays", buildJsonObject {
+                                    put("action", "stop_stream_recording")
+                                    put("stream_id", active.stream.id)
+                                })
+                                val replayId = stopped.string("replay_id")
+                                if (replayId.isNotBlank()) {
+                                    gateway.invoke("live-replays", buildJsonObject {
+                                        put("action", "sync_replay")
+                                        put("replay_id", replayId)
+                                    })
+                                }
+                            }
+                        }
                         gateway.invoke("live-streams", buildJsonObject {
                             put("action", if (active.role == "host") "end_live" else "leave_live")
                             put("stream_id", active.stream.id)
                         })
                     }
-                    connection = null
-                    refreshStreams()
+                    if (leaveResult.isSuccess) {
+                        connection = null
+                        refreshStreams()
+                    } else {
+                        error = leaveResult.exceptionOrNull()?.message ?: "Could not leave this LIVE stream."
+                    }
                 }
             }
         )
@@ -201,6 +287,16 @@ fun LiveHubScreen(onBack: () -> Unit) {
                 Text("Start a LIVE stream", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Stream title") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Description (optional)") }, minLines = 2)
+                Text("Who can watch?", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("public" to "Public", "followers" to "Followers", "private" to "Private").forEach { (value, label) ->
+                        if (visibility == value) {
+                            Button(onClick = { visibility = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                        } else {
+                            OutlinedButton(onClick = { visibility = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                        }
+                    }
+                }
                 Button(
                     onClick = {
                         val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -216,11 +312,40 @@ fun LiveHubScreen(onBack: () -> Unit) {
                 ) { Text(if (busy) "Preparing…" else "●  Go LIVE") }
             }
         }
+        LiveNotificationPreferencesCard()
+        LiveReplayLibraryCard()
+        endedReplayUrl?.let { LiveReplayPlayer(it) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = Color.White)
             androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (initialStreamId != null && (guestRequestSent ||
+            error?.contains("live_stream_private") == true ||
+            error?.contains("live_stream_followers_only") == true)) {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LIVE access", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (guestRequestSent) "Your request is waiting for the host. Once approved, try joining again."
+                        else "You need the host's approval to join as a guest. You can request access using this invite link.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                if (guestRequestSent) joinStreamById(initialStreamId)
+                                else requestGuestAccess()
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (guestRequestSent) "Try joining again" else "Request access")
+                    }
+                }
+            }
+        }
         when {
             loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             streams.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -251,7 +376,12 @@ fun LiveHubScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
+private fun LiveRoomScreen(
+    connection: LiveConnection,
+    errorMessage: String?,
+    onShare: () -> Unit,
+    onLeave: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val room = remember(connection.token) { LiveKit.create(context.applicationContext) }
@@ -263,14 +393,38 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
     var cameraEnabled by remember(connection.token) { mutableStateOf(true) }
     val gateway = remember { EdgeFunctionGateway() }
     val isHost = connection.role == "host"
+    val isModerator = connection.role == "moderator"
+    val canPublish = connection.role == "host" || connection.role == "guest"
+    var mediaPermissionsGranted by remember(connection.token) {
+        mutableStateOf(
+            isHost || (
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                )
+        )
+    }
+    val guestPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.CAMERA] == true && grants[Manifest.permission.RECORD_AUDIO] == true) {
+            mediaPermissionsGranted = true
+            scope.launch {
+                room.localParticipant.setMicrophoneEnabled(true)
+                room.localParticipant.setCameraEnabled(true)
+                videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+            }
+        } else {
+            status = "Camera and microphone permissions are needed to join as a guest."
+        }
+    }
 
-    DisposableEffect(isHost, connected) {
+    DisposableEffect(canPublish, connected, mediaPermissionsGranted) {
         val serviceIntent = Intent(context, LiveStreamingForegroundService::class.java)
-        if (isHost && connected) {
+        if (canPublish && connected && mediaPermissionsGranted) {
             ContextCompat.startForegroundService(context, serviceIntent)
         }
         onDispose {
-            if (isHost) context.stopService(serviceIntent)
+            if (canPublish) context.stopService(serviceIntent)
         }
     }
 
@@ -292,10 +446,21 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false))
             connected = true
             status = "Connected"
-            if (isHost) {
+            if (canPublish && isHost) {
                 room.localParticipant.setMicrophoneEnabled(true)
                 room.localParticipant.setCameraEnabled(true)
                 videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+            } else if (canPublish) {
+                val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                val audioGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (cameraGranted && audioGranted) {
+                    mediaPermissionsGranted = true
+                    room.localParticipant.setMicrophoneEnabled(true)
+                    room.localParticipant.setCameraEnabled(true)
+                    videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+                } else {
+                    guestPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                }
             } else {
                 videoTrack = room.remoteParticipants.values.firstNotNullOfOrNull { participant ->
                     participant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
@@ -333,8 +498,9 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
-                Text(if (isHost) "You are hosting" else "Watching LIVE", color = Color(0xFFB9C0BB))
+                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = Color(0xFFB9C0BB))
             }
+            if (isHost) OutlinedButton(onClick = onShare) { Text("Share invite") }
             Surface(color = Color(0xFFE53955), shape = CircleShape) {
                 Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White)
             }
@@ -354,8 +520,13 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             }
         }
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        errorMessage?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        LiveReplayControls(streamId = connection.stream.id, isHost = isHost)
+        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, isModerator = isModerator, canRequestGuest = connection.role == "viewer")
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (isHost) {
+            if (canPublish) {
                 OutlinedButton(onClick = {
                     micEnabled = !micEnabled
                     scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) }
@@ -369,6 +540,111 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
                 }, modifier = Modifier.weight(1f)) { Text(if (cameraEnabled) "Camera off" else "Camera on") }
             }
             Button(onClick = onLeave, modifier = Modifier.weight(1f)) { Text(if (isHost) "End LIVE" else "Leave") }
+        }
+    }
+}
+
+@Composable
+private fun LiveReplayControls(streamId: String, isHost: Boolean) {
+    val gateway = remember { EdgeFunctionGateway() }
+    val scope = rememberCoroutineScope()
+    var replayId by remember(streamId) { mutableStateOf<String?>(null) }
+    var status by remember(streamId) { mutableStateOf("none") }
+    var message by remember(streamId) { mutableStateOf<String?>(null) }
+    var playbackUrl by remember(streamId) { mutableStateOf<String?>(null) }
+    var busy by remember(streamId) { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        busy = true
+        try {
+            val result = gateway.invoke("live-replays", buildJsonObject {
+                put("action", "list_replays")
+                put("stream_id", streamId)
+            })
+            val replay = result["replay"]?.jsonObject
+            if (replay != null) {
+                replayId = replay.string("id")
+                status = replay.string("status")
+            }
+        } catch (e: Exception) {
+            message = e.message ?: "Unable to load replay."
+        } finally { busy = false }
+    }
+
+    LaunchedEffect(streamId) { refresh() }
+
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("LIVE replay", style = MaterialTheme.typography.titleMedium)
+            Text("Status: $status", style = MaterialTheme.typography.bodySmall)
+            if (isHost && (status == "none" || status == "failed")) {
+                Button(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "start_recording")
+                                put("stream_id", streamId)
+                            })
+                            replayId = result.string("replay_id")
+                            status = result.string("status")
+                            message = "Recording started."
+                        } catch (e: Exception) { message = e.message ?: "Could not start recording." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Start recording") }
+            }
+            if (isHost && status == "recording" && replayId != null) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "stop_recording")
+                                put("replay_id", replayId!!)
+                            })
+                            status = "processing"
+                            message = "Recording stopped. Replay is processing."
+                        } catch (e: Exception) { message = e.message ?: "Could not stop recording." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Stop recording") }
+            }
+            if (isHost && status == "processing" && replayId != null) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "sync_replay")
+                                put("replay_id", replayId!!)
+                            })
+                            status = result.string("status")
+                            message = "Replay status: $status"
+                        } catch (e: Exception) { message = e.message ?: "Could not refresh replay." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Check replay") }
+            }
+            if (status == "ready" && replayId != null) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = gateway.invoke("live-replays", buildJsonObject {
+                                put("action", "playback_url")
+                                put("replay_id", replayId!!)
+                            })
+                            playbackUrl = result["playback_url"]?.jsonPrimitive?.content
+                            message = null
+                        } catch (e: Exception) { message = e.message ?: "Unable to open replay." }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy) { Text("Play replay") }
+            }
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            playbackUrl?.let { LiveReplayPlayer(it) }
         }
     }
 }
