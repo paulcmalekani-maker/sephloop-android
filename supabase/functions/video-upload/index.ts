@@ -317,12 +317,36 @@ Deno.serve(async (request) => {
 
       // B2 keeps object versions by default. Retain only the verified current
       // upload version so a retried cover PUT cannot leave hidden billable copies.
-      await deleteSupersededStorageObjectVersions(storage, video.storage_key, sourceObject.VersionId);
+      const oldSourceVersionBytes = await deleteSupersededStorageObjectVersions(
+        storage,
+        video.storage_key,
+        sourceObject.VersionId,
+      );
+      if (oldSourceVersionBytes > 0) {
+        await markStorageObjectsDeleted(
+          admin,
+          video.storage_account_id,
+          [video.storage_key],
+          oldSourceVersionBytes,
+        );
+      }
       if (coverSize > 0 && video.thumbnail_storage_key) {
         const cover = await storage.client.send(
           new HeadObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
         );
-        await deleteSupersededStorageObjectVersions(storage, video.thumbnail_storage_key, cover.VersionId);
+        const oldCoverVersionBytes = await deleteSupersededStorageObjectVersions(
+          storage,
+          video.thumbnail_storage_key,
+          cover.VersionId,
+        );
+        if (oldCoverVersionBytes > 0) {
+          await markStorageObjectsDeleted(
+            admin,
+            video.storage_account_id,
+            [video.thumbnail_storage_key],
+            oldCoverVersionBytes,
+          );
+        }
       }
 
       await finalizeStorageReservation(
