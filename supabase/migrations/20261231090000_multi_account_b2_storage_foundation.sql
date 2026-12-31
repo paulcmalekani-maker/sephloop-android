@@ -745,7 +745,7 @@ begin
       usage_reconciled_at = null,
       updated_at = now()
   where reconciliation_in_progress = true
-    and reconciliation_started_at < now() - interval '24 hours';
+    and reconciliation_started_at < now() - interval '30 minutes';
 
   get diagnostics v_count = row_count;
   return v_count;
