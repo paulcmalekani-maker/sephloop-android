@@ -108,7 +108,7 @@ See [worker/README.md](worker/README.md) for local execution and container detai
 
 ## Build
 
-The GitHub Actions workflow runs automatically when changes are pushed to `main`, and can also be started manually with `workflow_dispatch`. Run **Android and worker build** from the repository's Actions tab to compile both components.
+The GitHub Actions workflow is manual-only (`workflow_dispatch`). Start **Android and worker build** from the repository's Actions tab when you explicitly want to compile both components.
 
 For a local Android debug build, use Android Studio or Gradle 8.13 with JDK 17 and Android SDK 36:
 
@@ -154,7 +154,7 @@ The `is_private` profile setting is enforced by the `videos` table's row-level s
 
 ## Inbox and direct messages
 
-The Inbox now combines the existing social activity feed with a creator story strip and private one-to-one text conversations.
+The Inbox combines the social activity feed, creator story strip, private direct conversations and group messaging.
 
 - Messages: search existing conversations, start a conversation by searching creator usernames, see latest messages and unread counts, and pin, mute, hide/delete conversations.
 - Message requests: a non-mutual contact starts a request with one introductory text message; the recipient can accept, delete, or report it. Mutual follows start an accepted conversation.
@@ -162,7 +162,7 @@ The Inbox now combines the existing social activity feed with a creator story st
 - Stories: shows active stories from the signed-in user's account and followed creators, with image and video playback.
 - Activity: filters existing follow, like, comment, and reply notifications and supports marking items read.
 
-Current scope note: direct messages are text-only one-to-one chats. Group conversations, photo/video attachments inside chats, voice notes, GIF/sticker messaging, push delivery, and live Realtime updates are not included in this implementation. Muted state is persisted for future notification delivery; the app does not yet send DM push notifications.
+The earlier text-only scope note above is superseded by the expanded Inbox implementation below.
 
 ## Inbox: messaging and moderation
 
@@ -180,9 +180,9 @@ The Inbox includes one-to-one conversations, private group chats (up to 50 membe
 
 - Direct-message Edge Function `direct-messages` is deployed with JWT verification enabled.
 - The additive Inbox schema is tracked in `supabase/migrations/20261230220000_direct_messages_and_inbox.sql`.
-- Android Firebase Cloud Messaging push delivery is not enabled. It requires a Firebase project, `google-services.json`, Firebase Messaging setup and a server-side FCM service-account credential. Do not place the service-account credential in the APK or Git.
-- Group chat currently supports group creation and messaging; member management, group avatar editing, and group-name editing are not yet exposed in the Android UI.
+- FCM is the selected push provider and is available at no cost on Firebase's Spark plan. Enable Cloud Messaging in a Firebase project, register Android package `com.sephloop.app`, add the generated `google-services.json` locally (never commit it), and configure a server-side FCM credential in Supabase Edge Function Secrets. Never put service-account credentials in the APK or Git. The Android token service and server send path still need to be wired and tested.
+- Group creation, group-name editing, member listing, adding/removing members and leaving groups are implemented. Group avatar editing is not yet exposed.
 - GIF files can be attached from the device; there is no online GIF search catalogue yet.
-- Video and audio attachments open through Android's registered media viewer. In-app video/audio playback controls are not yet included.
+- Video and audio attachments now use in-app Media3 playback controls; actual playback still depends on the signed media URL and device codecs.
 - Realtime message updates are active while a conversation is open; background push delivery and live inbox badge updates while the chat is closed require the FCM integration.
 - Moderator access must be assigned through trusted Auth app metadata in the Supabase Dashboard. The report queue currently covers direct-message reports only.
