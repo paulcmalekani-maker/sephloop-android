@@ -81,7 +81,7 @@ async function supabase<T>(path: string, init: RequestInit = {}): Promise<T> {
 async function getStorageConnection(storageAccountId: string): Promise<StorageConnection> {
   const cached = storageClients.get(storageAccountId);
   const rows = await supabase<StorageAccount[]>(
-    `storage_accounts?id=eq.${encodeURIComponent(storageAccountId)}&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled`,
+    `storage_accounts?id=eq.${encodeURIComponent(storageAccountId)}&select=id,account_code,endpoint,region,bucket,credential_prefix,enabled,reconciliation_in_progress`,
   );
   const account = rows[0];
   if (!account || !account.enabled) {
