@@ -33,6 +33,7 @@ import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.realtime.broadcastFlow
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -103,6 +104,33 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         }.getOrNull()
     }
 
+    suspend fun refreshModeration() {
+        if (!canModerate) return
+        val guests = gateway.invoke("live-social", buildJsonObject {
+            put("action", "list_guest_requests")
+            put("stream_id", streamId)
+        })
+        guestRequests = guests["requests"]?.jsonArray?.let(::parseGuestRequests).orEmpty()
+        val bans = gateway.invoke("live-social", buildJsonObject {
+            put("action", "list_bans")
+            put("stream_id", streamId)
+        })
+        bannedUsers = bans["bans"]?.jsonArray?.mapNotNull { item ->
+            runCatching {
+                val row = item.jsonObject
+                row["user_id"]?.jsonPrimitive?.content.orEmpty() to
+                    row["reason"]?.jsonPrimitive?.content.orEmpty()
+            }.getOrNull()
+        }.orEmpty()
+        val mods = gateway.invoke("live-social", buildJsonObject {
+            put("action", "list_moderators")
+            put("stream_id", streamId)
+        })
+        moderators = mods["moderators"]?.jsonArray?.mapNotNull { item ->
+            runCatching { item.jsonObject["user_id"]?.jsonPrimitive?.content }.getOrNull()
+        }.filterNotNull()
+    }
+
     suspend fun refresh() {
         try {
             val result = gateway.invoke("live-social", buildJsonObject {
@@ -110,31 +138,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 put("stream_id", streamId)
             })
             comments = result["comments"]?.jsonArray?.let(::parseComments).orEmpty()
-            if (canModerate) {
-                val guests = gateway.invoke("live-social", buildJsonObject {
-                    put("action", "list_guest_requests")
-                    put("stream_id", streamId)
-                })
-                guestRequests = guests["requests"]?.jsonArray?.let(::parseGuestRequests).orEmpty()
-                val bans = gateway.invoke("live-social", buildJsonObject {
-                    put("action", "list_bans")
-                    put("stream_id", streamId)
-                })
-                bannedUsers = bans["bans"]?.jsonArray?.mapNotNull { item ->
-                    runCatching {
-                        val row = item.jsonObject
-                        row["user_id"]?.jsonPrimitive?.content.orEmpty() to
-                            row["reason"]?.jsonPrimitive?.content.orEmpty()
-                    }.getOrNull()
-                }.orEmpty()
-                val mods = gateway.invoke("live-social", buildJsonObject {
-                    put("action", "list_moderators")
-                    put("stream_id", streamId)
-                })
-                moderators = mods["moderators"]?.jsonArray?.mapNotNull { item ->
-                    runCatching { item.jsonObject["user_id"]?.jsonPrimitive?.content }.getOrNull()
-                }.filterNotNull()
-            }
+            refreshModeration()
             message = null
         } catch (e: Exception) {
             message = e.message ?: "Live chat is temporarily unavailable."
@@ -150,6 +154,13 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         val newGifts = channel.broadcastFlow<kotlinx.serialization.json.JsonObject>(event = "new_gift")
         val commentJob = launch { newComments.collect { refresh() } }
         val hiddenJob = launch { hiddenComments.collect { refresh() } }
+        val moderationJob = if (canModerate) launch {
+            while (true) {
+                delay(8_000)
+                runCatching { refreshModeration() }
+                    .onFailure { message = it.message ?: "Could not refresh LIVE moderation." }
+            }
+        } else null
         val reactionJob = launch {
             newReactions.collect { event ->
                 val id = event["id"]?.jsonPrimitive?.content.orEmpty()
@@ -190,6 +201,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         } finally {
             commentJob.cancel()
             hiddenJob.cancel()
+            moderationJob?.cancel()
             reactionJob.cancel()
             giftJob.cancel()
             runCatching { supabase.realtime.removeChannel(channel) }
