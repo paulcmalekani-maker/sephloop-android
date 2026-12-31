@@ -41,8 +41,8 @@ type StorageAccount = {
   bucket: string | null;
   credential_prefix: string;
   enabled: boolean;
-  usage_reconciled_at: string | null;
-  reconciliation_in_progress: boolean;
+  usage_reconciled_at?: string | null;
+  reconciliation_in_progress?: boolean;
 };
 
 type StorageConnection = { client: S3Client; bucket: string };
