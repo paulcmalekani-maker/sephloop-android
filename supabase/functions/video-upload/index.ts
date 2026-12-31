@@ -13,6 +13,7 @@ import {
   recordStorageObject,
   releaseStorageReservation,
   reserveStorageCapacity,
+  verifyStorageAccountHealth,
 } from "../_shared/b2-storage.ts";
 
 const corsHeaders = {
@@ -113,8 +114,32 @@ Deno.serve(async (request) => {
 
       let reservation: Awaited<ReturnType<typeof reserveStorageCapacity>> | null = null;
       try {
-        reservation = await reserveStorageCapacity(admin, reservedBytes, videoId, expiresAt);
-        const storage = await getStorageConnection(admin, reservation.storage_account_id);
+        const { count: candidateCount, error: candidateError } = await admin
+          .from("storage_accounts")
+          .select("id", { count: "exact", head: true })
+          .eq("enabled", true)
+          .eq("allocation_enabled", true)
+          .eq("provider_authorized", true)
+          .eq("health_status", "healthy");
+        if (candidateError) throw new Error("Unable to inspect eligible storage accounts.");
+
+        const maxAttempts = Math.max(1, candidateCount ?? 1);
+        let storage: Awaited<ReturnType<typeof getStorageConnection>> | null = null;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          reservation = await reserveStorageCapacity(admin, reservedBytes, videoId, expiresAt);
+          try {
+            storage = await verifyStorageAccountHealth(admin, reservation.storage_account_id);
+            break;
+          } catch (healthError) {
+            console.error("B2 account health check failed", reservation.account_code, healthError);
+            await releaseStorageReservation(admin, reservation.reservation_id);
+            reservation = null;
+          }
+        }
+        if (!reservation || !storage) {
+          throw new Error("No reachable storage account is currently available.");
+        }
+
         const uploadUrl = await getSignedUrl(
           storage.client,
           new PutObjectCommand({
