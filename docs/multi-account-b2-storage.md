@@ -59,18 +59,18 @@ Use a standard, bucket-restricted application key for the exact bucket assigned 
 
 For the current S3-compatible operations in this repository, Account 1's key must include:
 
-- `listAllBucketNames` — required by Backblaze for S3-compatible SDK/integration compatibility with a bucket-restricted key; Backblaze maps this capability to S3 `List Object Versions`, which the worker uses for reconciliation and permanent-version cleanup.
+- `listFiles` — required for S3 `List Objects`, `List Objects V2`, and `List Object Versions`, which the worker uses for reconciliation and permanent-version cleanup.
 - `readFiles` — required for S3 `HeadObject` and `GetObject` operations.
 - `writeFiles` — required for uploads and S3 deletion by object key/name.
 - `deleteFiles` — required to permanently delete a specific object version using its VersionId.
 
-Do not confuse the S3-compatible `listAllBucketNames` capability with the Native API `listFiles` capability. For the S3 `ListObjectVersions` operation used here, Backblaze's S3-compatible capability table maps it to `listAllBucketNames`. This repository does not need `listBuckets` or the Native API `listFiles` solely for the version-listing operation.
+Do not confuse `listAllBucketNames` with object listing. Backblaze maps `listAllBucketNames` to S3 `List Buckets`, while `listFiles` maps to S3 `List Objects`, `List Objects V2`, and `List Object Versions`. This repository uses `ListObjectVersions`; it does not need `listAllBucketNames` or `listBuckets` for that operation.
 
 Backblaze references:
 - [S3-compatible application keys and capability-to-operation mapping](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys)
 - [Application key capabilities](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities)
 
-If the existing key is bucket-restricted and does not have `listAllBucketNames`, do not change or replace it blindly. Confirm the correct scope and create a replacement scoped key only when ready; store the new key securely in Supabase Edge Function secrets and the worker host secret manager, then rotate the old key after a successful connection test. Never commit credentials to the repository.
+If the existing key is missing any of the four required capabilities, do not change or replace it blindly. Confirm the bucket scope and create a replacement scoped key only when ready; store the new key securely in Supabase Edge Function secrets and the worker host secret manager, then rotate the old key after a successful connection test. Never commit credentials to the repository.
 
 ## Health and failure handling
 
