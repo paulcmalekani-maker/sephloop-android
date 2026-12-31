@@ -5,13 +5,13 @@ The integration branch extends the canonical `live_streams` and `live_stream_par
 ## Included in this integration
 
 - Public, followers-only and private stream visibility, with discovery filtering and server-side join authorization. A shared private-stream link lets a non-member request access without viewing the room; the host must approve before the viewer can join.
-- Guest-seat requests, host approval/decline and a concurrency-safe guest capacity check. Approvals are rejected once a stream has ended, and a guest leaving releases their approved seat.
+- Guest-seat requests, host approval/decline/removal and a concurrency-safe guest capacity check. Shared private invite links let non-members request access without viewing the room. Approvals are rejected once a stream has ended, and a guest leaving releases their approved seat.
 - Approved guests receive LiveKit publishing tokens; viewers remain receive-only. Hosts and moderators can mute approved guests.
 - Authenticated live comments with configurable slow mode, delivered through private Supabase Realtime Broadcast channels with per-stream authorization. New comments, reactions and symbolic gifts are broadcast to active viewers in real time.
 - Emoji reactions and symbolic gift events. Gifts are non-monetary and do not represent cash, redeemable value or a creator balance.
 - Host/moderator support for guest request review, comment hiding, ban/unban, moderator roster management and moderator removal.
 - Live reports and durable notification event records for followed creators, guest requests, guest approvals and moderator additions.
-- Firebase Cloud Messaging delivery for creator-live, guest-request, guest-approved and moderator-added events, reusing the existing `FCM_SERVICE_ACCOUNT_JSON` and `device_push_tokens` setup. Invalid/unregistered device tokens are cleaned up. Push delivery is best-effort; the database notification event remains the durable record.
+- Firebase Cloud Messaging delivery for creator-live, guest-request, guest-approved/rejected/removed and moderator-added events, reusing the existing `FCM_SERVICE_ACCOUNT_JSON` and `device_push_tokens` setup. Invalid/unregistered device tokens are cleaned up. Push delivery is best-effort; the database notification event remains the durable record.
 - Live activity notifications in the existing Inbox → Activity screen, with LIVE filtering and read/mark-all-read controls.
 - Per-user LIVE push preferences for creator-live, guest requests/approvals, moderator appointments, replay-ready, reminders, mentions and scheduled-stream categories. Push delivery respects the user's global and per-category switches. Reminder, mention and scheduled-stream preferences are prepared, but those event producers are not all implemented.
 - Host-opt-in LiveKit Egress replay recording routed through the existing B2 capacity allocator, with storage inventory finalization and short-lived signed playback URLs.
