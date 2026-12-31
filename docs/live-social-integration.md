@@ -61,7 +61,7 @@ Required existing secrets/configuration include the LiveKit URL, API key and API
 
 Static review has identified and corrected replay synchronization control flow, replay recovery and upload grace handling, stale-stream Egress cleanup, guest seat release, moderation permission revocation, per-actor notification deduplication, latest-comment pagination, real-time reaction/gift delivery, Realtime collector startup ordering, and notification preference map typing.
 
-The integration has **not yet passed automated validation**:
+The integration has **not yet passed automated validation**. Basic delimiter/structure checks passed for the modified Kotlin, TypeScript and SQL files; these are not compiler, type-checker or database-execution tests.
 
 - Deno type checks: not run.
 - Android Gradle debug build: not run.
