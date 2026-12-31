@@ -23,6 +23,8 @@ create table if not exists public.storage_accounts (
   used_bytes bigint not null default 0 check (used_bytes >= 0),
   reserved_bytes bigint not null default 0 check (reserved_bytes >= 0),
   usage_reconciled_at timestamptz,
+  reconciliation_in_progress boolean not null default false,
+  reconciliation_started_at timestamptz,
   last_selected_at timestamptz,
   last_health_check_at timestamptz,
   last_health_error text,
@@ -253,7 +255,8 @@ begin
   where enabled = true
     and allocation_enabled = true
     and provider_authorized = true
-    and health_status = 'healthy';
+    and health_status = 'healthy'
+    and reconciliation_in_progress = false;
 
   if v_active_count = 0 then
     raise exception 'no_healthy_storage_accounts';
@@ -270,6 +273,7 @@ begin
     and a.allocation_enabled = true
     and a.provider_authorized = true
     and a.health_status = 'healthy'
+    and a.reconciliation_in_progress = false
     and (
       (v_active_count = 1 and a.allocation_limit_bytes is null)
       or (
@@ -553,6 +557,228 @@ begin
 end;
 $$;
 
+create or replace function public.begin_b2_storage_reconciliation(
+  p_storage_account_id uuid
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  perform 1
+  from public.storage_accounts
+  where id = p_storage_account_id
+  for update;
+  if not found then
+    raise exception 'storage_account_not_found';
+  end if;
+
+  if exists (
+    select 1 from public.storage_reservations r
+    where r.storage_account_id = p_storage_account_id
+      and r.status = 'reserved'
+      and r.expires_at > now()
+  ) then
+    raise exception 'storage_upload_reservations_pending';
+  end if;
+
+  if exists (
+    select 1
+    from public.video_processing_jobs j
+    join public.videos v on v.id = j.video_id
+    where v.storage_account_id = p_storage_account_id
+      and j.status = 'processing'
+  ) then
+    raise exception 'storage_processing_jobs_pending';
+  end if;
+
+  update public.storage_accounts
+  set usage_reconciled_at = null,
+      reconciliation_in_progress = true,
+      reconciliation_started_at = now(),
+      updated_at = now()
+  where id = p_storage_account_id;
+
+  update public.storage_objects
+  set last_verified_at = null
+  where storage_account_id = p_storage_account_id;
+end;
+$$;
+
+create or replace function public.record_b2_storage_objects_batch(
+  p_storage_account_id uuid,
+  p_objects jsonb
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_object jsonb;
+  v_key text;
+  v_size bigint;
+begin
+  if jsonb_typeof(coalesce(p_objects, '[]'::jsonb)) <> 'array' then
+    raise exception 'invalid_storage_inventory_batch';
+  end if;
+
+  perform 1
+  from public.storage_accounts
+  where id = p_storage_account_id
+    and reconciliation_in_progress = true
+  for update;
+  if not found then
+    raise exception 'storage_reconciliation_not_active';
+  end if;
+
+  for v_object in
+    select value from jsonb_array_elements(coalesce(p_objects, '[]'::jsonb))
+  loop
+    v_key := nullif(v_object ->> 'object_key', '');
+    v_size := nullif(v_object ->> 'size_bytes', '')::bigint;
+    if v_key is null or v_size is null or v_size < 0 then
+      raise exception 'invalid_storage_inventory_object';
+    end if;
+
+    insert into public.storage_objects (
+      storage_account_id, object_key, object_kind,
+      size_bytes, status, last_verified_at
+    )
+    values (
+      p_storage_account_id, v_key, 'other',
+      v_size, 'present', now()
+    )
+    on conflict (storage_account_id, object_key) do update
+      set size_bytes = excluded.size_bytes,
+          status = 'present',
+          last_verified_at = now(),
+          updated_at = now();
+  end loop;
+end;
+$$;
+
+create or replace function public.finish_b2_storage_reconciliation(
+  p_storage_account_id uuid,
+  p_actual_bytes bigint
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if p_actual_bytes is null or p_actual_bytes < 0 then
+    raise exception 'invalid_reconciled_storage_usage';
+  end if;
+
+  update public.storage_objects
+  set status = 'missing',
+      size_bytes = 0,
+      updated_at = now()
+  where storage_account_id = p_storage_account_id
+    and last_verified_at is null
+    and status <> 'deleted';
+
+  update public.storage_accounts
+  set used_bytes = p_actual_bytes,
+      usage_reconciled_at = now(),
+      reconciliation_in_progress = false,
+      reconciliation_started_at = null,
+      updated_at = now()
+  where id = p_storage_account_id
+    and reconciliation_in_progress = true;
+
+  if not found then
+    raise exception 'storage_reconciliation_not_active';
+  end if;
+end;
+$$;
+
+create or replace function public.abort_b2_storage_reconciliation(
+  p_storage_account_id uuid
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.storage_accounts
+  set reconciliation_in_progress = false,
+      reconciliation_started_at = null,
+      usage_reconciled_at = null,
+      updated_at = now()
+  where id = p_storage_account_id;
+  if not found then
+    raise exception 'storage_account_not_found';
+  end if;
+end;
+$$;
+
+create or replace function public.abort_stale_b2_storage_reconciliations()
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update public.storage_accounts
+  set reconciliation_in_progress = false,
+      reconciliation_started_at = null,
+      usage_reconciled_at = null,
+      updated_at = now()
+  where reconciliation_in_progress = true
+    and reconciliation_started_at < now() - interval '24 hours';
+
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+-- A reconciliation holds the account out of new allocations. Processing jobs
+-- also lock their account briefly when claimed, so reconciliation cannot start
+-- while a worker has already claimed work for that account.
+create or replace function public.claim_video_processing_job()
+returns setof public.video_processing_jobs
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  return query
+  with candidate as (
+    select j.id
+    from public.video_processing_jobs j
+    join public.videos v on v.id = j.video_id
+    join public.storage_accounts a on a.id = v.storage_account_id
+    where j.attempts < 3
+      and a.reconciliation_in_progress = false
+      and (
+        j.status = 'pending'
+        or (
+          j.status = 'processing'
+          and j.claimed_at < now() - interval '15 minutes'
+        )
+      )
+    order by j.created_at
+    for update of j, a skip locked
+    limit 1
+  )
+  update public.video_processing_jobs j
+  set status = 'processing',
+      attempts = j.attempts + 1,
+      claimed_at = now(),
+      updated_at = now()
+  from candidate
+  where j.id = candidate.id
+  returning j.*;
+end;
+$$;
+
 create or replace function public.reconcile_b2_storage_usage(
   p_storage_account_id uuid,
   p_actual_bytes bigint
@@ -629,6 +855,11 @@ revoke all on function public.finalize_b2_storage_reservation(uuid, bigint, json
 revoke all on function public.release_b2_storage_reservation(uuid, boolean) from public, anon, authenticated;
 revoke all on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) from public, anon, authenticated;
 revoke all on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) from public, anon, authenticated;
+revoke all on function public.begin_b2_storage_reconciliation(uuid) from public, anon, authenticated;
+revoke all on function public.record_b2_storage_objects_batch(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.finish_b2_storage_reconciliation(uuid, bigint) from public, anon, authenticated;
+revoke all on function public.abort_b2_storage_reconciliation(uuid) from public, anon, authenticated;
+revoke all on function public.abort_stale_b2_storage_reconciliations() from public, anon, authenticated;
 revoke all on function public.reconcile_b2_storage_usage(uuid, bigint) from public, anon, authenticated;
 revoke all on function public.expire_b2_storage_reservations() from public, anon, authenticated;
 
@@ -638,4 +869,9 @@ grant execute on function public.release_b2_storage_reservation(uuid, boolean) t
 grant execute on function public.record_b2_storage_object(uuid, text, text, bigint, text, uuid) to service_role;
 grant execute on function public.mark_b2_storage_objects_deleted(uuid, text[], bigint) to service_role;
 grant execute on function public.reconcile_b2_storage_usage(uuid, bigint) to service_role;
+grant execute on function public.begin_b2_storage_reconciliation(uuid) to service_role;
+grant execute on function public.record_b2_storage_objects_batch(uuid, jsonb) to service_role;
+grant execute on function public.finish_b2_storage_reconciliation(uuid, bigint) to service_role;
+grant execute on function public.abort_b2_storage_reconciliation(uuid) to service_role;
+grant execute on function public.abort_stale_b2_storage_reconciliations() to service_role;
 grant execute on function public.expire_b2_storage_reservations() to service_role;
