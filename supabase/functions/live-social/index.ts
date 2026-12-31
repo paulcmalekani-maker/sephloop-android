@@ -270,6 +270,20 @@ Deno.serve(async (request) => {
       return reply(200, { success: true });
     }
 
+    if (action === "list_bans" || action === "list_moderators") {
+      const stream = await getStream();
+      if (!await canModerate(stream)) return reply(403, { error: "moderation_permission_required" });
+      if (action === "list_bans") {
+        const { data, error } = await admin.from("live_bans").select("user_id,reason,created_at")
+          .eq("stream_id", streamId).order("created_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        return reply(200, { bans: data ?? [] });
+      }
+      const { data, error } = await admin.from("live_moderators").select("user_id,created_at")
+        .eq("stream_id", streamId).order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return reply(200, { moderators: data ?? [] });
+    }
     if (action === "ban_user" || action === "unban_user") {
       const stream = await getStream();
       if (!await canModerate(stream)) return reply(403, { error: "moderation_permission_required" });
