@@ -214,6 +214,25 @@ Deno.serve(async (request) => {
       return reply(200, { request: guestRequest });
     }
 
+    if (action === "set_guest_muted") {
+      const stream = await getStream();
+      if (!await canModerate(stream)) return reply(403, { error: "moderation_permission_required" });
+      const target = String(body.user_id ?? "");
+      const muted = body.muted === true;
+      if (!uuid(target) || target === stream.host_id) return reply(400, { error: "invalid_guest_target" });
+      const { data, error } = await admin.from("live_guest_requests")
+        .update({ is_muted: muted, updated_at: new Date().toISOString() })
+        .eq("stream_id", streamId).eq("guest_id", target).eq("status", "approved")
+        .select("guest_id,is_muted").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply(404, { error: "approved_guest_not_found" });
+      if (muted && roomService) {
+        await roomService.removeParticipant(stream.room_name, target)
+          .catch((error) => console.error("failed to mute LIVE guest", error));
+      }
+      return reply(200, { guest: data });
+    }
+
     if (action === "add_moderator" || action === "remove_moderator") {
       const stream = await getStream();
       if (stream.host_id !== user.id) return reply(403, { error: "host_only_action" });
