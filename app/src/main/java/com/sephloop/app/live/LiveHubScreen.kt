@@ -87,6 +87,7 @@ fun LiveHubScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var visibility by remember { mutableStateOf("public") }
     var streams by remember { mutableStateOf<List<LiveStreamItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -127,6 +128,7 @@ fun LiveHubScreen(onBack: () -> Unit) {
                 put("action", "create_live")
                 put("title", title.trim())
                 put("description", description.trim())
+                put("visibility", visibility)
             })
             val stream = parseStream(result["stream"]!!.jsonObject)
             connection = LiveConnection(stream, result.string("server_url"), result.string("participant_token"), result.string("role"))
@@ -201,6 +203,16 @@ fun LiveHubScreen(onBack: () -> Unit) {
                 Text("Start a LIVE stream", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Stream title") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Description (optional)") }, minLines = 2)
+                Text("Who can watch?", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("public" to "Public", "followers" to "Followers", "private" to "Private").forEach { (value, label) ->
+                        if (visibility == value) {
+                            Button(onClick = { visibility = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                        } else {
+                            OutlinedButton(onClick = { visibility = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                        }
+                    }
+                }
                 Button(
                     onClick = {
                         val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -354,6 +366,7 @@ private fun LiveRoomScreen(connection: LiveConnection, onLeave: () -> Unit) {
             }
         }
         Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost)
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (isHost) {
                 OutlinedButton(onClick = {
