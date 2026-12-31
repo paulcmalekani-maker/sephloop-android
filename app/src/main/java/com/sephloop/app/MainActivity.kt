@@ -68,6 +68,7 @@ import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.inbox.InboxScreen
+import com.sephloop.app.live.LiveHubScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.settings.SettingsPrivacyScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
@@ -196,6 +197,7 @@ private fun LoadingScreen() {
 private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var liveOpen by remember { mutableStateOf(false) }
     var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var selectedClips by remember { mutableStateOf<List<SelectedVideo>>(emptyList()) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
@@ -237,6 +239,11 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (liveOpen) {
+        LiveHubScreen(onBack = { liveOpen = false })
+        return
     }
 
     if (settingsOpen) {
@@ -411,7 +418,7 @@ private fun HomeShell(profileUsername: String?, onSignedOut: () -> Unit) {
                     destination = AppDestination.CREATE
                 }
             )
-            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it })
+            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> InboxScreen(onCreatorSelected = { selectedCreator = it })
             AppDestination.PROFILE -> ProfileScreen(
