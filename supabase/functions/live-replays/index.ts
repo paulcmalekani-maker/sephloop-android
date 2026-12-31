@@ -170,14 +170,33 @@ Deno.serve(async (request) => {
     if (action === "sync_replay") {
       if (replay.host_id !== user.id) return reply(403, { error: "host_only_action" });
       if (!replay.egress_id || !["recording","processing"].includes(replay.status)) return reply(409, { error: "replay_not_syncable" });
-      const egress = await liveKitRequest(LIVEKIT(), "ListEgress", { egress_id: replay.egress_id });
-      const info = (egress.egresses ?? [])[0];
-      if (!info) return reply(200, { status: replay.status });
-      const status = String(info.status ?? "");
-      if (status === "EGRESS_COMPLETE" || status === "3") {
-        const storage = await getStorageConnection(admin, replay.storage_account_id);
-        const head = await storage.client.send(new HeadObjectCommand({ Bucket: storage.bucket, Key: replay.object_key }));
-        const size = Number(head.ContentLength ?? 0);
+      const egress = await liveKitRequest(LIVEKIT(), "ListEgress", {});
+      const active = egress.items ?? egress.egresses ?? [];
+      const info = active.find((item: any) => item.egress_id === replay.egress_id);
+      if (info) {
+        const status = String(info.status ?? "");
+        if (["EGRESS_FAILED","EGRESS_ABORTED","EGRESS_LIMIT_REACHED","4","5","6"].includes(status)) {
+          const storage = await getStorageConnection(admin, replay.storage_account_id);
+          await deleteAllStorageObjectVersions(storage, replay.object_key).catch(() => 0);
+          await releaseStorageReservation(admin, replay.reservation_id);
+          await admin.from("live_replays").update({ status: "failed", failure_code: "egress_failed" }).eq("id", replay.id);
+          return reply(200, { status: "failed" });
+        }
+        return reply(200, { status: "recording" });
+      }
+      // ListEgress only returns active jobs. Once the job disappears, verify the final B2 object.
+      const storage = await getStorageConnection(admin, replay.storage_account_id);
+      let head;
+      try {
+        head = await storage.client.send(new HeadObjectCommand({ Bucket: storage.bucket, Key: replay.object_key }));
+      } catch (headError) {
+        const statusCode = (headError as any)?.$metadata?.httpStatusCode;
+        if (statusCode !== 404) throw headError;
+        await releaseStorageReservation(admin, replay.reservation_id);
+        await admin.from("live_replays").update({ status: "failed", failure_code: "egress_finished_without_object" }).eq("id", replay.id);
+        return reply(200, { status: "failed" });
+      }
+      const size = Number(head.ContentLength ?? 0);
         if (size <= 0) throw new Error("replay_object_empty");
         if (size > 3221225472) {
           await deleteAllStorageObjectVersions(storage, replay.object_key);
@@ -192,7 +211,7 @@ Deno.serve(async (request) => {
           content_type: head.ContentType ?? "video/mp4",
         }]);
         const { error } = await admin.from("live_replays").update({
-          status: "ready", size_bytes: size, duration_ms: Number(info.duration ?? 0) / 1_000_000,
+          status: "ready", size_bytes: size, duration_ms: Math.max(0, Date.now() - Date.parse(replay.started_at ?? new Date().toISOString())),
           ready_at: new Date().toISOString(), failure_code: null,
         }).eq("id", replay.id);
         if (error) throw error;
