@@ -99,6 +99,18 @@ Deno.serve(async (request) => {
         last_seen_at: new Date().toISOString(), left_at: null,
       });
       if (participantError) throw participantError;
+      const { data: followers, error: followersError } = await admin.from("follows")
+        .select("follower_id").eq("following_id", user.id);
+      if (followersError) throw followersError;
+      if (followers?.length) {
+        const { error: notificationError } = await admin.from("live_notifications").upsert(
+          followers.map((follower: any) => ({
+            user_id: follower.follower_id, actor_id: user.id, stream_id: stream.id, kind: "creator_live",
+          })),
+          { onConflict: "user_id,stream_id,kind" },
+        );
+        if (notificationError) throw notificationError;
+      }
       const participantToken = await mintToken(config, user.id, user.user_metadata?.display_name ?? "SephLoop creator", roomName, "host");
       return json(200, { stream, server_url: config.url, participant_token: participantToken, role: "host" });
     }
@@ -133,7 +145,7 @@ Deno.serve(async (request) => {
       if (stream.visibility === "followers" && !isHost && !isApprovedGuest && !isModerator && !follow) {
         return json(403, { error: "live_stream_followers_only" });
       }
-      const role = isHost ? "host" : isApprovedGuest ? "guest" : "viewer";
+      const role = isHost ? "host" : isApprovedGuest && !guestRequest?.is_muted ? "guest" : "viewer";
       if (isApprovedGuest) {
         const { count: guests, error: guestCountError } = await admin.from("live_guest_requests")
           .select("id", { count: "exact", head: true }).eq("stream_id", stream.id).eq("status", "approved");
