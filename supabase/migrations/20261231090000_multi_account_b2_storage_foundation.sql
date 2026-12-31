@@ -579,14 +579,17 @@ begin
     select storage_account_id, sum(requested_bytes) as bytes
     from expired
     group by storage_account_id
+  ),
+  updated_accounts as (
+    update public.storage_accounts a
+    set reserved_bytes = greatest(0, a.reserved_bytes - totals.bytes),
+        updated_at = now()
+    from totals
+    where a.id = totals.storage_account_id
+    returning a.id
   )
-  update public.storage_accounts a
-  set reserved_bytes = greatest(0, a.reserved_bytes - totals.bytes),
-      updated_at = now()
-  from totals
-  where a.id = totals.storage_account_id;
+  select count(*)::integer into v_count from expired;
 
-  get diagnostics v_count = row_count;
   return v_count;
 end;
 $$;
