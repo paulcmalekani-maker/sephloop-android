@@ -195,7 +195,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
         }
     }
 
-    suspend fun requestPrivateStreamAccess() {
+    suspend fun requestGuestAccess() {
         val streamId = initialStreamId ?: return
         busy = true
         try {
@@ -335,7 +335,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                         onClick = {
                             scope.launch {
                                 if (privateRequestSent) joinStreamById(initialStreamId)
-                                else requestPrivateStreamAccess()
+                                else requestGuestAccess()
                             }
                         },
                         enabled = !busy,
