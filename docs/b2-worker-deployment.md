@@ -45,6 +45,10 @@ Required worker environment values:
 
 Optional: `POLL_INTERVAL_MS` (defaults to 5000).
 
+The worker resolves the watermark font automatically: DejaVu Sans Bold in the
+Linux container, or Arial Bold on a direct Windows host. Set the optional
+`WATERMARK_FONT_PATH` only if the font is installed at a different location.
+
 The root `docker-compose.yml` defines a restartable worker service. To run it
 on a Docker host:
 
