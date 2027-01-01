@@ -103,10 +103,13 @@ class VideoInteractionRepository {
         }
     }
 
-    suspend fun recordView(videoId: String) {
+    suspend fun recordView(videoId: String, visitId: String) {
         SupabaseClientProvider.client.postgrest.rpc(
             "record_video_view",
-            buildJsonObject { put("p_video_id", videoId) }
+            buildJsonObject {
+                put("p_video_id", videoId)
+                put("p_visit_id", visitId)
+            }
         )
     }
 
