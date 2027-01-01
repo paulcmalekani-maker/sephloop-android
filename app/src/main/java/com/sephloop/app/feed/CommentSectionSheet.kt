@@ -221,6 +221,7 @@ fun CommentSectionSheet(
                         author = authors[comment.userId],
                         liked = likedCommentIds.contains(comment.id),
                         isOwnComment = currentUserId == comment.userId,
+                        canRemove = currentUserId == comment.userId || currentUserId == video.userId,
                         canPin = currentUserId == video.userId && !comment.isDeleted,
                         onReply = {
                             if (currentUserId == null) onRequireSignIn()
@@ -301,6 +302,7 @@ fun CommentSectionSheet(
                                 author = authors[reply.userId],
                                 liked = likedCommentIds.contains(reply.id),
                                 isOwnComment = currentUserId == reply.userId,
+                                canRemove = currentUserId == reply.userId || currentUserId == video.userId,
                                 canPin = currentUserId == video.userId && !reply.isDeleted,
                                 isReply = true,
                                 onReply = {
@@ -625,6 +627,7 @@ private fun CommentRow(
     author: Profile?,
     liked: Boolean,
     isOwnComment: Boolean,
+    canRemove: Boolean,
     canPin: Boolean,
     isReply: Boolean = false,
     onReply: () -> Unit,
@@ -724,13 +727,19 @@ private fun CommentRow(
                         ) {
                             Text("Edit", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
                         }
+                    }
+                    if (canRemove) {
                         TextButton(
                             onClick = onDelete,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                         ) {
-                            Text("Delete", color = SephLoopColors.Secondary, style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                if (isOwnComment) "Delete" else "Remove",
+                                color = SephLoopColors.Secondary,
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
-                    } else {
+                    } else if (!isOwnComment) {
                         TextButton(
                             onClick = onReport,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
