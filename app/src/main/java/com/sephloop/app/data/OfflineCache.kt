@@ -133,7 +133,7 @@ object NetworkStatus {
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             val wasOnline = mutableOnline.value
             mutableOnline.value = onlineNow
-            if (onlineNow && !wasOnline) {
+            if (onlineNow) {
                 syncScope.launch { OfflineActionQueue.syncPending() }
             }
         }
