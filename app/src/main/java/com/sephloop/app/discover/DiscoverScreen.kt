@@ -62,6 +62,7 @@ import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
+import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.profile.CreatorProfileRepository
 import com.sephloop.app.ui.SephLoopColors
@@ -77,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 @Composable
 fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit = {}) {
     var query by remember { mutableStateOf("") }
+    var recentSearches by remember { mutableStateOf(OfflineCache.readRecentSearches()) }
     var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -109,6 +111,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 results = withContext(Dispatchers.IO) {
                     ProfileRepository().searchCreators(term)
                 }
+                recentSearches = (listOf(term) + recentSearches.filterNot { it.equals(term, true) }).take(12)
+                OfflineCache.saveRecentSearches(recentSearches)
             } catch (exception: Exception) {
                 error = exception.message ?: "Creator search is unavailable."
             } finally {
@@ -163,8 +167,31 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
         )
         when {
             loading -> CircularProgressIndicator()
-            error != null -> Text(error ?: "Search failed.", color = MaterialTheme.colorScheme.error)
+            error != null && query.isNotBlank() -> {
+                if (recentSearches.isNotEmpty()) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text("Recent searches", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        recentSearches.forEach { term ->
+                            TextButton(onClick = { query = term }) {
+                                Text(term, color = Color(0xFFB8A9C9))
+                            }
+                        }
+                    }
+                }
+            }
             query.isBlank() -> {
+                if (recentSearches.isNotEmpty()) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text("Recent searches", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(recentSearches) { term ->
+                                TextButton(onClick = { query = term }) {
+                                    Text(term, color = Color(0xFFB8A9C9))
+                                }
+                            }
+                        }
+                    }
+                }
                 Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = Color(0xFF161823), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 when {
                     trendingLoading -> CircularProgressIndicator()
@@ -194,7 +221,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                                         model = video.thumbnailUrl,
                                         contentDescription = "Trending video",
                                         modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
+                                        contentScale = ContentScale.Crop,
+                                        placeholder = androidx.compose.ui.graphics.ColorPainter(Color(0xFF202020))
                                     )
                                 } else {
                                     Box(
