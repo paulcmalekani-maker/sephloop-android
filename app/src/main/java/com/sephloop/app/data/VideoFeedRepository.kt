@@ -16,7 +16,7 @@ enum class FeedMode(val key: String, val label: String) {
     FOLLOWING("following", "Following"),
     FRIENDS("friends", "Friends"),
     TRENDING("trending", "Trending"),
-    PROFILE("profile", "My videos"),
+    PROFILE("profile", "Posts"),
     SAVED("saved", "Saved")
 }
 
