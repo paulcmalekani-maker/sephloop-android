@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -672,31 +673,31 @@ private fun VideoFeedItem(
                     } else {
                         Text(creator.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     }
-                }
-                if (currentUserId != creator.id) {
-                    Box(
-                        modifier = Modifier.offset(y = (-17).dp).size(20.dp)
-                            .clip(CircleShape).background(SephLoopColors.Primary)
-                            .clickable(enabled = !followBusy) {
-                                val userId = currentUserId
-                                if (userId == null) onRequireSignIn()
-                                else {
-                                    followBusy = true
-                                    scope.launch {
-                                        try { followingCreator = FollowRepository().toggleFollow(userId, creator.id) }
-                                        catch (_: Exception) { }
-                                        finally { followBusy = false }
+                    if (currentUserId != creator.id) {
+                        Box(
+                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 9.dp).size(20.dp)
+                                .clip(CircleShape).background(SephLoopColors.Primary)
+                                .clickable(enabled = !followBusy) {
+                                    val userId = currentUserId
+                                    if (userId == null) onRequireSignIn()
+                                    else {
+                                        followBusy = true
+                                        scope.launch {
+                                            try { followingCreator = FollowRepository().toggleFollow(userId, creator.id) }
+                                            catch (_: Exception) { }
+                                            finally { followBusy = false }
+                                        }
                                     }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (followingCreator) Icons.Outlined.Check else Icons.Outlined.PersonAddAlt1,
-                            contentDescription = if (followingCreator) "Following" else "Follow",
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp)
-                        )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (followingCreator) Icons.Outlined.Check else Icons.Outlined.PersonAddAlt1,
+                                contentDescription = if (followingCreator) "Following" else "Follow",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
                 }
             }
