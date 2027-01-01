@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
@@ -111,6 +112,7 @@ fun VideoFeedScreen(
     onCreatorSelected: (Profile) -> Unit,
     onUseSound: (String) -> Unit = {},
     onOpenDiscover: () -> Unit = {},
+    onOpenLive: () -> Unit = {},
     onRequireSignIn: () -> Unit
 ) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
@@ -251,7 +253,9 @@ fun VideoFeedScreen(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Spacer(Modifier.width(34.dp))
+                        IconButton(onClick = onOpenLive, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Outlined.LiveTv, contentDescription = "Open LIVE", tint = Color.White, modifier = Modifier.size(25.dp))
+                        }
                         Row(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.Center,
@@ -763,10 +767,6 @@ private fun VideoFeedItem(
             IconButton(
                 modifier = Modifier.size(42.dp),
                 onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
-                    }
                     showShareSheet = true
                 }
             ) {
