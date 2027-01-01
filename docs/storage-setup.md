@@ -26,7 +26,8 @@ these keys.
 SephLoop uses one production worker: sephloop-video-worker on Render.
 
 The service is described in render.yaml and builds from worker/Dockerfile.
-It must stay online so it can process videos after the app uploads them.
+The repository config sets auto-deploy from main; confirm Render has synced it.
+The service must stay online so it can process videos after the app uploads them.
 
 Set these values in the Render service's environment settings:
 
