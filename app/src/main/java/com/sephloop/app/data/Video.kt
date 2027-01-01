@@ -22,6 +22,7 @@ data class Video(
     @SerialName("thumbnail_key") val thumbnailKey: String? = null,
     @SerialName("sound_id") val soundId: String? = null,
     @SerialName("media_type") val mediaType: String = "video",
+    @SerialName("mime_type") val mimeType: String? = null,
     @SerialName("duration_seconds") val durationSeconds: Double = 0.0,
     val visibility: String = "public",
     val status: String = "processing",
