@@ -53,7 +53,7 @@ The intended upload lifecycle is:
 5. The separate FFmpeg worker downloads the source, transcodes H.264/AAC MP4, creates a JPEG thumbnail, and writes the processed objects to B2.
 6. Published videos are returned through the authenticated video-feed service with short-lived playback and thumbnail URLs.
 
-The current Android app uses the deployed `video-upload-v2` and `video-feed` Edge Functions. The older `video-upload` function remains deployed for older app versions until they are no longer in use. Both use server-side B2 credentials to sign upload, playback and thumbnail URLs. The project owner has added the five B2 secrets to Supabase Edge Function Secrets; secret values are intentionally not readable through this repository. Real B2 signing and object operations still require an authenticated runtime smoke test. The Android app never receives B2 application credentials or the Supabase service-role key.
+The current Android app uses the deployed `video-upload-v2` and `video-feed` Edge Functions. The older `video-upload` function remains deployed for older app versions until they are no longer in use. The project owner has added the five B2 secrets to Supabase Edge Function Secrets. Earlier B2 operations succeeded, but the new v2-to-Render upload, playback and download path still needs a full smoke test. The Android app never receives B2 application credentials or the Supabase service-role key.
 
 The Android video picker validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. Upload signing, direct B2 transfer and completion are connected to the deployed function contract. Social interaction code is present but still needs live testing with authenticated accounts.
 
@@ -61,7 +61,7 @@ The Android video picker validates MP4, MOV and WebM files, a maximum source siz
 
 The worker lives in `worker/`. It claims queue jobs through the restricted `claim_video_processing_job()` RPC, reads the source from B2, transcodes it, writes processed MP4/JPEG objects and updates the video/job records.
 
-See [worker/README.md](worker/README.md) for worker details and [docs/b2-worker-deployment.md](docs/b2-worker-deployment.md) for Render setup and checks. Worker secrets must be stored only in a trusted host's secret manager or a private local environment file. The processing queue and atomic claim/complete/fail RPCs are present in the hosted project. The FFmpeg worker must be Live on Render so it can process queued videos. Only one production worker is used. Cloudflare Workers is not the FFmpeg host.
+See [worker/README.md](worker/README.md) for worker details and [docs/b2-worker-deployment.md](docs/b2-worker-deployment.md) for Render setup and checks. Production worker secrets must be stored only in Render's secret settings. A private local environment file is for local development only. The processing queue and atomic claim/complete/fail RPCs are present in the hosted project. The FFmpeg worker must be Live on Render so it can process queued videos. Only one production worker is used. Cloudflare Workers is not the FFmpeg host.
 
 ## Current implementation status
 
