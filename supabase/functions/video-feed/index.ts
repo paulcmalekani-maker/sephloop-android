@@ -96,7 +96,7 @@ Deno.serve(async (request) => {
       }
     }
 
-    const videoColumns = "id,user_id,caption,storage_key,storage_account_id,playback_storage_key,thumbnail_storage_key,duration_seconds,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at,sound_id";
+    const videoColumns = "id,user_id,caption,storage_key,storage_account_id,playback_storage_key,thumbnail_storage_key,duration_seconds,media_type,mime_type,file_size_bytes,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at,sound_id";
     let page: Record<string, unknown>[] = [];
     let hasMore = false;
     let nextCursor: string | null = null;
@@ -218,14 +218,22 @@ Deno.serve(async (request) => {
         const accountId = String(video.storage_account_id ?? "");
         if (!accountId) throw new Error("Video storage location is missing.");
         const storage = await getStorageConnection(admin, accountId);
-        if (typeof video.playback_storage_key === "string") {
+        if (video.media_type === "image") {
+          thumbnailUrl = await getSignedUrl(
+            storage.client,
+            new GetObjectCommand({ Bucket: storage.bucket, Key: String(video.storage_key) }),
+            { expiresIn: 900 },
+          );
+        } else {
+          const playbackKey = typeof video.playback_storage_key === "string"
+            ? video.playback_storage_key : String(video.storage_key);
           playbackUrl = await getSignedUrl(
             storage.client,
-            new GetObjectCommand({ Bucket: storage.bucket, Key: video.playback_storage_key }),
+            new GetObjectCommand({ Bucket: storage.bucket, Key: playbackKey }),
             { expiresIn: 900 },
           );
         }
-        if (typeof video.thumbnail_storage_key === "string") {
+        if (video.media_type !== "image" && typeof video.thumbnail_storage_key === "string") {
           thumbnailUrl = await getSignedUrl(
             storage.client,
             new GetObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
