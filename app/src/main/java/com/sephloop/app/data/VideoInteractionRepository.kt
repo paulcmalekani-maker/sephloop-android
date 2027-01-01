@@ -152,6 +152,7 @@ class VideoInteractionRepository {
         sortBy: String = "newest"
     ): List<VideoComment> {
         val cached = OfflineCache.readComments(videoId)
+        if (!NetworkStatus.online.value) return cached.take(maxResults.coerceIn(1, 200))
         return try {
             val remote = SupabaseClientProvider.client
                 .from("comments")
