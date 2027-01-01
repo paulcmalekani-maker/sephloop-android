@@ -105,16 +105,19 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             error = null
         } else {
             kotlinx.coroutines.delay(350)
-            loading = true
+            results = OfflineCache.readSearchResults(term)
+            loading = results.isEmpty()
             error = null
             try {
-                results = withContext(Dispatchers.IO) {
+                val fresh = withContext(Dispatchers.IO) {
                     ProfileRepository().searchCreators(term)
                 }
+                results = fresh
+                OfflineCache.saveSearchResults(term, fresh)
                 recentSearches = (listOf(term) + recentSearches.filterNot { it.equals(term, true) }).take(12)
                 OfflineCache.saveRecentSearches(recentSearches)
-            } catch (exception: Exception) {
-                error = exception.message ?: "Creator search is unavailable."
+            } catch (_: Exception) {
+                if (results.isEmpty()) error = "Creator search is unavailable."
             } finally {
                 loading = false
             }
@@ -166,8 +169,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             )
         )
         when {
-            loading -> CircularProgressIndicator()
-            error != null && query.isNotBlank() -> {
+            loading && results.isEmpty() -> CircularProgressIndicator()
+            error != null && query.isNotBlank() && results.isEmpty() -> {
                 if (recentSearches.isNotEmpty()) {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text("Recent searches", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
