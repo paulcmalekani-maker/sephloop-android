@@ -76,12 +76,15 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check storage and LIVE Edge Functions
+      - name: Type-check upload, storage and LIVE Edge Functions
         run: |
           deno check supabase/functions/_shared/b2-storage.ts
           deno check supabase/functions/_shared/live-push.ts
           deno check supabase/functions/video-upload/index.ts
           deno check supabase/functions/video-upload-v2/index.ts
+          deno check supabase/functions/platform-video-upload-native/index.ts
+          deno check supabase/functions/platform-video-upload/index.ts
+          deno check supabase/tests/storage_smoke_test.ts
           deno check supabase/functions/video-feed/index.ts
           deno check supabase/functions/sound-library/index.ts
           deno check supabase/functions/live-streams/index.ts
