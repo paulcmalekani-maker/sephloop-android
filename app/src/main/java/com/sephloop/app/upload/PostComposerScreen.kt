@@ -41,7 +41,6 @@ fun CreatePostEntryScreen(
     onMediaSelected: (SelectedPostMedia) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var inspecting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -114,9 +113,7 @@ fun PostMediaReviewScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var uploading by remember(media.uri) { mutableStateOf(false) }
-    var progress by remember(media.uri) { mutableStateOf(0f) }
     var error by remember(media.uri) { mutableStateOf<String?>(null) }
-    var pendingTicket by remember(media.uri) { mutableStateOf<VideoUploadTicket?>(null) }
     val player = remember(media.uri, media.mediaType) {
         if (media.mediaType != "video") null else ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(media.uri))
@@ -126,26 +123,6 @@ fun PostMediaReviewScreen(
     }
     DisposableEffect(player) { onDispose { player?.release() } }
 
-    fun discardPendingUpload(onFinished: () -> Unit) {
-        val ticket = pendingTicket
-        if (ticket == null) {
-            onFinished()
-            return
-        }
-        if (uploading) return
-        uploading = true
-        scope.launch {
-            try {
-                VideoUploadRepository().deleteVideo(ticket.videoId)
-                pendingTicket = null
-                onFinished()
-            } catch (exception: Exception) {
-                error = exception.message ?: "Unable to cancel this upload safely. Please try again."
-            } finally {
-                uploading = false
-            }
-        }
-    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(SephLoopColors.Black)
@@ -203,12 +180,6 @@ fun PostMediaReviewScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
-        if (uploading) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(),
-                color = SephLoopColors.Primary)
-            Text("Uploading original file… ${(progress * 100).toInt()}%",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             enabled = !uploading,
@@ -216,58 +187,20 @@ fun PostMediaReviewScreen(
             onClick = {
                 uploading = true
                 error = null
-                scope.launch {
-                    try {
-                        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
-                            ?: throw IllegalStateException("Please sign in again before publishing.")
-                        ProfileRepository().getProfile(userId)
-                            ?: throw IllegalStateException("Your creator profile could not be loaded.")
-                        val repository = VideoUploadRepository()
-                        val uploadTicket = if (pendingTicket != null) {
-                            val existing = pendingTicket!!
-                            val status = repository.getUploadStatus(existing.videoId)
-                            if (status.status == "published") {
-                                pendingTicket = null
-                                onPublished()
-                                return@launch
-                            }
-                            if (status.uploadComplete) {
-                                repository.completeUpload(existing.videoId)
-                                pendingTicket = null
-                                onPublished()
-                                return@launch
-                            }
-                            repository.refreshUpload(existing.videoId, media.mimeType)
-                                ?: throw IllegalStateException("The upload can no longer be resumed. Please select the file again.")
-                        } else {
-                            repository.createPost(media, caption, visibility)
-                        }.also { pendingTicket = it }
-                        B2PresignedUploadClient().upload(
-                            context = context, uri = media.uri, signedPutUrl = uploadTicket.uploadUrl,
-                            contentType = uploadTicket.contentType, expectedSizeBytes = media.sizeBytes
-                        ) { sent, total ->
-                            scope.launch(Dispatchers.Main) {
-                                progress = (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                            }
-                        }
-                        repository.completeUpload(uploadTicket.videoId)
-                        progress = 1f
-                        pendingTicket = null
-                        onPublished()
-                    } catch (exception: kotlinx.coroutines.CancellationException) {
-                        throw exception
-                    } catch (exception: Exception) {
-                        error = exception.message ?: "The post could not be uploaded. Please try again."
-                    } finally {
-                        uploading = false
-                    }
+                try {
+                    PostUploadWorker.enqueue(context, media, caption, visibility)
+                    uploading = false
+                    onPublished()
+                } catch (exception: Exception) {
+                    uploading = false
+                    error = "The post could not be added to the upload queue. Please try again."
                 }
             }
-        ) { Text(if (pendingTicket == null) "Publish post" else "Retry upload") }
-        OutlinedButton(onClick = { discardPendingUpload(onBack) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+        ) { Text("Publish post") }
+        OutlinedButton(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
             Text("Back")
         }
-        OutlinedButton(onClick = { discardPendingUpload(onCancel) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
             Text("Cancel post")
         }
     }
