@@ -73,6 +73,7 @@ class PostUploadWorker(
                     ?: return@withContext Result.retry()
             }
 
+            var lastReportedPercent = -1
             B2PresignedUploadClient().upload(
                 context = applicationContext,
                 uri = uri,
@@ -81,7 +82,10 @@ class PostUploadWorker(
                 expectedSizeBytes = media.sizeBytes
             ) { sent, total ->
                 val percent = ((sent.toDouble() / total.coerceAtLeast(1L)) * 100).toInt().coerceIn(0, 100)
-                setProgressAsync(Data.Builder().putInt(KEY_PROGRESS, percent).build())
+                if (percent == 100 || percent >= lastReportedPercent + 2) {
+                    setProgressAsync(Data.Builder().putInt(KEY_PROGRESS, percent).build())
+                    lastReportedPercent = percent
+                }
             }
             repository.completeUpload(ticket.videoId)
             prefs.edit().remove(ticketKey).apply()
@@ -90,8 +94,19 @@ class PostUploadWorker(
             Result.success()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            Result.retry()
+        } catch (exception: Exception) {
+            val permanentFailure = exception is SecurityException ||
+                exception is java.io.FileNotFoundException ||
+                exception is IllegalArgumentException
+            if (permanentFailure || runAttemptCount >= MAX_RETRY_ATTEMPTS) {
+                prefs.edit().remove(ticketKey).apply()
+                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let {
+                    (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID)
+                }
+                Result.failure()
+            } else {
+                Result.retry()
+            }
         }
     }
 
@@ -120,6 +135,7 @@ class PostUploadWorker(
         private const val KEY_VISIBILITY = "visibility"
         private const val KEY_WORK_KEY = "work_key"
         private const val PREFS = "sephloop_upload_resume"
+        private const val MAX_RETRY_ATTEMPTS = 7
 
         fun enqueue(context: Context, media: SelectedPostMedia, caption: String, visibility: String): java.util.UUID {
             val workId = java.util.UUID.randomUUID()
@@ -131,6 +147,7 @@ class PostUploadWorker(
                 .build()
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
                 .build()
             val request = OneTimeWorkRequestBuilder<PostUploadWorker>()
                 .setId(workId)
