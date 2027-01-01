@@ -30,6 +30,7 @@ type Video = {
   thumbnail_storage_key: string | null;
   storage_account_id: string;
   storage_reservation_id: string | null;
+  playback_storage_key?: string | null;
 };
 
 type StorageAccount = {
@@ -350,7 +351,7 @@ async function claimJob(): Promise<Job | null> {
 
 async function getVideo(videoId: string): Promise<Video> {
   const rows = await supabase<Video[]>(
-    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id,thumbnail_storage_key,storage_account_id,storage_reservation_id`,
+    `videos?id=eq.${encodeURIComponent(videoId)}&select=id,user_id,storage_key,mime_type,file_size_bytes,duration_seconds,sound_id,thumbnail_storage_key,storage_account_id,storage_reservation_id,playback_storage_key`,
   );
   if (!rows.length) throw new Error(`Video ${videoId} was not found.`);
   return rows[0];
@@ -448,7 +449,7 @@ async function createWatermarkedDownload(
 ): Promise<void> {
   const username = await getCreatorUsername(video.user_id);
   const now = new Date().toISOString();
-  const assetRows = await supabase<Array<{ video_id: string }>>("video_download_assets?on_conflict=video_id", {
+  const assetRows = await supabase<Array<{ video_id: string; attempt_count?: number }>>("video_download_assets?on_conflict=video_id", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=representation" },
     body: JSON.stringify({
@@ -527,6 +528,8 @@ async function createWatermarkedDownload(
         headers: { Prefer: "return=minimal" },
         body: JSON.stringify({
           status: "ready",
+          attempt_count: 0,
+          next_retry_at: null,
           size_bytes: downloadBytes,
           last_error: null,
           completed_at: completedAt,
@@ -555,6 +558,8 @@ async function createWatermarkedDownload(
         headers: { Prefer: "return=minimal" },
         body: JSON.stringify({
           status: "failed",
+          attempt_count: Number(assetRows[0]?.attempt_count ?? 0) + 1,
+          next_retry_at: new Date(Date.now() + Math.min(6 * 60 * 60 * 1000, 30_000 * 2 ** Math.min(Number(assetRows[0]?.attempt_count ?? 0), 8))).toISOString(),
           last_error: detail,
           updated_at: new Date().toISOString(),
         }),
@@ -563,6 +568,45 @@ async function createWatermarkedDownload(
       process.stderr.write("Unable to mark watermarked download as failed: " + String(updateError) + "\n");
     });
     throw error;
+  }
+}
+
+let lastWatermarkRetryScanAt = 0;
+async function retryFailedWatermarkedDownloads(): Promise<void> {
+  if (Date.now() - lastWatermarkRetryScanAt < 30_000) return;
+  lastWatermarkRetryScanAt = Date.now();
+  const due = await supabase<Array<{ video_id: string }>>(
+    "video_download_assets?status=eq.failed&attempt_count=lt.8&next_retry_at=lte." +
+      encodeURIComponent(new Date().toISOString()) +
+      "&select=video_id&order=next_retry_at.asc&limit=3",
+  );
+  for (const item of due) {
+    try {
+      const video = await getVideo(item.video_id);
+      if (!video.playback_storage_key) throw new Error("The clean playback file is not available for watermark retry.");
+      const storage = await getStorageConnection(video.storage_account_id);
+      const work = await mkdtemp(join(tmpdir(), "sephloop-watermark-retry-"));
+      try {
+        const cleanPlayback = join(work, "playback.mp4");
+        const watermarked = join(work, "download-watermarked.mp4");
+        await downloadSource(storage, video.playback_storage_key, cleanPlayback);
+        await createWatermarkedDownload(
+          video,
+          storage,
+          cleanPlayback,
+          watermarked,
+          `videos/${video.user_id}/${video.id}/download-watermarked.mp4`,
+        );
+        process.stdout.write("Recovered watermarked download for video " + video.id + "\\n");
+      } finally {
+        await rm(work, { recursive: true, force: true });
+      }
+    } catch (error) {
+      process.stderr.write(
+        "Watermarked download retry failed for " + item.video_id + ": " +
+          (error instanceof Error ? error.message : String(error)) + "\\n",
+      );
+    }
   }
 }
 
@@ -874,6 +918,7 @@ async function main(): Promise<void> {
     try {
       await refreshStorageHealthIfDue();
       await cleanupExpiredUploads();
+      await retryFailedWatermarkedDownloads();
       const job = await claimJob();
       if (!job) {
         await new Promise(resolve => setTimeout(resolve, pollMs));
