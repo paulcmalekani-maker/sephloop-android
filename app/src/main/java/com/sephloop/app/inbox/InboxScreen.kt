@@ -412,12 +412,12 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color(0xFF444444),
-                    unfocusedBorderColor = Color(0xFF333333),
-                    focusedContainerColor = Color(0xFF171717),
-                    unfocusedContainerColor = Color(0xFF171717)
+                    focusedTextColor = Color(0xFF161823),
+                    unfocusedTextColor = Color(0xFF161823),
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = Color(0xFFF1F1F2),
+                    unfocusedContainerColor = Color(0xFFF1F1F2)
                 ),
                 label = { Text("Search conversations") }
             )
