@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createWriteStream, createReadStream } from "node:fs";
+import { createWriteStream, createReadStream, existsSync } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,7 +62,17 @@ const pollMs = Number.isFinite(configuredPollMs)
 const maxInputBytes = 500 * 1024 * 1024;
 const maxWatermarkedDownloadBytes = 750 * 1024 * 1024;
 const watermarkAssetPath = join(process.cwd(), "assets", "sephloop-mark.png");
-const watermarkFontPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+const watermarkFontCandidates = [
+  process.env.WATERMARK_FONT_PATH,
+  process.platform === "win32"
+    ? join(process.env.WINDIR ?? "C:\\Windows", "Fonts", "arialbd.ttf")
+    : undefined,
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+];
+const watermarkFontPath =
+  watermarkFontCandidates.find(
+    (candidate): candidate is string => candidate !== undefined && existsSync(candidate),
+  ) ?? "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
 
 const storageClients = new Map<string, StorageConnection>();
 const primaryStorageAccountId = "00000000-0000-0000-0000-000000000001";
