@@ -46,15 +46,17 @@ Deno.serve(async (request) => {
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    const authorization = request.headers.get("Authorization");
-    if (!url || !anonKey || !authorization) return json(401, { error: "unauthorized" });
+    const authorization = request.headers.get("Authorization") ?? `Bearer ${anonKey ?? ""}`;
+    if (!url || !anonKey) return json(503, { error: "server_not_configured" });
 
     const supabase = createClient(url, anonKey, {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: userData, error: userError } = await supabase.auth.getUser();
-    if (userError || !userData.user) return json(401, { error: "unauthorized" });
+
+    const body = await request.json();
+    const action = body?.action;
 
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceRoleKey) return json(503, { error: "server_not_configured" });
@@ -62,8 +64,45 @@ Deno.serve(async (request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const body = await request.json();
-    const action = body?.action;
+    // Public playback still goes through the caller's anon/authenticated client,
+    // so videos RLS and private-creator rules decide whether the row is visible.
+    if (action === "playback_url" && (userError || !userData.user)) {
+      const videoId = String(body.video_id ?? "");
+      if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
+      const { data: video, error: selectError } = await supabase
+        .from("videos")
+        .select("id,visibility,status,storage_account_id,playback_storage_key,thumbnail_storage_key")
+        .eq("id", videoId)
+        .maybeSingle();
+      if (selectError || !video || video.visibility !== "public") {
+        return json(404, { error: "video_not_found" });
+      }
+      if (video.status !== "published" || !video.playback_storage_key) {
+        return json(409, { error: "video_not_ready" });
+      }
+      if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
+      const storage = await getStorageConnection(admin, video.storage_account_id);
+      const playbackUrl = await getSignedUrl(
+        storage.client,
+        new GetObjectCommand({ Bucket: storage.bucket, Key: video.playback_storage_key }),
+        { expiresIn: 900 },
+      );
+      const thumbnailUrl = video.thumbnail_storage_key
+        ? await getSignedUrl(
+            storage.client,
+            new GetObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
+            { expiresIn: 900 },
+          )
+        : null;
+      return json(200, {
+        video_id: videoId,
+        playback_url: playbackUrl,
+        thumbnail_url: thumbnailUrl,
+        expires_in: 900,
+      });
+    }
+
+    if (userError || !userData.user) return json(401, { error: "unauthorized" });
 
     if (action === "create_upload") {
       const fileSize = Number(body.file_size_bytes);
