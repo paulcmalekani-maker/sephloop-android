@@ -4,7 +4,7 @@ project_id = "kxodccihnrpokxncoifl"
 verify_jwt = true
 
 [functions.video-feed]
-verify_jwt = true
+verify_jwt = false
 
 [functions.sound-library]
 verify_jwt = true
