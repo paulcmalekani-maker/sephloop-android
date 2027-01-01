@@ -798,15 +798,17 @@ private fun VideoFeedItem(
                             modifier = Modifier.padding(vertical = 18.dp)
                         )
                     }
-                    comments.filter { it.parentId == null }.forEach { comment ->
+                    comments.forEach { comment ->
                         val author = commentAuthors[comment.userId]
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(start = if (comment.parentId != null) 42.dp else 0.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFE8E8E8)),
+                                modifier = Modifier.size(if (comment.parentId == null) 36.dp else 29.dp)
+                                    .clip(CircleShape).background(Color(0xFFE8E8E8)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (!author?.avatarUrl.isNullOrBlank()) {
@@ -844,7 +846,12 @@ private fun VideoFeedItem(
                                         color = Color(0xFFAAAAAA)
                                     )
                                 }
-                                Text(comment.body, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF161823))
+                                Text(
+                                    comment.body,
+                                    style = if (comment.parentId == null) MaterialTheme.typography.bodyMedium
+                                        else MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF161823)
+                                )
                                 TextButton(
                                     onClick = {
                                         if (currentUserId == null) onRequireSignIn()
@@ -853,45 +860,6 @@ private fun VideoFeedItem(
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
                                 ) {
                                     Text("Reply", color = Color(0xFF777777), style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        comments.filter { it.parentId == comment.id }.forEach { reply ->
-                            val replyAuthor = commentAuthors[reply.userId]
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 42.dp),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(27.dp).clip(CircleShape).background(Color(0xFFE8E8E8)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (!replyAuthor?.avatarUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = replyAuthor?.avatarUrl,
-                                            contentDescription = "Reply author",
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    } else {
-                                        Text(
-                                            (replyAuthor?.username?.firstOrNull() ?: reply.userId.firstOrNull() ?: '?').uppercase(),
-                                            color = Color(0xFF555555),
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        replyAuthor?.displayName?.takeIf { it.isNotBlank() }
-                                            ?: replyAuthor?.username?.let { "@$it" }
-                                            ?: reply.userId.take(8),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF777777)
-                                    )
-                                    Text(reply.body, style = MaterialTheme.typography.bodySmall, color = Color(0xFF161823))
                                 }
                             }
                         }
@@ -906,7 +874,7 @@ private fun VideoFeedItem(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Replying to " + target.userId.take(8),
+                                "Replying to " + (commentAuthors[target.userId]?.username?.let { "@$it" } ?: target.userId.take(8)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF777777)
                             )
