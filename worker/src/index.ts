@@ -430,7 +430,7 @@ async function deleteAllObjectVersions(
 
 async function getCreatorUsername(userId: string): Promise<string> {
   const rows = await supabase<Array<{ username: string }>>(
-    \`profiles?id=eq.\${encodeURIComponent(userId)}&select=username\`,
+    `profiles?id=eq.\${encodeURIComponent(userId)}&select=username`,
   );
   const username = rows[0]?.username?.trim().replace(/^@/, "");
   if (!username || !/^[A-Za-z0-9._]{1,30}$/.test(username)) {
@@ -478,10 +478,10 @@ async function createWatermarkedDownload(
       throw new Error("The SephLoop watermark artwork or font is unavailable.");
     }
 
-    const filter = String.raw\`[0:v]setsar=1[base];
+    const filter = String.raw`[0:v]setsar=1[base];
 [1:v]scale=44:-1,format=rgba[mark];
 [base][mark]overlay=x='if(lt(mod(t\,20)\,5)\,24\,if(lt(mod(t\,20)\,10)\,W-w-24\,if(lt(mod(t\,20)\,15)\,24\,W-w-24)))':y='if(lt(mod(t\,20)\,10)\,24\,H-h-24)':eval=frame[branded];
-[branded]drawtext=fontfile=\${watermarkFontPath}:text='@\${username}':fontcolor=white:fontsize='if(gte(w\,720)\,26\,18)':box=1:boxcolor=black@0.42:boxborderw=8:x='if(lt(mod(t\,20)\,5)\,78\,if(lt(mod(t\,20)\,10)\,w-text_w-78\,if(lt(mod(t\,20)\,15)\,78\,w-text_w-78)))':y='if(lt(mod(t\,20)\,10)\,24+(44-text_h)/2\,h-24-text_h-(44-text_h)/2)'[outv]\`;
+[branded]drawtext=fontfile=\${watermarkFontPath}:text='@\${username}':fontcolor=white:fontsize='if(gte(w\,720)\,26\,18)':box=1:boxcolor=black@0.42:boxborderw=8:x='if(lt(mod(t\,20)\,5)\,78\,if(lt(mod(t\,20)\,10)\,w-text_w-78\,if(lt(mod(t\,20)\,15)\,78\,w-text_w-78)))':y='if(lt(mod(t\,20)\,10)\,24+(44-text_h)/2\,h-24-text_h-(44-text_h)/2)'[outv]`;
 
     await runFfmpeg([
       "-y",
@@ -519,7 +519,7 @@ async function createWatermarkedDownload(
     );
     const completedAt = new Date().toISOString();
     await supabase<void>(
-      \`video_download_assets?video_id=eq.\${encodeURIComponent(video.id)}\`,
+      `video_download_assets?video_id=eq.\${encodeURIComponent(video.id)}`,
       {
         method: "PATCH",
         headers: { Prefer: "return=minimal" },
@@ -536,7 +536,7 @@ async function createWatermarkedDownload(
   } catch (error) {
     const detail = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
     await supabase<void>(
-      \`video_download_assets?video_id=eq.\${encodeURIComponent(video.id)}\`,
+      `video_download_assets?video_id=eq.\${encodeURIComponent(video.id)}`,
       {
         method: "PATCH",
         headers: { Prefer: "return=minimal" },
