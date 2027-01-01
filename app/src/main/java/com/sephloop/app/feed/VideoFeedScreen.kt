@@ -548,12 +548,12 @@ private fun VideoFeedItem(
                 var savedSuccessfully = false
                 var lastDownloadError: Exception? = null
                 for (attempt in 0 until 3) {
-                    val attemptUrl = if (attempt == 0) readyUrl else {
-                        withContext(Dispatchers.IO) {
-                            repository.getDownloadUrl(video.id)
-                        } ?: throw java.io.IOException("A fresh download link is not ready yet.")
-                    }
                     try {
+                        val attemptUrl = if (attempt == 0) readyUrl else {
+                            withContext(Dispatchers.IO) {
+                                repository.getDownloadUrl(video.id)
+                            } ?: throw java.io.IOException("A fresh download link is not ready yet.")
+                        }
                         withContext(Dispatchers.IO) {
                             val resolver = context.contentResolver
                             val values = ContentValues().apply {
