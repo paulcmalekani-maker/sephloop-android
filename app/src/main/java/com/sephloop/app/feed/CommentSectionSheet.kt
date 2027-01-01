@@ -484,7 +484,7 @@ fun CommentSectionSheet(
                     },
                     trailingIcon = {
                         IconButton(
-                            enabled = !actionBusy && currentUserId != null && commentText.isNotBlank(),
+                            enabled = !commentsLoading && !actionBusy && currentUserId != null && commentText.isNotBlank(),
                             onClick = {
                                 val userId = currentUserId ?: return@IconButton
                                 val cleanText = commentText.trim()
