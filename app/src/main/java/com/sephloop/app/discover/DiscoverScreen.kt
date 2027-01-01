@@ -7,6 +7,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.lightColorScheme
@@ -446,7 +447,7 @@ fun CreatorProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) { Text("‹  Discover") }
+            TextButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Discover") }
             Spacer(Modifier.weight(1f))
             Text("CREATOR", color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelMedium)
@@ -646,7 +647,7 @@ fun CreatorProfileScreen(
                                     .background(Color(0xFF252B27),
                                         androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) { Text("▶", color = MaterialTheme.colorScheme.primary) }
+                            ) { Icon(Icons.Outlined.PlayArrow, contentDescription = "Play video", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp)) }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
