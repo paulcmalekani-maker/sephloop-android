@@ -223,6 +223,16 @@ class VideoInteractionRepository {
                     eq("is_deleted", false)
                 }
             }
+
+        val saved = SupabaseClientProvider.client
+            .from("comments")
+            .select {
+                filter { eq("id", commentId) }
+                limit(1)
+            }
+            .decodeList<VideoComment>()
+            .firstOrNull()
+        check(saved?.body == clean) { "Your comment could not be updated. It may have been removed." }
     }
 
     suspend fun deleteComment(commentId: String, videoId: String) {
@@ -235,6 +245,19 @@ class VideoInteractionRepository {
                     eq("is_deleted", false)
                 }
             }
+
+        val removed = SupabaseClientProvider.client
+            .from("comments")
+            .select {
+                filter {
+                    eq("id", commentId)
+                    eq("video_id", videoId)
+                }
+                limit(1)
+            }
+            .decodeList<VideoComment>()
+            .firstOrNull()
+        check(removed?.isDeleted == true) { "You do not have permission to remove this comment." }
     }
 
     suspend fun setCommentPinned(commentId: String, pinned: Boolean) {
