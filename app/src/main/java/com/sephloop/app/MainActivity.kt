@@ -477,6 +477,8 @@ private fun HomeShell(
             }
             settingsOpen -> settingsOpen = false
             selectedCreator != null -> selectedCreator = null
+            destination == AppDestination.CREATE && showPostReview -> showPostReview = false
+            destination == AppDestination.CREATE && showCameraStudio -> showCameraStudio = false
             else -> navigateBack()
         }
     }
