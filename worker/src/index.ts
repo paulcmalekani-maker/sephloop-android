@@ -789,18 +789,22 @@ async function processVideoJob(job: Job): Promise<void> {
       await recordStorageObject(video.storage_account_id, thumbnailKey, "video_thumbnail", thumbnailBytes, "image/jpeg", video.id);
     }
     // Export a separate branded copy; never alter the clean in-app playback file.
-    try {
-      await createWatermarkedDownload(
-        video,
-        storage,
-        output,
-        watermarkedDownload,
-        watermarkedDownloadKey,
-      );
-    } catch (watermarkError) {
-      process.stderr.write(
-        `Watermarked download for video ${video.id} is unavailable: ${watermarkError instanceof Error ? watermarkError.message : String(watermarkError)}\n`,
-      );
+    // Retry transient FFmpeg, B2 and profile failures without blocking clean playback publication.
+    let watermarkReady = false;
+    let watermarkError: unknown = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await createWatermarkedDownload(video, storage, output, watermarkedDownload, watermarkedDownloadKey);
+        watermarkReady = true;
+        break;
+      } catch (error) {
+        watermarkError = error;
+        process.stderr.write(`Watermarked download attempt ${attempt}/3 failed for video ${video.id}: ${error instanceof Error ? error.message : String(error)}\n`);
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 5000));
+      }
+    }
+    if (!watermarkReady) {
+      process.stderr.write(`Watermarked download for video ${video.id} remains failed after retries: ${watermarkError instanceof Error ? watermarkError.message : String(watermarkError)}\n`);
     }
 
     await complete(video.id, playbackKey, publishedThumbnailKey);
