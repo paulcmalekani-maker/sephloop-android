@@ -31,17 +31,19 @@ private data class CommentLike(
 
 class VideoInteractionRepository {
     suspend fun isLiked(videoId: String, userId: String): Boolean =
-        SupabaseClientProvider.client
-            .from("video_likes")
-            .select {
-                filter {
-                    eq("video_id", videoId)
-                    eq("user_id", userId)
+        runCatching {
+            SupabaseClientProvider.client
+                .from("video_likes")
+                .select {
+                    filter {
+                        eq("video_id", videoId)
+                        eq("user_id", userId)
+                    }
+                    limit(1)
                 }
-                limit(1)
-            }
-            .decodeList<JsonObject>()
-            .isNotEmpty()
+                .decodeList<JsonObject>()
+                .isNotEmpty()
+        }.getOrElse { OfflineCache.readInteraction("like", userId, videoId) ?: false }
 
     suspend fun toggleLike(videoId: String, userId: String): Boolean {
         val current = runCatching { isLiked(videoId, userId) }
@@ -73,17 +75,19 @@ class VideoInteractionRepository {
     }
 
     suspend fun isBookmarked(videoId: String, userId: String): Boolean =
-        SupabaseClientProvider.client
-            .from("bookmarks")
-            .select {
-                filter {
-                    eq("video_id", videoId)
-                    eq("user_id", userId)
+        runCatching {
+            SupabaseClientProvider.client
+                .from("bookmarks")
+                .select {
+                    filter {
+                        eq("video_id", videoId)
+                        eq("user_id", userId)
+                    }
+                    limit(1)
                 }
-                limit(1)
-            }
-            .decodeList<JsonObject>()
-            .isNotEmpty()
+                .decodeList<JsonObject>()
+                .isNotEmpty()
+        }.getOrElse { OfflineCache.readInteraction("bookmark", userId, videoId) ?: false }
 
     suspend fun toggleBookmark(videoId: String, userId: String): Boolean {
         val current = runCatching { isBookmarked(videoId, userId) }
