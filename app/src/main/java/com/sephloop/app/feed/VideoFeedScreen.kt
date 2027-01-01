@@ -248,7 +248,7 @@ fun VideoFeedScreen(
                                 loadMoreError = "No new videos were returned. Please retry."
                             }
                         } catch (exception: Exception) {
-                            loadMoreError = exception.message ?: "Unable to load more videos."
+                            loadMoreError = "Unable to load more videos. Tap to retry."
                         } finally {
                             loadingMore = false
                         }
