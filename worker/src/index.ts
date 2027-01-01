@@ -481,8 +481,8 @@ async function createWatermarkedDownload(
 
     const filter = String.raw`[0:v]setsar=1[base];
 [1:v]scale=44:-1,format=rgba[mark];
-[base][mark]overlay=x='if(lt(mod(t\,20)\,5)\,24\,if(lt(mod(t\,20)\,10)\,W-w-24\,if(lt(mod(t\,20)\,15)\,24\,W-w-24)))':y='if(lt(mod(t\,20)\,10)\,24\,H-h-24)':eval=frame[branded];
-[branded]drawtext=fontfile=${watermarkFontPath}:text='@${username}':fontcolor=white:fontsize='if(gte(w\,720)\,26\,if(gte(w\,480)\,18\,10))':box=1:boxcolor=black@0.42:boxborderw=8:x='if(lt(mod(t\,20)\,5)\,78\,if(lt(mod(t\,20)\,10)\,w-text_w-78\,if(lt(mod(t\,20)\,15)\,78\,w-text_w-78)))':y='if(lt(mod(t\,20)\,10)\,24+(44-text_h)/2\,h-24-text_h-(44-text_h)/2)'[outv]`;
+[base][mark]overlay=x='if(lt(mod(t\,12)\,3)\,24\,if(lt(mod(t\,12)\,6)\,W-w-24\,if(lt(mod(t\,12)\,9)\,24\,W-w-24)))':y='if(lt(mod(t\,12)\,6)\,24\,H-h-24)':eval=frame[branded];
+[branded]drawtext=fontfile=${watermarkFontPath}:text='@${username}':fontcolor=white:fontsize='if(gte(w\,720)\,26\,if(gte(w\,480)\,18\,6))':box=1:boxcolor=black@0.42:boxborderw=8:x='if(lt(mod(t\,12)\,3)\,78\,if(lt(mod(t\,12)\,6)\,w-text_w-78\,if(lt(mod(t\,12)\,9)\,78\,w-text_w-78)))':y='if(lt(mod(t\,12)\,6)\,24+(44-text_h)/2\,h-24-text_h-(44-text_h)/2)'[outv]`;
 
     await runFfmpeg([
       "-y",
