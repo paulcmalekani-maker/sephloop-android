@@ -43,27 +43,32 @@ class VideoInteractionRepository {
             .isNotEmpty()
 
     suspend fun toggleLike(videoId: String, userId: String): Boolean {
-        return if (isLiked(videoId, userId)) {
-            SupabaseClientProvider.client
-                .from("video_likes")
-                .delete {
-                    filter {
-                        eq("video_id", videoId)
-                        eq("user_id", userId)
-                    }
-                }
-            false
-        } else {
-            SupabaseClientProvider.client
-                .from("video_likes")
-                .insert(
+        val current = runCatching { isLiked(videoId, userId) }
+            .getOrElse { OfflineCache.readInteraction("like", userId, videoId) ?: false }
+        val desired = !current
+        OfflineCache.saveInteraction("like", userId, videoId, desired)
+        try {
+            if (desired) {
+                SupabaseClientProvider.client.from("video_likes").insert(
                     buildJsonObject {
                         put("video_id", videoId)
                         put("user_id", userId)
                     }
                 )
-            true
+            } else {
+                SupabaseClientProvider.client.from("video_likes").delete {
+                    filter {
+                        eq("video_id", videoId)
+                        eq("user_id", userId)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            OfflineActionQueue.enqueue(
+                PendingOfflineAction(type = "like", userId = userId, targetId = videoId, desired = desired)
+            )
         }
+        return desired
     }
 
     suspend fun isBookmarked(videoId: String, userId: String): Boolean =
@@ -80,27 +85,32 @@ class VideoInteractionRepository {
             .isNotEmpty()
 
     suspend fun toggleBookmark(videoId: String, userId: String): Boolean {
-        return if (isBookmarked(videoId, userId)) {
-            SupabaseClientProvider.client
-                .from("bookmarks")
-                .delete {
-                    filter {
-                        eq("video_id", videoId)
-                        eq("user_id", userId)
-                    }
-                }
-            false
-        } else {
-            SupabaseClientProvider.client
-                .from("bookmarks")
-                .insert(
+        val current = runCatching { isBookmarked(videoId, userId) }
+            .getOrElse { OfflineCache.readInteraction("bookmark", userId, videoId) ?: false }
+        val desired = !current
+        OfflineCache.saveInteraction("bookmark", userId, videoId, desired)
+        try {
+            if (desired) {
+                SupabaseClientProvider.client.from("bookmarks").insert(
                     buildJsonObject {
                         put("video_id", videoId)
                         put("user_id", userId)
                     }
                 )
-            true
+            } else {
+                SupabaseClientProvider.client.from("bookmarks").delete {
+                    filter {
+                        eq("video_id", videoId)
+                        eq("user_id", userId)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            OfflineActionQueue.enqueue(
+                PendingOfflineAction(type = "bookmark", userId = userId, targetId = videoId, desired = desired)
+            )
         }
+        return desired
     }
 
     suspend fun recordView(videoId: String, visitId: String) {
