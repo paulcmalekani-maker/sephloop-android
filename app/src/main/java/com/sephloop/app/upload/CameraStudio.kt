@@ -219,133 +219,185 @@ fun CameraStudioScreen(
     }
 
     Column(Modifier.fillMaxSize().background(StudioBlack)) {
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).padding(vertical = 8.dp)) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF17191E)
-                ) {
-                    if (hasCameraPermission) {
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { ctx ->
-                                PreviewView(ctx).also {
-                                    it.scaleType = PreviewView.ScaleType.FILL_CENTER
-                                    previewView = it
-                                    // Camera may have bound before the view was attached.
-                                    camera?.let { _ -> }
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                            update = { view ->
-                                previewView = view
-                                previewUseCase?.setSurfaceProvider(view.surfaceProvider)
-                            }
-                        )
-                    } else {
-                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Camera access is needed to record", color = Color.White)
-                            Button(onClick = {
-                                permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-                            }) { Text("Allow camera") }
-                        }
-                    }
-                }
-
-                Row(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(onClick = onBack, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
-                    }
-                    Surface(color = Color(0x99000000), shape = CircleShape) {
-                        Text("Create", Modifier.padding(horizontal = 20.dp, vertical = 9.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            if (!frontCamera && camera != null) {
-                                torchEnabled = !torchEnabled
-                                camera?.cameraControl?.enableTorch(torchEnabled)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Color.Black
+            ) {
+                if (hasCameraPermission) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { ctx ->
+                            PreviewView(ctx).also {
+                                it.scaleType = PreviewView.ScaleType.FILL_CENTER
+                                previewView = it
                             }
                         },
-                        enabled = !frontCamera && cameraReady && !recordingNow,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                    ) {
-                        Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, contentDescription = "Flash")
+                        modifier = Modifier.fillMaxSize(),
+                        update = { view ->
+                            previewView = view
+                            previewUseCase?.setSurfaceProvider(view.surfaceProvider)
+                        }
+                    )
+                } else {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Camera access is needed to record", color = Color.White)
+                        Button(onClick = {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                        }) { Text("Allow camera") }
                     }
-                }
-
-                if (countdown > 0) {
-                    Text("$countdown", Modifier.align(Alignment.Center), color = Color.White,
-                        style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
-                }
-                if (recordingNow) {
-                    Surface(Modifier.align(Alignment.TopCenter).padding(top = 78.dp), color = Color(0xCCB00020), shape = CircleShape) {
-                        Text("●  REC  ${String.format(Locale.US, "%02d:%02d", timerSeconds / 60, timerSeconds % 60)}",
-                            Modifier.padding(horizontal = 14.dp, vertical = 7.dp), color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    StudioSideAction("Flip", "", enabled = !recordingNow) {
-                        frontCamera = !frontCamera
-                    }
-                    StudioSideAction("Timer", "${countdownChoice}s", enabled = !recordingNow) {
-                        countdownChoice = when (countdownChoice) { 0 -> 3; 3 -> 10; else -> 0 }
-                    }
-                }
-
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (clipCount > 0) {
-                        Text("$clipCount clip(s) recorded", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                        OutlinedButton(
-                            onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                            enabled = !recordingNow
-                        ) { Text("Gallery") }
-                        androidx.compose.foundation.layout.Box(
-                            Modifier.size(78.dp).background(if (recordingNow) StudioAccent else Color.White, CircleShape)
-                                .padding(7.dp).background(StudioBlack, CircleShape).padding(5.dp)
-                                .background(if (recordingNow) StudioAccent else Color.White, CircleShape)
-                                .clickable(enabled = cameraReady || recordingNow, onClick = { requestRecord() })
-                        ) {}
-                        OutlinedButton(
-                            onClick = {
-                                if (recordingNow) {
-                                    recording?.stop()
-                                    recording = null
-                                    recordingNow = false
-                                } else if (selected != null) {
-                                    onContinue(recordedClips.ifEmpty { listOf(selected!!) }, "")
-                                }
-                            },
-                            enabled = recordingNow || selected != null
-                        ) { Text(if (recordingNow) "Done" else "Next") }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text("Tap to record · tap again to stop", color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.labelMedium)
                 }
             }
+
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.18f))
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Sound", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(selectedSoundTitle ?: "Add a sound or use original audio",
-                        color = Color(0xFFB9BDC5), style = MaterialTheme.typography.bodySmall)
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = Color(0x66000000),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
+                    }
                 }
-                OutlinedButton(onClick = onBrowseSounds) { Text(if (selectedSoundTitle == null) "Add sound" else "Change") }
+                Surface(
+                    onClick = onBrowseSounds,
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0x99000000)
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("♫", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(selectedSoundTitle ?: "Add sound", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    onClick = {
+                        if (!frontCamera && camera != null) {
+                            torchEnabled = !torchEnabled
+                            camera?.cameraControl?.enableTorch(torchEnabled)
+                        }
+                    },
+                    enabled = !frontCamera && cameraReady && !recordingNow,
+                    shape = CircleShape,
+                    color = Color(0x66000000),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, contentDescription = "Flash", tint = Color.White)
+                    }
+                }
+            }
+
+            if (countdown > 0) {
+                Text(
+                    "$countdown",
+                    Modifier.align(Alignment.Center),
+                    color = Color.White,
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Black
+                )
+            }
+            if (recordingNow) {
+                Surface(
+                    Modifier.align(Alignment.TopCenter).padding(top = 76.dp),
+                    color = SephLoopColors.Primary.copy(alpha = 0.88f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        "●  REC  ${String.format(Locale.US, "%02d:%02d", timerSeconds / 60, timerSeconds % 60)}",
+                        Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 54.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                StudioSideAction("Flip", "", enabled = !recordingNow) {
+                    frontCamera = !frontCamera
+                }
+                StudioSideAction("Timer", "${countdownChoice}s", enabled = !recordingNow) {
+                    countdownChoice = when (countdownChoice) { 0 -> 3; 3 -> 10; else -> 0 }
+                }
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.76f))
+                        )
+                    )
+                    .padding(start = 18.dp, end = 18.dp, top = 42.dp, bottom = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (clipCount > 0) {
+                    Text("$clipCount clip(s) recorded", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                        enabled = !recordingNow,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) { Text("Upload") }
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(78.dp)
+                            .background(if (recordingNow) SephLoopColors.Primary else Color.White, CircleShape)
+                            .padding(7.dp).background(StudioBlack, CircleShape).padding(5.dp)
+                            .background(if (recordingNow) SephLoopColors.Primary else Color.White, CircleShape)
+                            .clickable(enabled = cameraReady || recordingNow, onClick = { requestRecord() })
+                    ) {}
+                    OutlinedButton(
+                        onClick = {
+                            if (recordingNow) {
+                                recording?.stop()
+                                recording = null
+                                recordingNow = false
+                            } else if (selected != null) {
+                                onContinue(recordedClips.ifEmpty { listOf(selected!!) }, "")
+                            }
+                        },
+                        enabled = recordingNow || selected != null,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) { Text(if (recordingNow) "Done" else "Next") }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Text("Camera", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Templates", color = Color.White.copy(alpha = 0.68f))
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Tap to record · tap again to stop",
+                    color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
             error?.let {
-                Text(it, color = Color(0xFFFF9CA9), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall)
+                Text(
+                    it,
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 8.dp),
+                    color = Color(0xFFFF9CA9),
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
+        }
     }
 }
 
