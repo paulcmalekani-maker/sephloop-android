@@ -109,6 +109,7 @@ import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
+import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.data.B2DownloadClient
 import com.sephloop.app.profile.CreatorProfileRepository
@@ -141,6 +142,7 @@ fun VideoFeedScreen(
     var refreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey, selectedMode) {
+        videos = OfflineCache.readFeed(selectedMode)
         loading = videos.isEmpty()
         error = null
         loadMoreError = null
