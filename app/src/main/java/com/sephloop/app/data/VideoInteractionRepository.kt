@@ -145,7 +145,7 @@ class VideoInteractionRepository {
                     eq("user_id", userId)
                     isIn("comment_id", commentIds)
                 }
-                limit(200)
+                limit(200L)
             }
             .decodeList<CommentLike>()
             .map { it.commentId }
@@ -232,15 +232,13 @@ class VideoInteractionRepository {
     }
 
     suspend fun setCommentPinned(commentId: String, videoId: String, pinned: Boolean) {
-        SupabaseClientProvider.client
-            .from("comments")
-            .update({ set("is_pinned", pinned) }) {
-                filter {
-                    eq("id", commentId)
-                    eq("video_id", videoId)
-                    eq("is_deleted", false)
-                }
+        SupabaseClientProvider.client.postgrest.rpc(
+            "set_comment_pinned",
+            buildJsonObject {
+                put("p_comment_id", commentId)
+                put("p_is_pinned", pinned)
             }
+        )
     }
 
     suspend fun reportComment(commentId: String, userId: String, reason: String, details: String? = null) {
