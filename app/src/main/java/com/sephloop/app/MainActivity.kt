@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -519,7 +520,8 @@ private fun HomeShell(
                         showUploadReview = false
                         destination = AppDestination.CREATE
                     }
-                }
+                },
+                onOpenDiscover = { destination = AppDestination.DISCOVER }
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
             AppDestination.CREATE -> Unit
