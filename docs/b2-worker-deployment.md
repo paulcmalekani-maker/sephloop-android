@@ -17,7 +17,7 @@ Supabase.
 SephLoop uses one production video worker: sephloop-video-worker on Render.
 
 The worker is built from worker/Dockerfile. The Render setup is in render.yaml.
-It watches the main branch and deploys new worker code automatically.
+The repository config now sets auto-deploy from main. Confirm that the Render service has synced this setting in its dashboard.
 
 Do not start a second worker with Docker Compose or on a personal computer while
 the Render worker is running. The old root docker-compose.yml route has been
