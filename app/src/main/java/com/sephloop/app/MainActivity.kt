@@ -94,16 +94,11 @@ import com.sephloop.app.inbox.InboxScreen
 import com.sephloop.app.live.LiveHubScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.settings.SettingsPrivacyScreen
-import com.sephloop.app.upload.B2PresignedUploadClient
-import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.SelectedPostMedia
 import com.sephloop.app.upload.asPostMedia
 import com.sephloop.app.upload.CreatePostEntryScreen
 import com.sephloop.app.upload.PostMediaReviewScreen
-import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
-import com.sephloop.app.upload.TimelineEditorScreen
-import com.sephloop.app.upload.SoundLibraryScreen
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
@@ -403,16 +398,9 @@ private fun HomeShell(
             liveOpen = true
         }
     }
-    var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
-    var selectedClips by remember { mutableStateOf<List<SelectedVideo>>(emptyList()) }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
-    var selectedSoundId by remember { mutableStateOf<String?>(null) }
-    var selectedSoundTitle by remember { mutableStateOf<String?>(null) }
-    var showSoundLibrary by remember { mutableStateOf(false) }
     var selectedVisibility by remember { mutableStateOf("public") }
-    var showUploadReview by remember { mutableStateOf(false) }
-    var showTimelineEditor by remember { mutableStateOf(false) }
     var selectedPostMedia by remember { mutableStateOf<SelectedPostMedia?>(null) }
     var showPostReview by remember { mutableStateOf(false) }
     var showCameraStudio by remember { mutableStateOf(false) }
@@ -491,18 +479,6 @@ private fun HomeShell(
 
     selectedCreator?.let { creator ->
         CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn)
-        return
-    }
-
-    if (destination == AppDestination.CREATE && showSoundLibrary) {
-        SoundLibraryScreen(
-            onBack = { showSoundLibrary = false },
-            onSoundSelected = { sound ->
-                selectedSoundId = sound.id
-                selectedSoundTitle = sound.title
-                showSoundLibrary = false
-            }
-        )
         return
     }
 
@@ -666,16 +642,8 @@ private fun HomeShell(
             AppDestination.HOME -> VideoFeedScreen(
                 onCreatorSelected = { selectedCreator = it },
                 onRequireSignIn = requestSignIn,
-                onUseSound = { soundId ->
-                    if (!isAuthenticated) {
-                        requestSignIn()
-                    } else {
-                        selectedSoundId = soundId
-                        selectedSoundTitle = "Selected creator sound"
-                        showSoundLibrary = false
-                        showUploadReview = false
-                        destination = AppDestination.CREATE
-                    }
+                onUseSound = {
+                    if (!isAuthenticated) requestSignIn()
                 },
                 onOpenDiscover = { destination = AppDestination.DISCOVER },
                 onOpenLive = { liveOpen = true }
@@ -797,352 +765,6 @@ private fun GuestFeatureScreen(
 }
 
 @OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable
-private fun UploadReviewScreen(
-    video: SelectedVideo?,
-    caption: String,
-    visibility: String,
-    soundId: String?,
-    soundTitle: String?,
-    onCaptionChange: (String) -> Unit,
-    onVisibilityChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onCancel: () -> Unit,
-    onPublished: () -> Unit
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var uploading by remember(video?.uri) { mutableStateOf(false) }
-    var processing by remember(video?.uri) { mutableStateOf(false) }
-    var uploadProgress by remember(video?.uri) { mutableStateOf(0f) }
-    var uploadError by remember(video?.uri) { mutableStateOf<String?>(null) }
-    var pendingTicket by remember(video?.uri) {
-        mutableStateOf<com.sephloop.app.upload.VideoUploadTicket?>(null)
-    }
-    val player = remember(video?.uri) {
-        video?.uri?.let { uri ->
-            ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(uri))
-                playWhenReady = false
-                prepare()
-            }
-        }
-    }
-    DisposableEffect(player) {
-        onDispose { player?.release() }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black)
-            .verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text("PUBLISH", color = SephLoopColors.Primary,
-            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Review your video", style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold)
-        androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = SephLoopColors.DarkSurface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(video?.displayName ?: "Selected video", style = MaterialTheme.typography.titleMedium)
-                Text(video?.let { "${it.mimeType} • ${it.sizeBytes / (1024 * 1024)} MB • ${it.durationMs / 1000}s" } ?: "",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (video?.coverUri != null) {
-            AsyncImage(
-                model = video.coverUri,
-                contentDescription = "Selected video cover",
-                modifier = Modifier.fillMaxWidth().height(150.dp),
-                contentScale = ContentScale.Crop
-            )
-        }
-        if (player != null) {
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        useController = true
-                        this.player = player
-                    }
-                },
-                update = { it.player = player }
-            )
-        }
-        androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = SephLoopColors.DarkSurface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Sound", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (!soundTitle.isNullOrBlank()) "Using $soundTitle"
-                    else "Original video audio will be kept.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        androidx.compose.material3.OutlinedTextField(
-            value = caption,
-            onValueChange = onCaptionChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Caption") },
-            minLines = 3
-        )
-        Text("Who can view this video?", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("public", "followers", "private").forEach { option ->
-                androidx.compose.material3.FilterChip(
-                    selected = visibility == option,
-                    onClick = { onVisibilityChange(option) },
-                    label = { Text(option.replaceFirstChar { it.uppercase() }) }
-                )
-            }
-        }
-        Text(
-            "Your video is sent to SephLoop. The server prepares it for playback and creates the watermarked download.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium
-        )
-        if (uploading || processing) {
-            androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = SephLoopColors.DarkSurface,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            if (processing) "Preparing your video" else "Uploading your video",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text("${(uploadProgress * 100).toInt()}%",
-                            color = SephLoopColors.Primary, fontWeight = FontWeight.Bold)
-                    }
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { uploadProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = SephLoopColors.Primary
-                    )
-                    Text(
-                        if (processing) "Your upload is complete. SephLoop is preparing the video."
-                        else "Keep SephLoop open while the video is uploading.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-        uploadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(
-            enabled = !uploading && video != null,
-            onClick = {
-                val selected = video ?: return@Button
-                uploading = true
-                processing = false
-                uploadProgress = 0f
-                uploadError = null
-                scope.launch {
-                    try {
-                        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
-                            ?: throw IllegalStateException("Please sign in again before publishing.")
-                        ProfileRepository().getProfile(userId)
-                            ?: throw IllegalStateException("Your creator profile could not be loaded.")
-
-                        val repository = VideoUploadRepository()
-                        val existingTicket = pendingTicket
-                        if (existingTicket != null) {
-                            val current = repository.getUploadStatus(existingTicket.videoId)
-                            when (current.status) {
-                                "published" -> {
-                                    pendingTicket = null
-                                    onPublished()
-                                    return@launch
-                                }
-                                "failed" -> {
-                                    repository.deleteVideo(existingTicket.videoId)
-                                    pendingTicket = null
-                                    throw IllegalStateException(
-                                        current.processingError ?: "SephLoop could not prepare this video. Please publish it again."
-                                    )
-                                }
-                                else -> if (current.uploadComplete) {
-                                    processing = true
-                                    uploadProgress = 1f
-                                    repeat(120) {
-                                        val status = repository.getUploadStatus(existingTicket.videoId)
-                                        when (status.status) {
-                                            "published" -> {
-                                                pendingTicket = null
-                                                onPublished()
-                                                return@launch
-                                            }
-                                            "failed" -> {
-                                                repository.deleteVideo(existingTicket.videoId)
-                                                pendingTicket = null
-                                                throw IllegalStateException(
-                                                    status.processingError ?: "SephLoop could not prepare this video. Please publish it again."
-                                                )
-                                            }
-                                        }
-                                        kotlinx.coroutines.delay(3000)
-                                    }
-                                    throw IllegalStateException(
-                                        "Your video was uploaded, but it is still being prepared. Tap Check status to try again."
-                                    )
-                                }
-                            }
-                        }
-
-                        val coverSize = selected.coverUri?.let { coverUri ->
-                            val resolver = context.contentResolver
-                            val descriptorSize = runCatching {
-                                resolver.openAssetFileDescriptor(coverUri, "r")?.use { it.length } ?: -1L
-                            }.getOrDefault(-1L)
-                            val queriedSize = resolver.query(
-                                coverUri,
-                                arrayOf(android.provider.OpenableColumns.SIZE),
-                                null,
-                                null,
-                                null
-                            )?.use { cursor ->
-                                val sizeColumn = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                                if (cursor.moveToFirst() && sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
-                                    cursor.getLong(sizeColumn)
-                                } else {
-                                    -1L
-                                }
-                            } ?: -1L
-                            val fileSize = if (coverUri.scheme == "file") {
-                                coverUri.path?.let { path ->
-                                    java.io.File(path).takeIf { it.isFile }?.length()
-                                } ?: -1L
-                            } else {
-                                -1L
-                            }
-                            val size = descriptorSize.takeIf { it > 0L }
-                                ?: queriedSize.takeIf { it > 0L }
-                                ?: fileSize
-                            if (size !in 1..(5L * 1024 * 1024)) {
-                                throw IllegalStateException("The selected cover image must be smaller than 5 MB.")
-                            }
-                            size
-                        }
-                        val ticket = if (pendingTicket != null) {
-                            repository.refreshUpload(pendingTicket!!.videoId, selected.mimeType)
-                                ?: throw IllegalStateException("This upload has already been completed. Check its status again.")
-                        } else {
-                            repository.createUpload(
-                                video = selected,
-                                caption = caption,
-                                visibility = visibility,
-                                soundId = soundId,
-                                coverSizeBytes = coverSize
-                            )
-                        }.also { pendingTicket = it }
-
-                        val totalBytes = selected.sizeBytes + (coverSize ?: 0L)
-                        val uploader = B2PresignedUploadClient()
-                        uploader.upload(
-                            context = context,
-                            uri = selected.uri,
-                            signedPutUrl = ticket.uploadUrl,
-                            contentType = ticket.contentType,
-                            expectedSizeBytes = selected.sizeBytes
-                        ) { sent, _ ->
-                            scope.launch(Dispatchers.Main) {
-                                uploadProgress = (sent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                            }
-                        }
-                        if (selected.coverUri != null) {
-                            val coverUrl = ticket.coverUploadUrl
-                                ?: throw IllegalStateException("The server did not provide a cover upload link.")
-                            uploader.upload(
-                                context = context,
-                                uri = selected.coverUri,
-                                signedPutUrl = coverUrl,
-                                contentType = "image/jpeg",
-                                expectedSizeBytes = coverSize ?: 0L
-                            ) { sent, _ ->
-                                scope.launch(Dispatchers.Main) {
-                                    uploadProgress = ((selected.sizeBytes + sent).toFloat() / totalBytes.toFloat())
-                                        .coerceIn(0f, 1f)
-                                }
-                            }
-                        }
-
-                        repository.completeUpload(ticket.videoId)
-                        uploadProgress = 1f
-                        processing = true
-                        repeat(120) {
-                            val status = repository.getUploadStatus(ticket.videoId)
-                            when (status.status) {
-                                "published" -> {
-                                    pendingTicket = null
-                                    selected.coverUri?.path?.let { java.io.File(it).delete() }
-                                    onPublished()
-                                    return@launch
-                                }
-                                "failed" -> throw IllegalStateException(
-                                    status.processingError ?: "SephLoop could not prepare this video."
-                                )
-                            }
-                            if (!status.uploadComplete) {
-                                throw IllegalStateException("The server has not confirmed the video upload.")
-                            }
-                            kotlinx.coroutines.delay(3000)
-                        }
-                        throw IllegalStateException(
-                            "Your video was uploaded, but it is still being prepared. Tap Check status to try again."
-                        )
-                    } catch (exception: kotlinx.coroutines.CancellationException) {
-                        throw exception
-                    } catch (exception: Exception) {
-                        val message = exception.message ?: "The video upload failed. Please try again."
-                        if (message.contains("upload_reservation_expired", ignoreCase = true) ||
-                            message.contains("upload_not_resumable", ignoreCase = true) ||
-                            message.contains("upload_url_expired", ignoreCase = true)
-                        ) {
-                            pendingTicket?.let { expired ->
-                                runCatching { VideoUploadRepository().deleteVideo(expired.videoId) }
-                            }
-                            pendingTicket = null
-                        }
-                        uploadError = message
-                    } finally {
-                        uploading = false
-                        processing = false
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                when {
-                    uploading && processing -> "Preparing…"
-                    uploading -> "Uploading…"
-                    pendingTicket != null -> "Check status / Retry upload"
-                    else -> "Publish video"
-                }
-            )
-        }
-        Button(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-            Text("Back to video")
-        }
-        Button(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-            Text("Cancel")
-        }
-    }
-}
 @Composable
 private fun PlaceholderScreen(title: String, subtitle: String) {
     Column(
