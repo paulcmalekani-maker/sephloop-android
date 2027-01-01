@@ -32,6 +32,7 @@ import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CreatePostEntryScreen(
@@ -40,16 +41,23 @@ fun CreatePostEntryScreen(
     onMediaSelected: (SelectedPostMedia) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var inspecting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            inspecting = true
-            error = null
-            runCatching { inspectPostMedia(context, uri) }
-                .onSuccess(onMediaSelected)
-                .onFailure { error = it.message ?: "Unable to open this file." }
-            inspecting = false
+            scope.launch {
+                inspecting = true
+                error = null
+                try {
+                    val media = withContext(Dispatchers.IO) { inspectPostMedia(context, uri) }
+                    onMediaSelected(media)
+                } catch (exception: Exception) {
+                    error = exception.message ?: "Unable to open this file."
+                } finally {
+                    inspecting = false
+                }
+            }
         }
     }
     Column(
