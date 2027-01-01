@@ -200,7 +200,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                                         Modifier.fillMaxSize().background(Color(0xFF202020)),
                                         contentAlignment = androidx.compose.ui.Alignment.Center
                                     ) {
-                                        Text("▶", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                                        Icon(Icons.Outlined.PlayArrow, contentDescription = "Play trending video", tint = Color.White, modifier = Modifier.size(34.dp))
                                     }
                                 }
                                 Box(
