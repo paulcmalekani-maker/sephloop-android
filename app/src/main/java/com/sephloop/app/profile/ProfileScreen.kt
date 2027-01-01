@@ -504,7 +504,11 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                 } else {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showPlaylistDialog = true }) { Text("＋ Create playlist") }
+                        TextButton(onClick = { showPlaylistDialog = true }) {
+                            Icon(Icons.Outlined.Add, contentDescription = null)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Create playlist")
+                        }
                     }
                 }
 
