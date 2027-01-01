@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sephloop.app.data.SupabaseClientProvider
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.launch
 
@@ -39,6 +40,9 @@ fun AuthScreen(
     modifier: Modifier = Modifier
 ) {
     var isSignUp by remember { mutableStateOf(false) }
+    var awaitingConfirmation by remember { mutableStateOf(false) }
+    var confirmationEmail by remember { mutableStateOf("") }
+    var resendingConfirmation by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -69,11 +73,24 @@ fun AuthScreen(
             )
 
             Text(
-                if (isSignUp) "Create your account" else "Welcome back",
+                when {
+                    awaitingConfirmation -> "Verify your email"
+                    isSignUp -> "Create your account"
+                    else -> "Welcome back"
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(20.dp))
+
+            if (awaitingConfirmation) {
+                Text(
+                    "We created your account for $confirmationEmail. Confirm the address using the email link before signing in.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             OutlinedTextField(
                 value = email,
@@ -81,10 +98,10 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email address") },
                 singleLine = true,
-                enabled = !busy
+                enabled = !busy && !awaitingConfirmation
             )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
+            if (!awaitingConfirmation) Spacer(Modifier.height(12.dp))
+            if (!awaitingConfirmation) OutlinedTextField(
                 value = password,
                 onValueChange = { password = it; error = null; message = null },
                 modifier = Modifier.fillMaxWidth(),
@@ -94,7 +111,7 @@ fun AuthScreen(
                 enabled = !busy
             )
 
-            if (isSignUp) {
+            if (isSignUp && !awaitingConfirmation) {
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = confirmPassword,
@@ -125,7 +142,51 @@ fun AuthScreen(
             }
 
             Spacer(Modifier.height(22.dp))
-            Button(
+            if (awaitingConfirmation) {
+                Button(
+                    onClick = {
+                        if (resendingConfirmation) return@Button
+                        resendingConfirmation = true
+                        error = null
+                        message = null
+                        scope.launch {
+                            try {
+                                SupabaseClientProvider.client.auth.resendEmail(
+                                    OtpType.Email.SIGNUP,
+                                    confirmationEmail
+                                )
+                                message = "A new confirmation email was requested. Check Inbox, Spam and Promotions."
+                            } catch (exception: Exception) {
+                                error = when {
+                                    exception.message.orEmpty().contains("rate", ignoreCase = true) ->
+                                        "Please wait before requesting another confirmation email."
+                                    else -> "We could not resend the email. Please try again later."
+                                }
+                            } finally {
+                                resendingConfirmation = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !resendingConfirmation
+                ) {
+                    if (resendingConfirmation) CircularProgressIndicator(
+                        modifier = Modifier.height(18.dp), strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    ) else Text("Resend confirmation email")
+                }
+                TextButton(
+                    onClick = {
+                        awaitingConfirmation = false
+                        password = ""
+                        error = null
+                        message = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("I have confirmed — sign in") }
+            }
+
+            if (!awaitingConfirmation) Button(
                 onClick = {
                     val cleanEmail = email.trim()
                     val enteredPassword = password
@@ -144,17 +205,20 @@ fun AuthScreen(
                                 try {
                                     val auth = SupabaseClientProvider.client.auth
                                     if (isSignUp) {
-                                        auth.signUpWith(Email) {
+                                        auth.signUpWith(Email, redirectUrl = "sephloop://auth?type=signup") {
                                             this.email = cleanEmail
                                             this.password = enteredPassword
                                         }
                                         if (auth.currentSessionOrNull() != null) {
                                             onAuthenticated()
                                         } else {
-                                            message = "Account created. Check your email to confirm your address, then sign in."
+                                            confirmationEmail = cleanEmail
+                                            email = cleanEmail
+                                            awaitingConfirmation = true
                                             isSignUp = false
                                             confirmPassword = ""
                                             password = ""
+                                            message = "Your account is ready. Complete email verification before signing in."
                                         }
                                     } else {
                                         auth.signInWith(Email) {
@@ -164,8 +228,19 @@ fun AuthScreen(
                                         onAuthenticated()
                                     }
                                 } catch (exception: Exception) {
-                                    error = exception.message?.takeIf { it.isNotBlank() }
-                                        ?: "Authentication failed. Please try again."
+                                    val detail = exception.message.orEmpty().lowercase()
+                                    when {
+                                        detail.contains("email_not_confirmed") || detail.contains("email not confirmed") -> {
+                                            confirmationEmail = cleanEmail
+                                            awaitingConfirmation = true
+                                            isSignUp = false
+                                            error = null
+                                            message = "Your email is not confirmed yet. Verify it before signing in."
+                                        }
+                                        detail.contains("invalid_credentials") || detail.contains("invalid login credentials") ->
+                                            error = "Email or password is incorrect. If you just registered, confirm your email first."
+                                        else -> error = "Authentication failed. Please check your connection and try again."
+                                    }
                                 } finally {
                                     busy = false
                                 }
@@ -228,6 +303,7 @@ fun AuthScreen(
                 TextButton(
                     onClick = {
                         isSignUp = !isSignUp
+                        awaitingConfirmation = false
                         error = null
                         message = null
                     },
