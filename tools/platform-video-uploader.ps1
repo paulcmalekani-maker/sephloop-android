@@ -29,6 +29,15 @@ if ($Files.Count -gt 10) {
     $Files = @($Files | Select-Object -First 10)
 }
 
+if ($Files.Count -gt 1) {
+    Write-Host ""
+    $TestOnly = Read-Host "Run a safe test with only the first video before uploading the rest? (Y/N)"
+    if ($TestOnly -in @("Y", "y")) {
+        $Files = @($Files | Select-Object -First 1)
+        Write-Host "Test mode: only the first video will be uploaded."
+    }
+}
+
 Write-Host ""
 Write-Host "Selected $($Files.Count) video(s):"
 $Files | ForEach-Object { Write-Host (" - " + $_.Name) }
