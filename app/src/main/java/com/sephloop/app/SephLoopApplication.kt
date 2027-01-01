@@ -32,6 +32,10 @@ class SephLoopApplication : Application(), ImageLoaderFactory {
                 NotificationChannel("sephloop_messages", "Messages and activity", NotificationManager.IMPORTANCE_HIGH)
                     .apply { description = "Direct messages and social activity" }
             )
+            manager.createNotificationChannel(
+                NotificationChannel("sephloop_uploads", "Post uploads", NotificationManager.IMPORTANCE_LOW)
+                    .apply { description = "Shows upload progress while your post is publishing" }
+            )
         }
     }
     companion object {
