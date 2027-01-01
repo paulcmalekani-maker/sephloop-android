@@ -384,8 +384,8 @@ private fun VideoFeedItem(
         }
     }
 
-    val player = remember(video.id, playbackUrl) {
-        playbackUrl?.let {
+    val player = remember(video.id, playbackUrl, video.mediaType) {
+        if (video.mediaType != "video") null else playbackUrl?.let {
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(it))
                 repeatMode = Player.REPEAT_MODE_ONE
@@ -436,16 +436,27 @@ private fun VideoFeedItem(
                 downloadStage = "saving"
                 withContext(Dispatchers.IO) {
                     val resolver = context.contentResolver
+                    val isImage = video.mediaType == "image"
+                    val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
+                    val extension = when (mime) {
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        "image/jpeg" -> "jpg"
+                        "video/quicktime" -> "mov"
+                        "video/webm" -> "webm"
+                        else -> "mp4"
+                    }
+                    val collection = if (isImage) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     val values = ContentValues().apply {
-                        put(MediaStore.Video.Media.DISPLAY_NAME, "SephLoop-${video.id}.mp4")
-                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "SephLoop-" + video.id + "." + extension)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SephLoop")
-                            put(MediaStore.Video.Media.IS_PENDING, 1)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, if (isImage) "Pictures/SephLoop" else "Movies/SephLoop")
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
                         }
                     }
-                    val savedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: throw IllegalStateException("Unable to create a gallery video entry.")
+                    val savedUri = resolver.insert(collection, values)
+                        ?: throw IllegalStateException("Unable to create a gallery media entry.")
                     try {
                         val output = resolver.openOutputStream(savedUri, "w")
                             ?: throw IllegalStateException("Unable to open the gallery video file.")
@@ -461,7 +472,7 @@ private fun VideoFeedItem(
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             val completed = ContentValues().apply {
-                                put(MediaStore.Video.Media.IS_PENDING, 0)
+                                put(MediaStore.MediaColumns.IS_PENDING, 0)
                             }
                             val rowsUpdated = resolver.update(savedUri, completed, null, null)
                             if (rowsUpdated != 1) {
@@ -569,8 +580,14 @@ private fun VideoFeedItem(
         }
     }
 
+    LaunchedEffect(active, currentUserId, video.id, video.mediaType) {
+        if (active && currentUserId != null && video.mediaType == "image" && !viewRecorded) {
+            viewRecorded = true
+            runCatching { repository.recordView(video.id) }.onFailure { viewRecorded = false }
+        }
+    }
     LaunchedEffect(video.id) {
-        if (playbackUrl.isNullOrBlank()) refreshPlaybackUrl()
+        if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) refreshPlaybackUrl()
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -653,13 +670,13 @@ private fun VideoFeedItem(
         } else if (video.thumbnailUrl != null) {
             AsyncImage(
                 model = video.thumbnailUrl,
-                contentDescription = "Video thumbnail",
+                contentDescription = if (video.mediaType == "image") "Photo post" else "Video thumbnail",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = if (video.mediaType == "image") ContentScale.Fit else ContentScale.Crop
             )
         } else {
             Text(
-                "Video preview will appear when the secure playback URL is available.",
+                if (video.mediaType == "image") "Photo preview is unavailable." else "Video preview will appear when the secure playback URL is available.",
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
                 color = Color.White
             )
@@ -707,14 +724,14 @@ private fun VideoFeedItem(
                 )
             }
             Text(
-                "${video.viewCount} views · ${video.durationSeconds.toInt()} sec",
+                if (video.mediaType == "image") "${video.viewCount} views · Photo" else "${video.viewCount} views · ${video.durationSeconds.toInt()} sec",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f)
             )
-            if (playbackRefreshInProgress) {
+            if (video.mediaType == "video" && playbackRefreshInProgress) {
                 Text("Preparing video…", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
-            playbackError?.let { message ->
+            if (video.mediaType == "video") playbackError?.let { message ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(message, modifier = Modifier.weight(1f), color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
                     TextButton(onClick = {
