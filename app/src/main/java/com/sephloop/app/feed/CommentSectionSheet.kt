@@ -217,7 +217,7 @@ fun CommentSectionSheet(
                     )
                 }
 
-                if (!commentsLoading && comments.isEmpty() && loadError != null) {
+                if (!commentsLoading && loadError != null) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
