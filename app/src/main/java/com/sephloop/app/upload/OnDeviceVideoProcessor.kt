@@ -30,8 +30,8 @@ import kotlin.math.sin
 
 /**
  * Creates the two immutable video assets required by SephLoop:
- * - playback.mp4: clean video for in-app playback
  * - download-watermarked.mp4: a separate export with embedded moving attribution
+ * The original selected file remains the clean playback asset and is never re-encoded.
  *
  * This class deliberately does not upload or publish files. The upload pipeline must
  * verify and register every output before the video can become visible.
@@ -40,7 +40,6 @@ import kotlin.math.sin
 class OnDeviceVideoProcessor(private val context: Context) {
 
     data class ProcessedVideo(
-        val playbackFile: File,
         val watermarkedDownloadFile: File,
         val thumbnailFile: File,
         val durationMs: Long
@@ -59,27 +58,21 @@ class OnDeviceVideoProcessor(private val context: Context) {
             throw IllegalStateException("Unable to prepare temporary video storage.")
         }
 
-        val playback = File(outputDirectory, "playback-${System.currentTimeMillis()}.mp4")
         val watermarked = File(outputDirectory, "download-${System.currentTimeMillis()}.mp4")
         val thumbnail = File(outputDirectory, "thumbnail-${System.currentTimeMillis()}.jpg")
 
         val durationMs = readDuration(sourceUri)
         try {
-            export(sourceUri, playback, null)
             export(sourceUri, watermarked, movingWatermark(creatorUsername, durationMs))
             createThumbnail(sourceUri, thumbnail)
-            check(playback.isFile && playback.length() > 0L) {
-                "The clean playback video could not be exported."
-            }
             check(watermarked.isFile && watermarked.length() > 0L) {
                 "The watermarked download video could not be exported."
             }
             check(thumbnail.isFile && thumbnail.length() > 0L) {
                 "The video thumbnail could not be created."
             }
-            return ProcessedVideo(playback, watermarked, thumbnail, durationMs)
+            return ProcessedVideo(watermarked, thumbnail, durationMs)
         } catch (error: Exception) {
-            playback.delete()
             watermarked.delete()
             thumbnail.delete()
             throw error
