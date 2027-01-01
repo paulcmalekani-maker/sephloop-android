@@ -51,6 +51,25 @@ class VideoUploadRepository {
         return VideoUploadTicket(videoId, uploadUrl, video.mimeType, watermarkedUploadUrl, thumbnailUploadUrl, coverUploadUrl)
     }
 
+    suspend fun refreshUpload(videoId: String): VideoUploadTicket? {
+        val response = gateway.invoke(
+            "video-upload",
+            buildJsonObject {
+                put("action", "refresh_upload")
+                put("video_id", videoId)
+            }
+        )
+        val status = response["status"]?.jsonPrimitive?.contentOrNull
+        if (status == "published") return null
+        val uploadUrl = response["upload_url"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service could not restore the source upload.")
+        val watermarkedUrl = response["watermarked_upload_url"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service could not restore the download upload.")
+        val thumbnailUrl = response["thumbnail_upload_url"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service could not restore the thumbnail upload.")
+        return VideoUploadTicket(videoId, uploadUrl, "video/mp4", watermarkedUrl, thumbnailUrl)
+    }
+
     suspend fun completeUpload(videoId: String) {
         val response = gateway.invoke(
             "video-upload",
