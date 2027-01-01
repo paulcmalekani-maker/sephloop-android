@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.Stop
@@ -83,8 +82,6 @@ private val StudioAccent = SephLoopColors.Primary
 @Composable
 fun CameraStudioScreen(
     onBack: () -> Unit,
-    selectedSoundTitle: String? = null,
-    onBrowseSounds: () -> Unit = {},
     onContinue: (List<SelectedVideo>, String) -> Unit,
     onDirectUpload: (SelectedPostMedia) -> Unit = {}
 ) {
@@ -272,20 +269,7 @@ fun CameraStudioScreen(
                         Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
                     }
                 }
-                Surface(
-                    onClick = onBrowseSounds,
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0x99000000)
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Text(selectedSoundTitle ?: "Add sound", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+
                 Surface(
                     onClick = {
                         if (!frontCamera && camera != null) {
