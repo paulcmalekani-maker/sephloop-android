@@ -122,20 +122,26 @@ class VideoInteractionRepository {
         )
     }
 
-    suspend fun getComments(videoId: String, maxResults: Int = 100): List<VideoComment> =
+    suspend fun getComments(
+        videoId: String,
+        maxResults: Int = 100,
+        sortBy: String = "newest"
+    ): List<VideoComment> =
         SupabaseClientProvider.client
             .from("comments")
             .select {
                 filter {
                     eq("video_id", videoId)
                 }
+                if (sortBy == "top") {
+                    order(column = "like_count", order = Order.DESCENDING)
+                }
                 order(column = "created_at", order = Order.DESCENDING)
                 limit(maxResults.coerceIn(1, 200).toLong())
             }
             .decodeList<VideoComment>()
 
-    suspend fun getLikedCommentIds(videoId: String, userId: String): Set<String> {
-        val commentIds = getComments(videoId).map { it.id }
+    suspend fun getLikedCommentIds(commentIds: List<String>, userId: String): Set<String> {
         if (commentIds.isEmpty()) return emptySet()
 
         return SupabaseClientProvider.client
@@ -145,7 +151,7 @@ class VideoInteractionRepository {
                     eq("user_id", userId)
                     isIn("comment_id", commentIds)
                 }
-                limit(200L)
+                limit(commentIds.size.toLong())
             }
             .decodeList<CommentLike>()
             .map { it.commentId }
@@ -231,7 +237,7 @@ class VideoInteractionRepository {
             }
     }
 
-    suspend fun setCommentPinned(commentId: String, videoId: String, pinned: Boolean) {
+    suspend fun setCommentPinned(commentId: String, pinned: Boolean) {
         SupabaseClientProvider.client.postgrest.rpc(
             "set_comment_pinned",
             buildJsonObject {
