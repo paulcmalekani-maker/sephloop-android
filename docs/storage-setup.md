@@ -1,65 +1,63 @@
 # Backblaze B2 and video pipeline setup
 
-## Configure the private B2 bucket
+## Private B2 bucket
 
-1. Create a dedicated **private** bucket in Backblaze B2.
-2. Create an application key restricted to that bucket. Give it the read, write and delete capabilities required for upload, processing, verification and cleanup; do not use a master key.
-3. Record the bucket's S3 endpoint and region exactly as shown in the B2 bucket details.
-4. Never place B2 keys in Android `local.properties`, BuildConfig, the APK, or public GitHub files.
+1. Create a private Backblaze B2 bucket for SephLoop.
+2. Create an application key restricted to that bucket.
+3. Give the key the read, write, list and delete access needed for upload,
+   processing, playback and cleanup.
+4. Keep all B2 keys out of Android code, BuildConfig and GitHub.
 
-## Supabase Edge Function secrets
+## Supabase secrets
 
-In the Supabase dashboard, open **Project Settings → Edge Functions → Secrets** (or Functions → Secrets) and add:
+The Supabase Edge Functions use these server-side values:
 
-- `B2_ENDPOINT` — for example `https://s3.<region>.backblazeb2.com`
-- `B2_REGION` — the bucket's exact B2 region
-- `B2_BUCKET` — the private bucket name
-- `B2_KEY_ID` — restricted B2 application key ID
-- `B2_APPLICATION_KEY` — restricted B2 application key
+- B2_ENDPOINT
+- B2_REGION
+- B2_BUCKET
+- B2_KEY_ID
+- B2_APPLICATION_KEY
 
-The video-upload and video-feed functions read these secrets at runtime. Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` values are provided by the platform. Do not replace them with Android-side credentials.
+Keep them in Supabase's secret settings. The Android app must never receive
+these keys.
 
-## Run the FFmpeg worker without a paid hosting subscription
+## One Render video worker
 
-The FFmpeg worker is a persistent Docker process. Cloudflare Workers Free is not a substitute: it has a 10 ms CPU limit per request and is designed for lightweight request handling, not FFmpeg transcoding.
+SephLoop uses one production worker: sephloop-video-worker on Render.
 
-For development and testing, run the worker on a computer you control that has Docker installed. The computer must remain online while processing jobs.
+The service is described in render.yaml and builds from worker/Dockerfile.
+It must stay online so it can process videos after the app uploads them.
 
-1. Copy `worker/.env.example` to `worker/.env`.
-2. Fill in the Supabase project URL, the server-only Supabase service-role key, and the five B2 settings.
-3. Keep `worker/.env` private; it is ignored by Git.
-4. From the repository root, run `docker compose up -d --build`.
-5. Inspect logs with `docker compose logs -f sephloop-video-worker`.
-6. Stop it with `docker compose down` when finished.
+Set these values in the Render service's environment settings:
 
-Do not paste the service-role key or B2 application key into chat, Android code, GitHub, or the Cloudflare Worker. A local computer is suitable for development and controlled testing, but is not an always-on production service if it is switched off or loses connectivity.
+- SUPABASE_URL
+- SUPABASE_SERVICE_ROLE_KEY
+- B2_ENDPOINT
+- B2_REGION
+- B2_BUCKET
+- B2_KEY_ID
+- B2_APPLICATION_KEY
 
-The Cloudflare Worker created in the dashboard currently serves its default Hello World response. It is not connected to the Android app, B2, or the FFmpeg queue. Keep it optional; it does not need secrets or KV for the current architecture.
+Optional: POLL_INTERVAL_MS (default 5000).
 
-## End-to-end storage smoke test
+The service is set to deploy from main. Do not run another copy with Docker
+Compose or from a personal computer while the Render worker is running.
 
-Use a dedicated test account and a small MP4 clip (preferably 5–15 seconds). From a trusted local machine with Deno installed, set these environment variables without committing them:
+## Check an upload
 
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-- `SUPABASE_TEST_EMAIL`
-- `SUPABASE_TEST_PASSWORD`
-- `VIDEO_FILE`
-- `VIDEO_DURATION_SECONDS`
-- Optional `VIDEO_MIME_TYPE` (defaults to `video/mp4`)
+After uploading a test video:
 
-Run:
+1. Check that the Render service is Live.
+2. Check its logs for the video worker start message.
+3. Check that the matching database job moves from pending to processing.
+4. Check that the video becomes published.
+5. Check that playback and the watermarked download both work.
 
-```sh
-deno run --allow-env --allow-read --allow-net supabase/tests/storage_smoke_test.ts
-```
+If the job stays pending, check the Render worker before uploading another test
+video.
 
-The script signs in as the test account, requests a short-lived upload URL, uploads directly to B2, completes the upload, waits for the FFmpeg worker, checks the published feed record, requests signed playback and thumbnail URLs, and fetches a small byte range from each object.
+## Cloudflare
 
-A successful run prints `"result": "PASS"`. If it fails:
-- `storage_not_configured`: check Supabase Edge Function secrets.
-- upload signing / B2 PUT failure: check the B2 endpoint, region, bucket, key capabilities and Content-Type.
-- processing timeout or failed status: check the Docker worker logs and the Supabase processing queue.
-- playback denied: verify the test video is public and published.
-
-The smoke test deletes its test video and all three B2 objects after verifying upload, processing, playback and thumbnail delivery.
+The separate sephloop-api Cloudflare Worker is not part of this system. It
+does not upload, process, store or download videos. Do not put Supabase or B2
+secrets there.
