@@ -229,6 +229,18 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         CreatorTab.SAVED -> savedVideos
     }
 
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = ProfileAccent,
+            onPrimary = Color.White,
+            background = ProfileBackground,
+            onBackground = ProfileText,
+            surface = ProfileBackground,
+            onSurface = ProfileText,
+            secondary = ProfileAccent,
+            onSecondary = Color.White
+        )
+    ) {
     Column(
         modifier = Modifier.fillMaxSize().background(ProfileBackground)
             .verticalScroll(rememberScrollState()).padding(bottom = 18.dp)
@@ -911,6 +923,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             },
             dismissButton = { TextButton(onClick = { pendingDeletion = null }) { Text("Cancel") } }
         )
+    }
     }
 }
 
