@@ -289,7 +289,9 @@ fun CommentSectionSheet(
                                         withContext(Dispatchers.IO) {
                                             repository.setCommentPinned(comment.id, !comment.isPinned)
                                         }
-                                        comments = withContext(Dispatchers.IO) { repository.getComments(video.id, sortBy = sortBy) }
+                                        comments = comments.map {
+                                            it.copy(isPinned = it.id == comment.id && !comment.isPinned)
+                                        }
                                         commentNotice = if (comment.isPinned) "Comment unpinned." else "Comment pinned."
                                     } catch (exception: Exception) {
                                         commentError = exception.message ?: "Unable to update pinned comment."
@@ -374,7 +376,9 @@ fun CommentSectionSheet(
                                                 withContext(Dispatchers.IO) {
                                                     repository.setCommentPinned(reply.id, !reply.isPinned)
                                                 }
-                                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id, sortBy = sortBy) }
+                                                comments = comments.map {
+                                                    it.copy(isPinned = it.id == reply.id && !reply.isPinned)
+                                                }
                                                 commentNotice = if (reply.isPinned) "Comment unpinned." else "Comment pinned."
                                             } catch (exception: Exception) {
                                                 commentError = exception.message ?: "Unable to update pinned comment."
@@ -503,18 +507,18 @@ fun CommentSectionSheet(
                                                 repository.addComment(video.id, userId, cleanText, parentId)
                                             }
                                         }
-                                        val refreshedComments = withContext(Dispatchers.IO) {
-                                            repository.getComments(video.id, sortBy = sortBy)
+                                        if (editTarget != null) {
+                                            comments = comments.map {
+                                                if (it.id == editTarget.id) it.copy(body = cleanText) else it
+                                            }
+                                        } else {
+                                            onCountChanged(1)
                                         }
-                                        comments = refreshedComments
-                                        likedCommentIds = withContext(Dispatchers.IO) {
-                                            repository.getLikedCommentIds(refreshedComments.map { it.id }, userId)
-                                        }
-                                        if (editTarget == null) onCountChanged(1)
                                         commentText = ""
                                         replyToComment = null
                                         editingComment = null
                                         commentNotice = if (editTarget != null) "Comment updated." else "Comment posted."
+                                        reloadKey++
                                     } catch (exception: Exception) {
                                         commentError = exception.message?.takeIf { it.isNotBlank() }
                                             ?: "Unable to post your comment. Please try again."
@@ -573,7 +577,9 @@ fun CommentSectionSheet(
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) { repository.deleteComment(target.id, video.id) }
-                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id, sortBy = sortBy) }
+                                comments = comments.map {
+                                    if (it.id == target.id) it.copy(isDeleted = true, isPinned = false) else it
+                                }
                                 likedCommentIds = likedCommentIds - target.id
                                 onCountChanged(-1)
                                 commentNotice = "Comment deleted."
