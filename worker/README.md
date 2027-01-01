@@ -11,7 +11,7 @@ Set production values only in the Render service's secret settings:
 - Account 1 legacy settings: `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, and `B2_APPLICATION_KEY`.
 - Optional `POLL_INTERVAL_MS` (default 5000).
 
-For any additional account that is explicitly authorized for this use, add its application-key credentials to the worker host's secret manager using the exact prefix recorded in `public.storage_accounts.credential_prefix`. For example, a prefix of `B2_ACCOUNT_2` requires:
+For any additional account that is explicitly authorized for this use, add its application-key credentials to the Render service's secret settings using the exact prefix recorded in `public.storage_accounts.credential_prefix`. For example, a prefix of `B2_ACCOUNT_2` requires:
 
 - `B2_ACCOUNT_2_KEY_ID`
 - `B2_ACCOUNT_2_APPLICATION_KEY`
