@@ -73,6 +73,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
     val notificationRepository = remember { NotificationRepository() }
     val liveNotificationRepository = remember { LiveNotificationRepository() }
     val scope = rememberCoroutineScope()
+    val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember { mutableStateOf<String?>(null) }
     var conversations by remember { mutableStateOf<List<DmConversation>>(emptyList()) }
     var stories by remember { mutableStateOf<List<InboxStory>>(emptyList()) }
@@ -142,7 +143,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(networkOnline) {
         currentUserId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
         moderatorAccess = runCatching { repository.canModerate() }.getOrDefault(false)
         reload()
