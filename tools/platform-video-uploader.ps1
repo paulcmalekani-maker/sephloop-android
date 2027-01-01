@@ -107,7 +107,21 @@ try {
             $UploadInfo = Invoke-RestMethod -Uri $FunctionUrl -Method Post -Headers $Headers -ContentType "application/json" -Body $CreateBody
         } catch {
             $ServerMessage = $_.ErrorDetails.Message
-            if ([string]::IsNullOrWhiteSpace($ServerMessage)) { $ServerMessage = $_.Exception.Message }
+            if ([string]::IsNullOrWhiteSpace($ServerMessage) -and $_.Exception.Response) {
+                try {
+                    $ResponseStream = $_.Exception.Response.GetResponseStream()
+                    if ($ResponseStream) {
+                        $Reader = New-Object System.IO.StreamReader($ResponseStream)
+                        try { $ServerMessage = $Reader.ReadToEnd() }
+                        finally { $Reader.Dispose() }
+                    }
+                } catch {
+                    $ServerMessage = $null
+                }
+            }
+            if ([string]::IsNullOrWhiteSpace($ServerMessage)) {
+                $ServerMessage = $_.Exception.Message
+            }
             Write-Host "Upload-link request failed:" -ForegroundColor Red
             Write-Host $ServerMessage -ForegroundColor Yellow
             throw "Stopped before uploading $($File.Name). No video file was sent."
