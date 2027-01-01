@@ -122,7 +122,7 @@ Deno.serve(async (request) => {
         const lastBookmark = bookmarkPage[bookmarkPage.length - 1];
         nextCursor = hasMore ? encodeCursor({ mode, created_at: lastBookmark.created_at, id: lastBookmark.video_id }) : null;
       }
-    } else if (mode === "for_you" && viewer) {
+    } else if (mode === "for_you" && viewer && body.personalized === true) {
       const { data: ranked, error: rankingError } = await supabase.rpc(
         "get_personalized_video_feed",
         {
