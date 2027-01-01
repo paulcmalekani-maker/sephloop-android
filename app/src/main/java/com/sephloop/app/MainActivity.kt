@@ -1105,7 +1105,17 @@ private fun UploadReviewScreen(
                     } catch (exception: kotlinx.coroutines.CancellationException) {
                         throw exception
                     } catch (exception: Exception) {
-                        uploadError = exception.message ?: "The video upload failed. Please try again."
+                        val message = exception.message ?: "The video upload failed. Please try again."
+                        if (message.contains("upload_reservation_expired", ignoreCase = true) ||
+                            message.contains("upload_not_resumable", ignoreCase = true) ||
+                            message.contains("upload_url_expired", ignoreCase = true)
+                        ) {
+                            pendingTicket?.let { expired ->
+                                runCatching { VideoUploadRepository().deleteVideo(expired.videoId) }
+                            }
+                            pendingTicket = null
+                        }
+                        uploadError = message
                     } finally {
                         uploading = false
                         processing = false
