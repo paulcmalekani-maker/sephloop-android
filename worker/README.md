@@ -4,7 +4,7 @@ This service claims jobs from `video_processing_jobs`, downloads each original v
 
 ## Required environment
 
-Set these only in the worker host's secret manager:
+Set production values only in the Render service's secret settings:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY` — server-side only; never add to Android or GitHub source.
@@ -51,7 +51,7 @@ that service online so it can claim and process queued videos.
 - The source object's size is checked against the declared upload size; FFprobe independently validates actual duration and caps source resolution at 4K before transcoding.
 - FFmpeg output is normalized to MP4/H.264/AAC with fast-start metadata.
 - Failed jobs are returned to pending until the queue's three-attempt limit is reached.
-- Monitor container logs and Supabase Edge/Postgres logs. Configure restart-on-failure at the hosting provider.
+- Monitor Render logs and Supabase Edge/Postgres logs. Render should restart the worker if the process exits.
 - This worker expects `claim_video_processing_job()`, `complete_video_processing_job()` and `fail_video_processing_job()` RPCs, plus the `video_processing_jobs` / `videos` columns documented in the repository's backend migrations. The completion and failure RPCs update the video and queue state atomically.
 
 ## Cloudflare Workers
