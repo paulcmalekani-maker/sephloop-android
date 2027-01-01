@@ -420,7 +420,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = SephLoopColors.DarkSurface,
-                    unfocusedContainerColor = Color(0xFFF1F1F2)
+                    unfocusedContainerColor = SephLoopColors.DarkSurface
                 ),
                 label = { Text("Search conversations") }
             )
@@ -968,7 +968,7 @@ private fun DirectChatScreen(
                             }
                             if (message.body.isNotBlank()) Text(message.body, color = Color.White)
                             Text(message.createdAt.replace("T", " ").take(16),
-                                color = Color(0xFFCAC3D0), style = MaterialTheme.typography.labelSmall,
+                                color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
                         }
                     }
