@@ -184,13 +184,14 @@ private fun SephLoopApp(
     when {
         passwordRecoveryRequested -> PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
         checkingSession -> LoadingScreen()
-        authenticated -> HomeShell(
+        else -> HomeShell(
+            isAuthenticated = authenticated,
             profileUsername = profileUsername,
             liveStreamId = liveStreamId,
             onLiveDeepLinkConsumed = onLiveDeepLinkConsumed,
+            onSignedIn = { authenticated = true },
             onSignedOut = { authenticated = false }
         )
-        else -> AuthScreen(onAuthenticated = { authenticated = true })
     }
 }
 
@@ -209,12 +210,24 @@ private fun LoadingScreen() {
 
 @Composable
 private fun HomeShell(
+    isAuthenticated: Boolean,
     profileUsername: String?,
     liveStreamId: String?,
     onLiveDeepLinkConsumed: () -> Unit,
+    onSignedIn: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var authOpen by remember { mutableStateOf(false) }
+    var authStartsInSignUp by remember { mutableStateOf(false) }
+    val requestSignIn: () -> Unit = {
+        authStartsInSignUp = false
+        authOpen = true
+    }
+    val requestSignUp: () -> Unit = {
+        authStartsInSignUp = true
+        authOpen = true
+    }
     var settingsOpen by remember { mutableStateOf(false) }
     var liveOpen by remember { mutableStateOf(false) }
     var pendingLiveId by remember { mutableStateOf(liveStreamId) }
@@ -265,6 +278,18 @@ private fun HomeShell(
                 }
             }
         }
+    }
+
+    if (authOpen) {
+        AuthScreen(
+            initialSignUp = authStartsInSignUp,
+            onAuthenticated = {
+                authOpen = false
+                onSignedIn()
+            },
+            onCancel = { authOpen = false }
+        )
+        return
     }
 
     if (liveOpen) {
@@ -395,7 +420,15 @@ private fun HomeShell(
                         }
                         NavigationBarItem(
                             selected = destination == item,
-                            onClick = { destination = item },
+                            onClick = {
+                                if (item == AppDestination.CREATE && !isAuthenticated) {
+                                    requestSignUp()
+                                } else if (item == AppDestination.INBOX && !isAuthenticated) {
+                                    requestSignIn()
+                                } else {
+                                    destination = item
+                                }
+                            },
                             icon = {
                                 if (item == AppDestination.CREATE) {
                                     Surface(
@@ -443,6 +476,7 @@ private fun HomeShell(
         when (destination) {
             AppDestination.HOME -> VideoFeedScreen(
                 onCreatorSelected = { selectedCreator = it },
+                onRequireSignIn = requestSignIn,
                 onUseSound = { soundId ->
                     selectedSoundId = soundId
                     selectedSoundTitle = "Selected creator sound"
@@ -453,18 +487,34 @@ private fun HomeShell(
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
             AppDestination.CREATE -> Unit
-            AppDestination.INBOX -> InboxScreen(
-                onCreatorSelected = { selectedCreator = it },
-                onOpenLive = { streamId ->
-                    pendingLiveId = streamId
-                    liveOpen = true
-                }
-            )
-            AppDestination.PROFILE -> ProfileScreen(
-                onSignOut = requestSignOut,
-                onCreatorSelected = { selectedCreator = it },
-                onOpenSettings = { settingsOpen = true }
-            )
+            AppDestination.INBOX -> if (isAuthenticated) {
+                InboxScreen(
+                    onCreatorSelected = { selectedCreator = it },
+                    onOpenLive = { streamId ->
+                        pendingLiveId = streamId
+                        liveOpen = true
+                    }
+                )
+            } else {
+                GuestFeatureScreen(
+                    title = "Your inbox",
+                    description = "Sign in or create an account to message creators and manage your notifications.",
+                    onSignIn = requestSignIn,
+                    onCreateAccount = requestSignUp
+                )
+            }
+            AppDestination.PROFILE -> if (isAuthenticated) {
+                ProfileScreen(
+                    onSignOut = requestSignOut,
+                    onCreatorSelected = { selectedCreator = it },
+                    onOpenSettings = { settingsOpen = true }
+                )
+            } else {
+                GuestProfileScreen(
+                    onSignIn = requestSignIn,
+                    onCreateAccount = requestSignUp
+                )
+            }
         }
         signOutError?.let {
             Text(
@@ -474,6 +524,80 @@ private fun HomeShell(
             )
         }
         }
+    }
+}
+
+
+@Composable
+private fun GuestProfileScreen(
+    onSignIn: () -> Unit,
+    onCreateAccount: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+            .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            color = Color(0xFF171A18),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.PersonOutline,
+                    contentDescription = null,
+                    tint = Color(0xFFB65CFF),
+                    modifier = Modifier.size(54.dp)
+                )
+                Text("Your SephLoop profile", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Create an account or sign in to follow creators, post videos, save favourites and connect with your community. You can keep watching public videos without an account.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
+                    Text("Log in")
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onCreateAccount,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Create account") }
+                Text(
+                    "You can browse SephLoop as a guest.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestFeatureScreen(
+    title: String,
+    description: String,
+    onSignIn: () -> Unit,
+    onCreateAccount: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09)).padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(10.dp))
+        Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(22.dp))
+        Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("Log in") }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onCreateAccount, modifier = Modifier.fillMaxWidth()
+        ) { Text("Create account") }
     }
 }
 
