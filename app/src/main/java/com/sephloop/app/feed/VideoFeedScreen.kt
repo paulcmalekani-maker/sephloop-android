@@ -96,7 +96,11 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -> Unit = {}) {
+fun VideoFeedScreen(
+    onCreatorSelected: (Profile) -> Unit,
+    onUseSound: (String) -> Unit = {},
+    onRequireSignIn: () -> Unit
+) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var selectedMode by remember { mutableStateOf(FeedMode.FOR_YOU) }
@@ -122,7 +126,13 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -
                 val loadedProfile = runCatching {
                     userId?.let { ProfileRepository().getProfile(it) }
                 }.getOrNull()
-                val page = VideoFeedRepository().getFeed(selectedMode)
+                val repository = VideoFeedRepository()
+                val page = if (userId == null && selectedMode == FeedMode.FOR_YOU) {
+                    val publicVideos = repository.getPublicFeed(pageSize = 10)
+                    VideoFeedPage(mode = selectedMode.key, videos = publicVideos)
+                } else {
+                    repository.getFeed(selectedMode)
+                }
                 Pair(loadedProfile, page)
             }
             profile = result.first
@@ -212,7 +222,13 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -
                         modifier = Modifier.fillMaxSize(),
                         key = { page -> videos[page].id }
                     ) { page ->
-                        VideoFeedItem(video = videos[page], active = pagerState.currentPage == page, onCreatorSelected = onCreatorSelected, onUseSound = onUseSound)
+                        VideoFeedItem(
+                            video = videos[page],
+                            active = pagerState.currentPage == page,
+                            onCreatorSelected = onCreatorSelected,
+                            onUseSound = onUseSound,
+                            onRequireSignIn = onRequireSignIn
+                        )
                     }
                     Column(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -243,7 +259,14 @@ fun VideoFeedScreen(onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             FeedMode.entries.filter { it != FeedMode.PROFILE && it != FeedMode.SAVED }.forEach { mode ->
-                                TextButton(onClick = { if (selectedMode != mode) selectedMode = mode }) {
+                                TextButton(onClick = { if (selectedMode != mode) {
+                                        val signedIn = SupabaseClientProvider.client.auth.currentSessionOrNull() != null
+                                        if (!signedIn && mode != FeedMode.FOR_YOU && mode != FeedMode.TRENDING) {
+                                            onRequireSignIn()
+                                        } else {
+                                            selectedMode = mode
+                                        }
+                                    } }) {
                                     Text(
                                         mode.label,
                                         color = if (selectedMode == mode) Color.White else Color.LightGray,
@@ -284,7 +307,13 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Profile) -> Unit, onUseSound: (String) -> Unit) {
+private fun VideoFeedItem(
+    video: Video,
+    active: Boolean,
+    onCreatorSelected: (Profile) -> Unit,
+    onUseSound: (String) -> Unit,
+    onRequireSignIn: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -561,11 +590,15 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                         Text(creator.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
-                if (currentUserId != null && currentUserId != creator.id) {
+                if (currentUserId != creator.id) {
                     IconButton(
                         enabled = !followBusy,
                         onClick = {
-                            val userId = currentUserId ?: return@IconButton
+                            val userId = currentUserId
+                            if (userId == null) {
+                                onRequireSignIn()
+                                return@IconButton
+                            }
                             followBusy = true
                             scope.launch {
                                 try {
@@ -585,8 +618,12 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                     }
                 }
             }
-            IconButton(enabled = !actionBusy && currentUserId != null, onClick = {
-                val userId = currentUserId ?: return@IconButton
+            IconButton(enabled = !actionBusy, onClick = {
+                val userId = currentUserId
+                if (userId == null) {
+                    onRequireSignIn()
+                    return@IconButton
+                }
                 actionBusy = true
                 scope.launch {
                     try {
@@ -612,16 +649,24 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                 }
                 Text("Use sound", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
-            IconButton(enabled = !actionBusy && currentUserId != null, onClick = {
-                val userId = currentUserId ?: return@IconButton
+            IconButton(enabled = !actionBusy, onClick = {
+                val userId = currentUserId
+                if (userId == null) {
+                    onRequireSignIn()
+                    return@IconButton
+                }
                 actionBusy = true
                 scope.launch {
                     try { bookmarked = repository.toggleBookmark(video.id, userId) }
                     catch (_: Exception) { } finally { actionBusy = false }
                 }
             }) { Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Save", tint = Color.White) }
-            IconButton(enabled = currentUserId != null, onClick = {
-                val userId = currentUserId ?: return@IconButton
+            IconButton(onClick = {
+                val userId = currentUserId
+                if (userId == null) {
+                    onRequireSignIn()
+                    return@IconButton
+                }
                 scope.launch {
                     try {
                         CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
@@ -638,8 +683,12 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                 runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
             }) { Icon(Icons.Outlined.Share, "Share", tint = Color.White) }
             IconButton(
-                enabled = currentUserId != null && !downloadBusy,
+                enabled = !downloadBusy,
                 onClick = {
+                    if (currentUserId == null) {
+                        onRequireSignIn()
+                        return@IconButton
+                    }
                     if (downloadBusy) return@IconButton
                     downloadBusy = true
                     downloadMessage = null
@@ -747,7 +796,10 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                TextButton(onClick = { replyToComment = comment }) { Text("Reply") }
+                                TextButton(onClick = {
+                                    if (currentUserId == null) onRequireSignIn()
+                                    else replyToComment = comment
+                                }) { Text("Reply") }
                             }
                             Text(comment.body, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -773,7 +825,7 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                     value = commentText,
                     onValueChange = { commentText = it; commentError = null },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    label = { Text("Add a comment…") },
+                    label = { Text(if (currentUserId == null) "Sign in to add a comment" else "Add a comment…") },
                     minLines = 1,
                     maxLines = 3
                 )
@@ -787,9 +839,13 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                         enabled = !commentsLoading
                     ) { Text("Close") }
                     Button(
-                        enabled = commentText.isNotBlank() && !commentsLoading && currentUserId != null,
+                        enabled = !commentsLoading && (currentUserId == null || commentText.isNotBlank()),
                         onClick = {
-                            val userId = currentUserId ?: return@Button
+                            val userId = currentUserId
+                            if (userId == null) {
+                                onRequireSignIn()
+                                return@Button
+                            }
                             commentsLoading = true
                             commentError = null
                             scope.launch {
