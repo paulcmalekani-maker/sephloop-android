@@ -10,6 +10,8 @@ data class VideoUploadTicket(
     val videoId: String,
     val uploadUrl: String,
     val contentType: String,
+    val watermarkedUploadUrl: String,
+    val thumbnailUploadUrl: String,
     val coverUploadUrl: String? = null
 )
 
@@ -20,13 +22,17 @@ class VideoUploadRepository {
         video: SelectedVideo,
         caption: String,
         visibility: String,
-        soundId: String? = null
+        soundId: String? = null,
+        watermarkedSizeBytes: Long,
+        thumbnailSizeBytes: Long
     ): VideoUploadTicket {
         val payload = buildJsonObject {
             put("action", "create_upload")
             put("file_size_bytes", video.sizeBytes)
             put("mime_type", video.mimeType)
             put("duration_seconds", video.durationMs / 1000.0)
+            put("watermarked_size_bytes", watermarkedSizeBytes)
+            put("thumbnail_size_bytes", thumbnailSizeBytes)
             put("visibility", visibility)
             put("caption", caption)
             if (!soundId.isNullOrBlank()) put("sound_id", soundId)
@@ -37,11 +43,15 @@ class VideoUploadRepository {
             ?: throw IllegalStateException("The upload service did not return a video ID.")
         val uploadUrl = response["upload_url"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalStateException("The upload service did not return an upload URL.")
+        val watermarkedUploadUrl = response["watermarked_upload_url"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service did not return a watermarked download URL.")
+        val thumbnailUploadUrl = response["thumbnail_upload_url"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The upload service did not return a thumbnail URL.")
         val coverUploadUrl = response["cover_upload_url"]?.jsonPrimitive?.contentOrNull
         if (video.coverUri != null && coverUploadUrl.isNullOrBlank()) {
             throw IllegalStateException("The upload service did not return a cover upload URL.")
         }
-        return VideoUploadTicket(videoId, uploadUrl, video.mimeType, coverUploadUrl)
+        return VideoUploadTicket(videoId, uploadUrl, video.mimeType, watermarkedUploadUrl, thumbnailUploadUrl, coverUploadUrl)
     }
 
     suspend fun completeUpload(videoId: String) {
@@ -53,8 +63,8 @@ class VideoUploadRepository {
             }
         )
         val status = response["status"]?.jsonPrimitive?.contentOrNull
-        if (status != "processing") {
-            throw IllegalStateException("The server did not accept the uploaded video for processing.")
+        if (status != "published") {
+            throw IllegalStateException("The server did not confirm that all video files were verified and published.")
         }
     }
     suspend fun deleteVideo(videoId: String) {
