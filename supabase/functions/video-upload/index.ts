@@ -485,6 +485,81 @@ Deno.serve(async (request) => {
       return json(200, { video_id: videoId, deleted: true });
     }
 
+    if (action === "download_url") {
+      const videoId = String(body.video_id ?? "");
+      if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
+      const { data: video, error: selectError } = await supabase
+        .from("videos")
+        .select("id,user_id,visibility,status,storage_account_id")
+        .eq("id", videoId)
+        .maybeSingle();
+      if (selectError || !video) return json(404, { error: "video_not_found" });
+      if (video.user_id !== userData.user.id && video.visibility !== "public") {
+        if (video.visibility !== "followers") return json(403, { error: "video_access_denied" });
+        const { data: follow, error: followError } = await supabase
+          .from("follows")
+          .select("follower_id")
+          .eq("follower_id", userData.user.id)
+          .eq("following_id", video.user_id)
+          .maybeSingle();
+        if (followError || !follow) return json(403, { error: "video_access_denied" });
+      }
+      if (video.status !== "published") return json(409, { error: "video_not_ready" });
+      if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
+
+      const { data: asset, error: assetError } = await admin
+        .from("video_download_assets")
+        .select("storage_account_id,object_key,status,size_bytes,creator_username,content_type")
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (assetError) throw assetError;
+      if (!asset || asset.status !== "ready") {
+        return json(409, { error: "download_not_ready", message: "The watermarked download is still being prepared." });
+      }
+
+      const expectedKey = `videos/${video.user_id}/${video.id}/download-watermarked.mp4`;
+      const username = String(asset.creator_username ?? "").replace(/^@/, "");
+      if (asset.storage_account_id !== video.storage_account_id ||
+          asset.object_key !== expectedKey ||
+          asset.content_type !== "video/mp4" ||
+          !Number.isSafeInteger(Number(asset.size_bytes)) ||
+          Number(asset.size_bytes) <= 0 ||
+          !/^[A-Za-z0-9._-]{1,30}$/.test(username)) {
+        return json(503, { error: "download_asset_invalid" });
+      }
+
+      const storage = await getStorageConnection(admin, video.storage_account_id);
+      let objectInfo: HeadObjectCommandOutput;
+      try {
+        objectInfo = await storage.client.send(
+          new HeadObjectCommand({ Bucket: storage.bucket, Key: asset.object_key }),
+        );
+      } catch {
+        return json(409, { error: "download_asset_missing" });
+      }
+      if (Number(objectInfo.ContentLength) !== Number(asset.size_bytes) ||
+          (objectInfo.ContentType ?? "").toLowerCase() !== "video/mp4") {
+        return json(409, { error: "download_asset_unverified" });
+      }
+
+      const downloadUrl = await getSignedUrl(
+        storage.client,
+        new GetObjectCommand({
+          Bucket: storage.bucket,
+          Key: asset.object_key,
+          ResponseContentType: "video/mp4",
+          ResponseContentDisposition: `attachment; filename="SephLoop-${username}.mp4"`,
+        }),
+        { expiresIn: 300 },
+      );
+      return json(200, {
+        video_id: videoId,
+        download_url: downloadUrl,
+        file_name: `SephLoop-${username}.mp4`,
+        expires_in: 300,
+      });
+    }
+
     if (action === "playback_url") {
       const videoId = String(body.video_id ?? "");
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
