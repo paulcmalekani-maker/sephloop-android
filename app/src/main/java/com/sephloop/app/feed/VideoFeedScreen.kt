@@ -1144,11 +1144,11 @@ private fun VideoFeedItem(
                                 try {
                                     val repository = VideoDownloadRepository()
                                     var downloadUrl: String? = null
-                                    repeat(90) {
+                                    for (attempt in 0 until 90) {
                                         downloadUrl = withContext(Dispatchers.IO) {
                                             repository.getDownloadUrl(video.id)
                                         }
-                                        if (downloadUrl != null) return@repeat
+                                        if (downloadUrl != null) break
                                         delay(3000)
                                     }
                                     val readyUrl = downloadUrl
