@@ -551,8 +551,19 @@ fun CommentSectionSheet(
         AlertDialog(
             onDismissRequest = { commentToDelete = null },
             containerColor = SephLoopColors.DarkSurface,
-            title = { Text("Delete comment?", color = SephLoopColors.OnMedia) },
-            text = { Text("Your comment will be removed from the conversation.", color = SephLoopColors.OnMediaMuted) },
+            title = {
+                Text(
+                    if (target.userId == currentUserId) "Delete comment?" else "Remove comment?",
+                    color = SephLoopColors.OnMedia
+                )
+            },
+            text = {
+                Text(
+                    if (target.userId == currentUserId) "Your comment will be removed from the conversation."
+                    else "This comment will be removed from your video.",
+                    color = SephLoopColors.OnMediaMuted
+                )
+            },
             confirmButton = {
                 TextButton(
                     enabled = !actionBusy,
@@ -574,7 +585,12 @@ fun CommentSectionSheet(
                             }
                         }
                     }
-                ) { Text("Delete", color = SephLoopColors.Secondary) }
+                ) {
+                    Text(
+                        if (target.userId == currentUserId) "Delete" else "Remove",
+                        color = SephLoopColors.Secondary
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { commentToDelete = null }) {
