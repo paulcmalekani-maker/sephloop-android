@@ -571,18 +571,21 @@ Deno.serve(async (request) => {
 
       const { data: asset, error: assetError } = await admin
         .from("video_download_assets")
-        .select("storage_account_id,object_key,status,size_bytes,creator_username,content_type")
+        .select("storage_account_id,object_key,status,size_bytes,creator_username,content_type,attempt_count")
         .eq("video_id", videoId)
         .maybeSingle();
       if (assetError) throw assetError;
       if (asset?.status === "failed") {
-        return json(503, {
+        const retryable = Number(asset.attempt_count ?? 0) < 8;
+        return json(200, {
           video_id: videoId,
           ready: false,
-          status: "failed",
+          status: retryable ? "processing" : "failed",
           error: "download_asset_failed",
-          message: "The watermarked download could not be prepared yet. The server will retry it.",
-          retryable: true,
+          message: retryable
+            ? "The watermarked download is being retried."
+            : "The watermarked download could not be prepared after several attempts.",
+          retryable,
           retry_after_seconds: 30,
         });
       }
