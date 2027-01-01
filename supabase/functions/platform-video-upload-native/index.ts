@@ -179,7 +179,7 @@ Deno.serve(async (request) => {
       const expectedSize = Number(video.file_size_bytes), actualSize = Number(info.contentLength);
       const actualName = String(info.fileName ?? "");
       const actualMime = String(info.contentType ?? "").toLowerCase();
-      if (actualName !== video.storage_key || actualSize !== expectedSize || actualMime !== String(video.mime_type).toLowerCase()) {
+      if (info.action !== "upload" || info.bucketId !== b2.bucketId || actualName !== video.storage_key || actualSize !== expectedSize || actualMime !== String(video.mime_type).toLowerCase()) {
         await admin.from("videos").update({ status: "failed", processing_error: "Native B2 upload did not match the expected file metadata." }).eq("id", videoId);
         return json(400, { error: "uploaded_file_mismatch", received_name_matches: actualName === video.storage_key, received_size_matches: actualSize === expectedSize, received_type_matches: actualMime === String(video.mime_type).toLowerCase() });
       }
