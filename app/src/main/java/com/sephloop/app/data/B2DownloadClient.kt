@@ -51,9 +51,6 @@ class B2DownloadClient {
                 val details = runCatching {
                     connection.errorStream?.bufferedReader()?.use { it.readText().take(1000) }
                 }.getOrNull().orEmpty()
-                val details = runCatching {
-                    connection.errorStream?.bufferedReader()?.use { it.readText().take(1000) }
-                }.getOrNull().orEmpty()
                 throw DownloadHttpException(responseCode).also {
                     if (details.isNotBlank()) it.addSuppressed(IOException(details))
                 }
