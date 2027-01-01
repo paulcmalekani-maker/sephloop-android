@@ -521,7 +521,8 @@ private fun HomeShell(
                         destination = AppDestination.CREATE
                     }
                 },
-                onOpenDiscover = { destination = AppDestination.DISCOVER }
+                onOpenDiscover = { destination = AppDestination.DISCOVER },
+                onOpenLive = { liveOpen = true }
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
             AppDestination.CREATE -> Unit
