@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
@@ -115,6 +116,18 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
         }
     }
 
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = SephLoopColors.Primary,
+            onPrimary = Color.White,
+            background = Color.White,
+            onBackground = Color(0xFF161823),
+            surface = Color.White,
+            onSurface = Color(0xFF161823),
+            secondary = SephLoopColors.Primary,
+            onSecondary = Color.White
+        )
+    ) {
     Column(
         modifier = Modifier.fillMaxSize().background(Color.White),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -273,6 +286,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 onCreatorSelected(creator)
             }
         )
+    }
     }
 }
 
