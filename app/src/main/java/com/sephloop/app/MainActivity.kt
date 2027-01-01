@@ -612,29 +612,29 @@ private fun HomeShell(
                             ) {
                                 if (item == AppDestination.CREATE) {
                                     Box(
-                                        modifier = Modifier.size(width = 56.dp, height = 40.dp),
+                                        modifier = Modifier.size(width = 64.dp, height = 48.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(
-                                            Modifier.size(width = 56.dp, height = 36.dp)
-                                                .offset(x = 4.dp)
-                                                .background(SephLoopColors.Secondary, androidx.compose.foundation.shape.RoundedCornerShape(11.dp))
+                                            Modifier.size(width = 64.dp, height = 42.dp)
+                                                .offset(x = 6.dp)
+                                                .background(SephLoopColors.Secondary, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                                         )
                                         Box(
-                                            Modifier.size(width = 56.dp, height = 36.dp)
-                                                .offset(x = (-4).dp)
-                                                .background(SephLoopColors.Primary, androidx.compose.foundation.shape.RoundedCornerShape(11.dp))
+                                            Modifier.size(width = 64.dp, height = 42.dp)
+                                                .offset(x = (-6).dp)
+                                                .background(SephLoopColors.Primary, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                                         )
                                         Box(
-                                            Modifier.size(width = 56.dp, height = 36.dp)
-                                                .background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(11.dp)),
+                                            Modifier.size(width = 64.dp, height = 42.dp)
+                                                .background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = icon,
                                                 contentDescription = "Create",
                                                 tint = Color.Black,
-                                                modifier = Modifier.size(29.dp)
+                                                modifier = Modifier.size(32.dp)
                                             )
                                         }
                                     }
