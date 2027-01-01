@@ -153,12 +153,17 @@ fun VideoSelectionScreen(
 internal fun inspectVideo(context: Context, uri: Uri): SelectedVideo {
     val resolver = context.contentResolver
     val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
-    val mime = resolver.getType(uri)?.lowercase() ?: when (extension) {
+    val mimeFromExtension = when (extension) {
         "mp4" -> "video/mp4"
         "mov" -> "video/quicktime"
         "webm" -> "video/webm"
         else -> null
-    } ?: throw IOException("This file does not have a recognised video type.")
+    }
+    val supportedMimes = setOf("video/mp4", "video/quicktime", "video/webm")
+    val mime = resolver.getType(uri)?.lowercase()
+        ?.takeIf { it in supportedMimes }
+        ?: mimeFromExtension
+        ?: throw IOException("This file does not have a recognised video type.")
     if (mime !in setOf("video/mp4", "video/quicktime", "video/webm")) {
         throw IOException("Choose an MP4, MOV or WebM video.")
     }
