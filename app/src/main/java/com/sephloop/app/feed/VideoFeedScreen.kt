@@ -1,4 +1,7 @@
 package com.sephloop.app.feed
+
+import android.Manifest
+import android.content.pm.PackageManager
 import io.github.jan.supabase.auth.auth
 
 import android.net.Uri
@@ -29,6 +32,9 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.Icons
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -406,6 +412,93 @@ private fun VideoFeedItem(
     var showComments by remember(video.id) { mutableStateOf(false) }
     var showShareSheet by remember(video.id) { mutableStateOf(false) }
     var commentingProfile by remember(video.id) { mutableStateOf<Profile?>(null) }
+
+    fun startVideoDownload() {
+        if (downloadBusy) return
+        downloadBusy = true
+        showShareSheet = false
+        downloadStage = "preparing"
+        downloadProgress = 0f
+        downloadMessage = null
+        scope.launch {
+            try {
+                val repository = VideoDownloadRepository()
+                var downloadUrl: String? = null
+                for (attempt in 0 until 120) {
+                    downloadUrl = withContext(Dispatchers.IO) {
+                        repository.getDownloadUrl(video.id)
+                    }
+                    if (downloadUrl != null) break
+                    delay(3000)
+                }
+                val readyUrl = downloadUrl
+                    ?: throw IllegalStateException("Your video is still being prepared. Please try again in a little while.")
+                downloadStage = "saving"
+                withContext(Dispatchers.IO) {
+                    val resolver = context.contentResolver
+                    val values = ContentValues().apply {
+                        put(MediaStore.Video.Media.DISPLAY_NAME, "SephLoop-${video.id}.mp4")
+                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SephLoop")
+                            put(MediaStore.Video.Media.IS_PENDING, 1)
+                        }
+                    }
+                    val savedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Unable to create a gallery video entry.")
+                    try {
+                        val output = resolver.openOutputStream(savedUri, "w")
+                            ?: throw IllegalStateException("Unable to open the gallery video file.")
+                        output.use { destination ->
+                            B2DownloadClient().download(readyUrl, destination) { downloaded, total ->
+                                if (total > 0L) {
+                                    scope.launch(Dispatchers.Main) {
+                                        downloadProgress = (downloaded.toFloat() / total.toFloat())
+                                            .coerceIn(0f, 1f)
+                                    }
+                                }
+                            }
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val completed = ContentValues().apply {
+                                put(MediaStore.Video.Media.IS_PENDING, 0)
+                            }
+                            val rowsUpdated = resolver.update(savedUri, completed, null, null)
+                            if (rowsUpdated != 1) {
+                                throw IllegalStateException("The video could not be saved to your gallery.")
+                            }
+                        }
+                    } catch (exception: Exception) {
+                        resolver.delete(savedUri, null, null)
+                        throw exception
+                    }
+                }
+                downloadProgress = 1f
+                downloadStage = "saved"
+                downloadMessage = null
+            } catch (exception: kotlinx.coroutines.CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                downloadStage = "error"
+                downloadMessage = exception.message?.takeIf { it.isNotBlank() }
+                    ?: "The watermarked download could not be saved."
+            } finally {
+                downloadBusy = false
+                showShareSheet = false
+            }
+        }
+    }
+
+    val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVideoDownload()
+        } else {
+            downloadStage = "error"
+            downloadMessage = "Allow storage access to save videos on this Android version."
+        }
+    }
 
     LaunchedEffect(video.id) {
         try {
@@ -906,77 +999,15 @@ private fun VideoFeedItem(
                                 onRequireSignIn()
                                 return@IconButton
                             }
-                            downloadBusy = true
-                            showShareSheet = false
-                            downloadStage = "preparing"
-                            downloadProgress = 0f
-                            downloadMessage = null
-                            scope.launch {
-                                try {
-                                    val repository = VideoDownloadRepository()
-                                    var downloadUrl: String? = null
-                                    for (attempt in 0 until 120) {
-                                        downloadUrl = withContext(Dispatchers.IO) {
-                                            repository.getDownloadUrl(video.id)
-                                        }
-                                        if (downloadUrl != null) break
-                                        delay(3000)
-                                    }
-                                    val readyUrl = downloadUrl
-                                        ?: throw IllegalStateException("Your video is still being prepared. Please try again in a little while.")
-                                    downloadStage = "saving"
-                                    withContext(Dispatchers.IO) {
-                                        val resolver = context.contentResolver
-                                        val values = ContentValues().apply {
-                                            put(MediaStore.Video.Media.DISPLAY_NAME, "SephLoop-${video.id}.mp4")
-                                            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SephLoop")
-                                                put(MediaStore.Video.Media.IS_PENDING, 1)
-                                            }
-                                        }
-                                        val savedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                                            ?: throw IllegalStateException("Unable to create a gallery video entry.")
-                                        try {
-                                            val output = resolver.openOutputStream(savedUri, "w")
-                                                ?: throw IllegalStateException("Unable to open the gallery video file.")
-                                            output.use { destination ->
-                                                B2DownloadClient().download(readyUrl, destination) { downloaded, total ->
-                                                    if (total > 0L) {
-                                                        scope.launch(Dispatchers.Main) {
-                                                            downloadProgress = (downloaded.toFloat() / total.toFloat())
-                                                                .coerceIn(0f, 1f)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                val completed = ContentValues().apply {
-                                                    put(MediaStore.Video.Media.IS_PENDING, 0)
-                                                }
-                                                val rowsUpdated = resolver.update(savedUri, completed, null, null)
-                                                if (rowsUpdated != 1) {
-                                                    throw IllegalStateException("The video could not be saved to your gallery.")
-                                                }
-                                            }
-                                        } catch (exception: Exception) {
-                                            resolver.delete(savedUri, null, null)
-                                            throw exception
-                                        }
-                                    }
-                                    downloadProgress = 1f
-                                    downloadStage = "saved"
-                                    downloadMessage = null
-                                } catch (exception: kotlinx.coroutines.CancellationException) {
-                                    throw exception
-                                } catch (exception: Exception) {
-                                    downloadStage = "error"
-                                    downloadMessage = exception.message?.takeIf { it.isNotBlank() }
-                                        ?: "The watermarked download could not be saved."
-                                } finally {
-                                    downloadBusy = false
-                                    showShareSheet = false
-                                }
+                            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else {
+                                startVideoDownload()
                             }
                         }) {
                             if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
