@@ -94,7 +94,15 @@ try {
         } | ConvertTo-Json -Depth 5
 
         Write-Host "Requesting secure upload link..."
-        $UploadInfo = Invoke-RestMethod -Uri $FunctionUrl -Method Post -Headers $Headers -ContentType "application/json" -Body $CreateBody
+        try {
+            $UploadInfo = Invoke-RestMethod -Uri $FunctionUrl -Method Post -Headers $Headers -ContentType "application/json" -Body $CreateBody
+        } catch {
+            $ServerMessage = $_.ErrorDetails.Message
+            if ([string]::IsNullOrWhiteSpace($ServerMessage)) { $ServerMessage = $_.Exception.Message }
+            Write-Host "Upload-link request failed:" -ForegroundColor Red
+            Write-Host $ServerMessage -ForegroundColor Yellow
+            throw "Stopped before uploading $($File.Name). No video file was sent."
+        }
 
         if (-not $UploadInfo.upload_url -or -not $UploadInfo.video_id) {
             throw "The server did not return an upload link for $($File.Name)."
