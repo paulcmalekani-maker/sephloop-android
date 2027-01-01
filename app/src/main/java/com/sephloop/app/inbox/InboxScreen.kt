@@ -1,4 +1,5 @@
 package com.sephloop.app.inbox
+import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.realtime.channel
@@ -54,7 +55,7 @@ import java.time.Instant
 
 private val InboxBg = Color(0xFF000000)
 private val InboxCard = Color(0xFF151916)
-private val InboxAccent = Color(0xFFFE2C55)
+private val InboxAccent = SephLoopColors.Primary
 private val InboxMuted = Color(0xFF9A9F9B)
 
 @Composable
