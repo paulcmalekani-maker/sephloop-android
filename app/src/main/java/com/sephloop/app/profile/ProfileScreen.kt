@@ -66,6 +66,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FollowRequest
+import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
@@ -150,12 +151,23 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         val id = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             ?: throw IllegalStateException("Sign in to view your profile.")
         userId = id
+        OfflineCache.readProfile(id)?.let { cached ->
+            profile = cached
+            displayName = cached.displayName.orEmpty()
+            username = cached.username
+            bio = cached.bio.orEmpty()
+            avatarUrl = cached.avatarUrl.orEmpty()
+            coverUrl = cached.coverUrl.orEmpty()
+            isPrivate = cached.isPrivate
+        }
+        videos = OfflineCache.readProfileVideos(id)
 
         // The profile header is the anchor. Other sections load independently so
         // one unavailable feature cannot hide the rest of the profile.
         val loaded = ProfileRepository().getProfile(id)
             ?: throw IllegalStateException("Your profile is not available right now.")
         profile = loaded
+        OfflineCache.saveProfile(loaded)
         displayName = loaded.displayName.orEmpty()
         username = loaded.username
         bio = loaded.bio.orEmpty()
@@ -163,7 +175,10 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         coverUrl = loaded.coverUrl.orEmpty()
         isPrivate = loaded.isPrivate
 
-        runCatching { creatorRepo.loadVideos(id) }.onSuccess { videos = it }
+        runCatching { creatorRepo.loadVideos(id) }.onSuccess {
+            videos = it
+            OfflineCache.saveProfileVideos(id, it)
+        }
         runCatching { creatorRepo.loadPlaylists(id) }.onSuccess { playlists = it }
         runCatching { creatorRepo.loadHighlights(id) }.onSuccess { highlights = it }
         runCatching { creatorRepo.loadActiveStories(id) }.onSuccess { activeStories = it }
