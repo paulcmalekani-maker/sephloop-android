@@ -2,7 +2,11 @@ package com.sephloop.app.upload
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -35,10 +39,15 @@ class B2PresignedUploadClient {
             requestMethod = "PUT"
             doOutput = true
             connectTimeout = 30_000
-            readTimeout = 0
+            readTimeout = 120_000
+            useCaches = false
             instanceFollowRedirects = false
             setFixedLengthStreamingMode(expectedSizeBytes)
             setRequestProperty("Content-Type", contentType)
+        }
+        val coroutineContext = currentCoroutineContext()
+        coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) connection.disconnect()
         }
 
         try {
@@ -50,6 +59,7 @@ class B2PresignedUploadClient {
                     var sent = 0L
                     var lastReported = 0L
                     while (true) {
+                        coroutineContext.ensureActive()
                         val count = source.read(buffer)
                         if (count < 0) break
                         destination.write(buffer, 0, count)
