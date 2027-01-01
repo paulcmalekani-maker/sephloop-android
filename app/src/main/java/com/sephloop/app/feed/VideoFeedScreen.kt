@@ -941,12 +941,14 @@ private fun VideoFeedItem(
             ) {
                 Icon(Icons.Filled.Forward, "Share", tint = Color.White, modifier = Modifier.size(35.dp))
             }
-            Box(
-                modifier = Modifier.size(52.dp).clip(CircleShape)
-                    .background(Color(0xFF292929)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = Color.White, modifier = Modifier.size(28.dp))
+            if (video.mediaType == "video") {
+                Box(
+                    modifier = Modifier.size(52.dp).clip(CircleShape)
+                        .background(Color(0xFF292929)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
             }
         }
     }
