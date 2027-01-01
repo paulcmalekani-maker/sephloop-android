@@ -401,7 +401,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                     OutlinedButton(
                         onClick = { showQr = true },
                         shape = RoundedCornerShape(7.dp),
-                        border = BorderStroke(1.dp, Color(0xFFE0E0E4)),
+                        border = BorderStroke(1.dp, SephLoopColors.Border),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileText)
                     ) { Icon(Icons.Outlined.QrCode2, "QR code") }
                 }
@@ -574,7 +574,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                     }
                 }
-                Divider(color = Color(0xFFEAEAEA))
+                Divider(color = SephLoopColors.Border)
 
                 if (visibleVideos.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
