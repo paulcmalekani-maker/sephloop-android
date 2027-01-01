@@ -22,7 +22,6 @@ import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.TimeUnit
 
 class PostUploadWorker(
@@ -82,9 +81,7 @@ class PostUploadWorker(
                 expectedSizeBytes = media.sizeBytes
             ) { sent, total ->
                 val percent = ((sent.toDouble() / total.coerceAtLeast(1L)) * 100).toInt().coerceIn(0, 100)
-                runBlocking {
-                    setProgress(Data.Builder().putInt(KEY_PROGRESS, percent).build())
-                }
+                setProgressAsync(Data.Builder().putInt(KEY_PROGRESS, percent).build())
             }
             repository.completeUpload(ticket.videoId)
             prefs.edit().remove(ticketKey).apply()
