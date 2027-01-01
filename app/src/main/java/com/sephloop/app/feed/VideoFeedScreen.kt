@@ -357,6 +357,7 @@ private fun VideoFeedItem(
     var commentText by remember(video.id) { mutableStateOf("") }
     var replyToComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentingProfile by remember(video.id) { mutableStateOf<Profile?>(null) }
     var commentAuthors by remember(video.id) { mutableStateOf<Map<String, Profile>>(emptyMap()) }
 
     LaunchedEffect(comments) {
@@ -376,6 +377,7 @@ private fun VideoFeedItem(
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
             if (userId != null) {
+                commentingProfile = runCatching { ProfileRepository().getProfile(userId) }.getOrNull()
                 liked = repository.isLiked(video.id, userId)
                 bookmarked = repository.isBookmarked(video.id, userId)
                 reposted = CreatorProfileRepository().isReposted(userId, video.id)
@@ -910,26 +912,51 @@ private fun VideoFeedItem(
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = commentText,
-                    onValueChange = { commentText = it; commentError = null },
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color(0xFF161823),
-                        unfocusedTextColor = Color(0xFF161823),
-                        focusedBorderColor = Color(0xFFE5E5E5),
-                        unfocusedBorderColor = Color(0xFFE5E5E5),
-                        focusedContainerColor = Color(0xFFF4F4F4),
-                        unfocusedContainerColor = Color(0xFFF4F4F4),
-                        focusedLabelColor = Color(0xFF777777),
-                        unfocusedLabelColor = Color(0xFF777777)
-                    ),
-                    label = { Text(if (currentUserId == null) "Sign in to add a comment" else "Add a comment…") },
-                    enabled = currentUserId != null,
-                    minLines = 1,
-                    maxLines = 3
-                )
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFE8E8E8)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!commentingProfile?.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = commentingProfile?.avatarUrl,
+                                contentDescription = "Your profile photo",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                (commentingProfile?.username?.firstOrNull() ?: 'U').uppercase(),
+                                color = Color(0xFF555555),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = commentText,
+                        onValueChange = { commentText = it; commentError = null },
+                        modifier = Modifier.weight(1f),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFF161823),
+                            unfocusedTextColor = Color(0xFF161823),
+                            focusedBorderColor = Color(0xFFE5E5E5),
+                            unfocusedBorderColor = Color(0xFFE5E5E5),
+                            focusedContainerColor = Color(0xFFF4F4F4),
+                            unfocusedContainerColor = Color(0xFFF4F4F4),
+                            focusedLabelColor = Color(0xFF777777),
+                            unfocusedLabelColor = Color(0xFF777777)
+                        ),
+                        label = { Text(if (currentUserId == null) "Sign in to comment" else "Add a comment…") },
+                        enabled = currentUserId != null,
+                        minLines = 1,
+                        maxLines = 2
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.End,
