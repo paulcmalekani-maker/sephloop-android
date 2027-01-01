@@ -1,5 +1,6 @@
 package com.sephloop.app.upload
 
+import com.sephloop.app.ui.SephLoopColors
 import android.Manifest
 import android.content.Context
 import android.media.MediaMetadataRetriever
@@ -67,8 +68,8 @@ import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
 
-private val StudioBlack = Color(0xFF08090B)
-private val StudioAccent = Color(0xFFFF3158)
+private val StudioBlack = SephLoopColors.Black
+private val StudioAccent = SephLoopColors.Primary
 
 /**
  * Camera-first Create experience. Camera capture and gallery import both produce the
