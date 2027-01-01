@@ -81,6 +81,7 @@ jobs:
           deno check supabase/functions/_shared/b2-storage.ts
           deno check supabase/functions/_shared/live-push.ts
           deno check supabase/functions/video-upload/index.ts
+          deno check supabase/functions/video-upload-v2/index.ts
           deno check supabase/functions/video-feed/index.ts
           deno check supabase/functions/sound-library/index.ts
           deno check supabase/functions/live-streams/index.ts
