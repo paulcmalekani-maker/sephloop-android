@@ -1,4 +1,5 @@
 package com.sephloop.app.settings
+import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.auth
 
 import android.content.Context
@@ -30,7 +31,7 @@ private val Bg = Color(0xFF000000)
 private val Panel = Color(0xFF151815)
 private val Ink = Color(0xFFF5F5F5)
 private val Muted = Color(0xFF9A9F9B)
-private val Accent = Color(0xFFFE2C55)
+private val Accent = SephLoopColors.Primary
 
 private enum class SettingsPage(val title: String) {
     HOME("Settings and privacy"), ACCOUNT("Account"), PRIVACY("Privacy"),
