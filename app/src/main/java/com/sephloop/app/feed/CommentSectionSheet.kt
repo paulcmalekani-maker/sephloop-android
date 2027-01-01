@@ -174,7 +174,7 @@ fun CommentSectionSheet(
             ) {
                 Spacer(Modifier.width(44.dp))
                 Text(
-                    "Comments · $commentCount",
+                    "Comments ($commentCount)",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -434,8 +434,10 @@ fun CommentSectionSheet(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)
+                    .clip(RoundedCornerShape(28.dp)).background(SephLoopColors.ElevatedSurface)
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -471,10 +473,10 @@ fun CommentSectionSheet(
                         focusedTextColor = SephLoopColors.OnMedia,
                         unfocusedTextColor = SephLoopColors.OnMedia,
                         cursorColor = SephLoopColors.PrimarySoft,
-                        focusedBorderColor = SephLoopColors.Primary,
-                        unfocusedBorderColor = SephLoopColors.Border,
-                        focusedContainerColor = SephLoopColors.ElevatedSurface,
-                        unfocusedContainerColor = SephLoopColors.ElevatedSurface,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
                         focusedPlaceholderColor = SephLoopColors.LightMuted,
                         unfocusedPlaceholderColor = SephLoopColors.LightMuted
                     ),
