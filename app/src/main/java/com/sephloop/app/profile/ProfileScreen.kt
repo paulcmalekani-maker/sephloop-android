@@ -570,7 +570,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                     }
                 }
-                Divider(color = Color(0xFF292D2A))
+                Divider(color = Color(0xFFEAEAEA))
 
                 if (visibleVideos.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
@@ -961,7 +961,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
 
 @Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    if (label != "Following") Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFF3A3F3B))); Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    if (label != "Following") Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFEAEAEA))); Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = ProfileText, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleLarge)
