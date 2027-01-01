@@ -160,7 +160,10 @@ fun VideoFeedScreen(
     // SimpleCache opens and indexes files. Build it away from the UI thread.
     LaunchedEffect(context) {
         publicMediaDataSourceFactory = withContext(Dispatchers.IO) {
-            VideoMediaCache.dataSourceFactory(context)
+            runCatching { VideoMediaCache.dataSourceFactory(context) }
+                .getOrElse {
+                    DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
+                }
         }
     }
 
