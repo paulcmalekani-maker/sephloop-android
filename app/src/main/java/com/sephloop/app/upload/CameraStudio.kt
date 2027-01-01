@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.Stop
@@ -275,7 +276,7 @@ fun CameraStudioScreen(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("♫", color = Color.White, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Text(selectedSoundTitle ?: "Add sound", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -378,10 +379,7 @@ fun CameraStudioScreen(
                     ) { Text(if (recordingNow) "Done" else "Next") }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Text("Camera", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Templates", color = Color.White.copy(alpha = 0.68f))
-                }
+                Text("Camera", color = Color.White, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
                 Text(
                     "Tap to record · tap again to stop",
