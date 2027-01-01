@@ -209,7 +209,7 @@ fun CommentSectionSheet(
                     }
                 }
 
-                if (!commentsLoading && comments.isEmpty() && commentError == null) {
+                if (!commentsLoading && comments.isEmpty() && loadError == null) {
                     Text(
                         "Be the first to comment.",
                         color = SephLoopColors.OnMediaMuted,
