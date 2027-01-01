@@ -269,7 +269,7 @@ Deno.serve(async (request) => {
 
       const { data: downloadAsset, error: assetError } = await admin
         .from("video_download_assets")
-        .select("object_key,size_bytes,creator_username")
+        .select("object_key,size_bytes,creator_username,status")
         .eq("video_id", videoId)
         .in("status", ["pending", "ready"])
         .maybeSingle();
