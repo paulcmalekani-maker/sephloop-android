@@ -148,10 +148,13 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
 
     suspend fun loadAll() {
         val id = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
-            ?: throw IllegalStateException("Your session has expired. Please sign in again.")
+            ?: throw IllegalStateException("Sign in to view your profile.")
         userId = id
+
+        // The profile header is the anchor. Other sections load independently so
+        // one unavailable feature cannot hide the rest of the profile.
         val loaded = ProfileRepository().getProfile(id)
-            ?: throw IllegalStateException("Your creator profile could not be found.")
+            ?: throw IllegalStateException("Your profile is not available right now.")
         profile = loaded
         displayName = loaded.displayName.orEmpty()
         username = loaded.username
@@ -159,23 +162,30 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         avatarUrl = loaded.avatarUrl.orEmpty()
         coverUrl = loaded.coverUrl.orEmpty()
         isPrivate = loaded.isPrivate
-        videos = creatorRepo.loadVideos(id)
-        playlists = creatorRepo.loadPlaylists(id)
-        highlights = creatorRepo.loadHighlights(id)
-        activeStories = creatorRepo.loadActiveStories(id)
-        incomingRequests = FollowRepository().getIncomingRequests(id).mapNotNull { request ->
-            ProfileRepository().getProfile(request.followerId)?.let { it to request }
-        }
-        analytics = creatorRepo.loadAnalytics(id)
-        val endDay = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
-        dailyAnalytics = creatorRepo.loadDailyAnalytics(id, endDay.minusDays(analyticsDays.toLong() - 1).toString(), endDay.toString())
-        followers = creatorRepo.loadPeople(id, true)
-        following = creatorRepo.loadPeople(id, false)
-        runCatching { reposts = creatorRepo.loadReposted(id) }
-        runCatching { likedVideos = creatorRepo.loadLiked(id) }
+
+        runCatching { creatorRepo.loadVideos(id) }.onSuccess { videos = it }
+        runCatching { creatorRepo.loadPlaylists(id) }.onSuccess { playlists = it }
+        runCatching { creatorRepo.loadHighlights(id) }.onSuccess { highlights = it }
+        runCatching { creatorRepo.loadActiveStories(id) }.onSuccess { activeStories = it }
         runCatching {
-            savedVideos = creatorRepo.loadSavedVideos()
-        }
+            FollowRepository().getIncomingRequests(id).mapNotNull { request ->
+                ProfileRepository().getProfile(request.followerId)?.let { it to request }
+            }
+        }.onSuccess { incomingRequests = it }
+        runCatching { creatorRepo.loadAnalytics(id) }.onSuccess { analytics = it }
+        val endDay = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        runCatching {
+            creatorRepo.loadDailyAnalytics(
+                id,
+                endDay.minusDays(analyticsDays.toLong() - 1).toString(),
+                endDay.toString()
+            )
+        }.onSuccess { dailyAnalytics = it }
+        runCatching { creatorRepo.loadPeople(id, true) }.onSuccess { followers = it }
+        runCatching { creatorRepo.loadPeople(id, false) }.onSuccess { following = it }
+        runCatching { creatorRepo.loadReposted(id) }.onSuccess { reposts = it }
+        runCatching { creatorRepo.loadLiked(id) }.onSuccess { likedVideos = it }
+        runCatching { creatorRepo.loadSavedVideos() }.onSuccess { savedVideos = it }
     }
 
     LaunchedEffect(Unit) {
