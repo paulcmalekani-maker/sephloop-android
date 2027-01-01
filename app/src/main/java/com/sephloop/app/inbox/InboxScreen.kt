@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1029,7 +1030,7 @@ private fun ConversationRow(
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username,
                     fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium)
                 if (conversation.pinned) Text("  •  Pinned", color = InboxAccent, style = MaterialTheme.typography.labelSmall)
-                if (conversation.muted) Text("  ◌", color = InboxMuted)
+                if (conversation.muted) Icon(Icons.Outlined.NotificationsOff, contentDescription = "Muted", tint = InboxMuted, modifier = Modifier.size(14.dp))
             }
             Text(
                 conversation.latestBody?.let { if (conversation.latestSenderId == currentUserId) "You: $it" else it }
