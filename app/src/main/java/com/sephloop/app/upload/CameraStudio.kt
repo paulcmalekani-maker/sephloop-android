@@ -81,7 +81,8 @@ fun CameraStudioScreen(
     onBack: () -> Unit,
     selectedSoundTitle: String? = null,
     onBrowseSounds: () -> Unit = {},
-    onContinue: (List<SelectedVideo>, String) -> Unit
+    onContinue: (List<SelectedVideo>, String) -> Unit,
+    onDirectUpload: (SelectedPostMedia) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -117,14 +118,12 @@ fun CameraStudioScreen(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            runCatching { inspectStudioVideo(context, uri) }
+            runCatching { inspectPostMedia(context, uri) }
                 .onSuccess {
-                    selected = it
-                    recordedClips = listOf(it)
-                    clipCount = 1
                     error = null
+                    onDirectUpload(it)
                 }
-                .onFailure { error = it.message ?: "Unable to open this video." }
+                .onFailure { error = it.message ?: "Unable to open this file." }
         }
     }
 
@@ -353,7 +352,7 @@ fun CameraStudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(28.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                        onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                         enabled = !recordingNow,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                     ) { Text("Upload") }
