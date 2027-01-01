@@ -400,6 +400,7 @@ private fun VideoFeedItem(
     var actionBusy by remember(video.id) { mutableStateOf(false) }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
     var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
+    var downloadProgress by remember(video.id) { mutableStateOf(0f) }
     var downloadMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var viewRecorded by remember(video.id) { mutableStateOf(false) }
     var showComments by remember(video.id) { mutableStateOf(false) }
@@ -668,6 +669,7 @@ private fun VideoFeedItem(
                     } else if (stage == "saving") {
                         Text("Your watermarked video is being saved.", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
                         androidx.compose.material3.LinearProgressIndicator(
+                            progress = { downloadProgress },
                             modifier = Modifier.fillMaxWidth(),
                             color = SephLoopColors.Primary,
                             trackColor = Color.White.copy(alpha = 0.18f)
@@ -907,6 +909,7 @@ private fun VideoFeedItem(
                             downloadBusy = true
                             showShareSheet = false
                             downloadStage = "preparing"
+                            downloadProgress = 0f
                             downloadMessage = null
                             scope.launch {
                                 try {
@@ -938,7 +941,14 @@ private fun VideoFeedItem(
                                             val output = resolver.openOutputStream(savedUri, "w")
                                                 ?: throw IllegalStateException("Unable to open the gallery video file.")
                                             output.use { destination ->
-                                                B2DownloadClient().download(readyUrl, destination)
+                                                B2DownloadClient().download(readyUrl, destination) { downloaded, total ->
+                                                    if (total > 0L) {
+                                                        scope.launch(Dispatchers.Main) {
+                                                            downloadProgress = (downloaded.toFloat() / total.toFloat())
+                                                                .coerceIn(0f, 1f)
+                                                        }
+                                                    }
+                                                }
                                             }
                                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                                 val completed = ContentValues().apply {
@@ -954,6 +964,7 @@ private fun VideoFeedItem(
                                             throw exception
                                         }
                                     }
+                                    downloadProgress = 1f
                                     downloadStage = "saved"
                                     downloadMessage = null
                                 } catch (exception: Exception) {
