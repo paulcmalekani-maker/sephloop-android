@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -886,14 +887,14 @@ private fun DirectChatScreen(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+            IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
             Avatar(if (conversation.isGroup) groupAvatarUrl else conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 42)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username, fontWeight = FontWeight.SemiBold)
                 Text(if (conversation.isGroup) "Group chat" else "@${conversation.otherProfile.username}", color = InboxMuted, style = MaterialTheme.typography.labelSmall)
             }
             Box {
-                IconButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.headlineMedium) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Conversation options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (conversation.pinned) "Unpin conversation" else "Pin conversation") }, onClick = { menu = false; onPin() })
                     DropdownMenuItem(text = { Text(if (conversation.muted) "Unmute notifications" else "Mute notifications") }, onClick = { menu = false; onMute() })
@@ -1087,7 +1088,7 @@ private fun EmptyInbox(title: String, subtitle: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("✉", color = InboxAccent, style = MaterialTheme.typography.headlineLarge)
+        Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = InboxAccent, modifier = Modifier.size(38.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(subtitle, color = InboxMuted, style = MaterialTheme.typography.bodySmall)
     }
