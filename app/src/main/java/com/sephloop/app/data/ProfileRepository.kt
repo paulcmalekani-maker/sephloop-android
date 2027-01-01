@@ -16,6 +16,21 @@ class ProfileRepository {
             .firstOrNull()
     }
 
+    suspend fun getProfiles(userIds: List<String>): List<Profile> {
+        val ids = userIds.distinct()
+        if (ids.isEmpty()) return emptyList()
+
+        return SupabaseClientProvider.client
+            .from("profiles")
+            .select {
+                filter {
+                    isIn("id", ids)
+                }
+                limit(ids.size.toLong())
+            }
+            .decodeList<Profile>()
+    }
+
     suspend fun searchCreators(query: String, maxResults: Int = 20): List<Profile> {
         val term = query.trim()
         if (term.isBlank()) return emptyList()
