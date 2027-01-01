@@ -6,6 +6,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import com.sephloop.app.SephLoopApplication
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,6 +111,7 @@ object OfflineCache {
 
 /** Network state is observed by Android and updates automatically on reconnect. */
 object NetworkStatus {
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutableOnline = MutableStateFlow(true)
     val online: StateFlow<Boolean> = mutableOnline.asStateFlow()
 
@@ -115,8 +120,13 @@ object NetworkStatus {
         fun update() {
             val network = manager.activeNetwork
             val capabilities = network?.let(manager::getNetworkCapabilities)
-            mutableOnline.value = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            val onlineNow = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val wasOnline = mutableOnline.value
+            mutableOnline.value = onlineNow
+            if (onlineNow && !wasOnline) {
+                syncScope.launch { OfflineActionQueue.syncPending() }
+            }
         }
         update()
         runCatching {
