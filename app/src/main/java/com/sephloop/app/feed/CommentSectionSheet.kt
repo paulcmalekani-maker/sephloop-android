@@ -360,7 +360,7 @@ fun CommentSectionSheet(
                                                 withContext(Dispatchers.IO) {
                                                     repository.setCommentPinned(reply.id, !reply.isPinned)
                                                 }
-                                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id, sortBy = sortBy) }
                                                 commentNotice = if (reply.isPinned) "Comment unpinned." else "Comment pinned."
                                             } catch (exception: Exception) {
                                                 commentError = exception.message ?: "Unable to update pinned comment."
