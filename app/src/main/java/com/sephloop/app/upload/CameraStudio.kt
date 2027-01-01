@@ -73,8 +73,8 @@ private val StudioBlack = SephLoopColors.Black
 private val StudioAccent = SephLoopColors.Primary
 
 /**
- * Camera-first Create experience. Camera capture and gallery import both produce the
- * existing SelectedVideo model so the established upload/review pipeline remains in use.
+ * Camera recording remains available as a simple source of one original video post.
+ * Gallery selection is routed directly to the same original-media post composer.
  */
 @Composable
 fun CameraStudioScreen(
@@ -344,7 +344,7 @@ fun CameraStudioScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (clipCount > 0) {
-                    Text("$clipCount clip(s) recorded", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Video recorded", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(
@@ -375,7 +375,7 @@ fun CameraStudioScreen(
                         },
                         enabled = recordingNow || selected != null,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                    ) { Text(if (recordingNow) "Done" else "Next") }
+                    ) { Text(if (recordingNow) "Done" else "Review post") }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text("Camera", color = Color.White, fontWeight = FontWeight.Bold)
