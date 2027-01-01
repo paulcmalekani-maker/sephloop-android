@@ -55,7 +55,7 @@ object OfflineActionQueue {
     @Synchronized
     fun enqueue(action: PendingOfflineAction) {
         val actions = read()
-        if (action.type == "like" || action.type == "bookmark" || action.type == "comment_like") {
+        if (action.type == "like" || action.type == "bookmark" || action.type == "comment_like" || action.type == "follow") {
             actions.removeAll { it.type == action.type && it.userId == action.userId && it.targetId == action.targetId }
         }
         actions.add(action)
@@ -73,7 +73,9 @@ object OfflineActionQueue {
                     "like" -> syncRelation("video_likes", "video_id", action)
                     "bookmark" -> syncRelation("bookmarks", "video_id", action)
                 "comment_like" -> syncRelation("comment_likes", "comment_id", action)
+                "follow" -> syncFollow(action)
                     "comment_like" -> syncRelation("comment_likes", "comment_id", action)
+                    "follow" -> syncFollow(action)
                     "comment" -> {
                         val existing = SupabaseClientProvider.client.from("comments").select {
                             filter { eq("id", action.id) }
@@ -143,6 +145,20 @@ object OfflineActionQueue {
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private suspend fun syncFollow(action: PendingOfflineAction) {
+        val repository = FollowRepository()
+        val status = repository.getStatus(action.userId, action.targetId)
+        if (action.desired == true) {
+            if (status == FollowStatus.NONE) repository.followOrRequest(action.userId, action.targetId)
+        } else {
+            when (status) {
+                FollowStatus.FOLLOWING -> repository.unfollow(action.userId, action.targetId)
+                FollowStatus.REQUESTED -> repository.cancelRequest(action.userId, action.targetId)
+                FollowStatus.NONE -> Unit
+            }
         }
     }
 
