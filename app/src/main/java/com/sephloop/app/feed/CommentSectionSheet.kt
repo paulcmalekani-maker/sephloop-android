@@ -22,9 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -679,130 +682,81 @@ private fun CommentRow(
     onPin: () -> Unit,
     onReport: () -> Unit
 ) {
+    var menuExpanded by remember(comment.id) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = if (isReply) 38.dp else 0.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
-            modifier = Modifier.size(if (isReply) 28.dp else 36.dp)
+            modifier = Modifier.size(if (isReply) 30.dp else 38.dp)
                 .clip(CircleShape).background(SephLoopColors.ElevatedSurface),
             contentAlignment = Alignment.Center
         ) {
             if (!author?.avatarUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = author?.avatarUrl,
-                    contentDescription = "Comment author",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                AsyncImage(model = author?.avatarUrl, contentDescription = "Comment author",
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                Text(
-                    (author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
-                    color = SephLoopColors.OnMedia,
-                    fontWeight = FontWeight.Bold
-                )
+                Text((author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
+                    color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
             }
         }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    author?.displayName?.takeIf { it.isNotBlank() }
-                        ?: author?.username?.let { "@$it" }
-                        ?: comment.userId.take(8),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SephLoopColors.OnMediaMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(author?.username?.let { "@$it" } ?: author?.displayName?.takeIf { it.isNotBlank() } ?: comment.userId.take(8),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                    color = SephLoopColors.OnMediaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(7.dp))
-                Text(
-                    comment.createdAt.toCommentAge(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SephLoopColors.LightMuted
-                )
+                Text(comment.createdAt.toCommentAge(), style = MaterialTheme.typography.labelSmall, color = SephLoopColors.LightMuted)
                 if (comment.isPinned && !comment.isDeleted) {
                     Spacer(Modifier.width(7.dp))
                     Text("Pinned", color = SephLoopColors.PrimarySoft, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
             }
-
-            Text(
-                if (comment.isDeleted) "This comment was deleted" else comment.body,
+            Text(if (comment.isDeleted) "This comment was deleted" else comment.body,
                 style = if (isReply) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                color = if (comment.isDeleted) SephLoopColors.LightMuted else SephLoopColors.OnMedia
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+                color = if (comment.isDeleted) SephLoopColors.LightMuted else SephLoopColors.OnMedia)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!comment.isDeleted) {
-                    TextButton(
-                        onClick = onReply,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                    ) {
+                    TextButton(onClick = onReply, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                         Text("Reply", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
                     }
-                    IconButton(onClick = onLike, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (liked) "Unlike comment" else "Like comment",
-                            tint = if (liked) SephLoopColors.Secondary else SephLoopColors.OnMediaMuted,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        comment.likeCount.toString(),
-                        color = SephLoopColors.OnMediaMuted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
                     if (isOwnComment) {
-                        TextButton(
-                            onClick = onEdit,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
+                        TextButton(onClick = onEdit, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                             Text("Edit", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    if (canRemove) {
-                        TextButton(
-                            onClick = onDelete,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text(
-                                if (isOwnComment) "Delete" else "Remove",
-                                color = SephLoopColors.Secondary,
-                                style = MaterialTheme.typography.labelSmall
-                            )
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "Comment options",
+                                tint = SephLoopColors.OnMediaMuted, modifier = Modifier.size(17.dp))
                         }
-                    } else if (!isOwnComment) {
-                        TextButton(
-                            onClick = onReport,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text("Report", color = SephLoopColors.LightMuted, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    if (canPin) {
-                        TextButton(
-                            onClick = onPin,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text(if (comment.isPinned) "Unpin" else "Pin", color = SephLoopColors.PrimarySoft, style = MaterialTheme.typography.labelSmall)
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            if (canPin) DropdownMenuItem(text = { Text(if (comment.isPinned) "Unpin comment" else "Pin comment") },
+                                onClick = { menuExpanded = false; onPin() })
+                            if (canRemove) DropdownMenuItem(text = { Text(if (isOwnComment) "Delete comment" else "Remove comment") },
+                                onClick = { menuExpanded = false; onDelete() })
+                            if (!isOwnComment) DropdownMenuItem(text = { Text("Report comment") },
+                                onClick = { menuExpanded = false; onReport() })
                         }
                     }
                 }
             }
         }
+        if (!comment.isDeleted) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                IconButton(onClick = onLike, modifier = Modifier.size(30.dp)) {
+                    Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (liked) "Unlike comment" else "Like comment",
+                        tint = if (liked) SephLoopColors.Secondary else SephLoopColors.OnMediaMuted,
+                        modifier = Modifier.size(19.dp))
+                }
+                if (comment.likeCount > 0) Text(comment.likeCount.toString(), color = SephLoopColors.OnMediaMuted,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
-
 private fun String.toCommentAge(): String {
     return runCatching {
         val created = java.time.Instant.parse(this)
