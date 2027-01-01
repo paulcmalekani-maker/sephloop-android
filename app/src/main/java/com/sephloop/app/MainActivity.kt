@@ -67,6 +67,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +87,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.auth.PasswordResetScreen
+import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
@@ -581,6 +583,7 @@ private fun HomeShell(
         return
     }
 
+    val networkOnline by NetworkStatus.online.collectAsState()
     Scaffold(
         bottomBar = {
             Surface(
@@ -677,6 +680,20 @@ private fun HomeShell(
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (!networkOnline) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                    color = Color(0xFF17131F),
+                    contentColor = Color.White
+                ) {
+                    Text(
+                        "No network connection",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
         when (destination) {
             AppDestination.HOME -> VideoFeedScreen(
                 onCreatorSelected = { selectedCreator = it },
