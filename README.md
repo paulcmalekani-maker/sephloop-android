@@ -1,161 +1,112 @@
 # SephLoop Android
 
-A standalone short-video social platform built with Kotlin and Jetpack Compose, backed by Supabase and private Backblaze B2 object storage. **Backblaze B2 is the selected and implemented video-storage provider; Cloudflare R2 is not used by SephLoop.**
+A short-video and photo social app built with Kotlin, Jetpack Compose, Supabase and private Backblaze B2 object storage. SephLoop is separate from SephChat.
 
 ## Architecture
 
 - Android client: Kotlin, Jetpack Compose and AndroidX Media3.
 - Authentication and data: Supabase Auth, PostgreSQL and row-level security.
-- Public backend endpoints: Supabase Edge Functions.
-- Video storage: private Backblaze B2 using its S3-compatible API.
-- Video processing: a separate containerized FFmpeg worker.
+- Backend: Supabase Edge Functions.
+- Original media storage: private Backblaze B2 through its S3-compatible API.
+- This build has no FFmpeg worker, Render worker configuration, media transcoding or watermark generation.
 
-SephLoop is a separate product and repository from SephChat.
+## Publishing: original media posts
+
+Each post contains exactly one original media file:
+
+- One video: MP4, MOV or WebM; maximum 500 MB and 10 minutes.
+- One photo: JPEG, PNG or WebP; maximum 50 MB.
+- An optional caption and audience visibility (public, followers or private).
+- No trimming, timeline editing, filters, resizing, re-encoding, sound mixing, watermarking or multi-photo posts.
+
+The Android app uploads the selected file directly to private B2 using a short-lived signed URL. The video-upload-v2 Edge Function verifies the stored object and publishes the post immediately after verification. The original file is used for video playback and downloads; photo posts use the original image for display and download.
+
+Posts remain in the existing public.videos table so likes, comments, views, bookmarks, sharing, visibility policies and creator galleries continue to use the existing social model. The media_type column distinguishes video and image. Photos and videos appear in the main feed and the creator's Posts gallery.
+
+No media processing job is created. The old processing queue and watermarked-download asset table have been removed from the hosted database. The old video-upload and platform-video-upload-native routes return HTTP 410; the current client uses video-upload-v2.
+
+Existing published videos keep their previous playback asset references for compatibility. New posts do not create processed playback copies. Downloads use the original source file.
 
 ## Supabase project
 
-- Project: `sephloop` (`kxodccihnrpokxncoifl`)
-- URL: `https://kxodccihnrpokxncoifl.supabase.co`
-- Region: `us-east-1`
+- Project: sephloop (kxodccihnrpokxncoifl)
+- URL: https://kxodccihnrpokxncoifl.supabase.co
+- Region: us-east-1
 - Database: PostgreSQL 17.
-- Core tables: profiles, videos, follows, follow_requests, video_likes, comments, video_views, bookmarks, hashtags, video_hashtags and notifications.
-- Public tables have row-level security enabled.
-- New Auth users receive a profile row through the auth bootstrap trigger.
+- Core social tables include profiles, videos, follows, follow requests, likes, comments, views, bookmarks, hashtags and notifications.
+- Public tables use row-level security.
+- New Auth users receive a profile row through the Auth bootstrap trigger.
 
-The original hosted baseline and subsequent incremental migrations are now tracked in `supabase/migrations/` and aligned with the hosted migration history.
+Database changes are tracked in supabase/migrations/ and applied to the hosted project.
 
 ## Android configuration
 
-Create an untracked `local.properties` file in the repository root:
+Create an untracked local.properties file in the repository root:
 
-```properties
-SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
-SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
-GIPHY_API_KEY=YOUR_GIPHY_BETA_API_KEY
-```
+    SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+    SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+    GIPHY_API_KEY=YOUR_GIPHY_BETA_API_KEY
 
-Only the public publishable/anon key belongs in the APK. Never put the Supabase service-role key, B2 application key, B2 secret or worker secret in Android code or Git.
+Only the public publishable/anon key belongs in the APK. Never put the Supabase service-role key or B2 credentials in Android code or Git.
+
+## B2 server configuration
+
+The Supabase Edge Functions use these server-side secrets:
+
+- B2_ENDPOINT
+- B2_REGION
+- B2_BUCKET
+- B2_KEY_ID
+- B2_APPLICATION_KEY
+
+Keep them in Supabase Edge Function Secrets. The Android app receives only short-lived signed upload, playback and download URLs. It never receives B2 application credentials or the Supabase service-role key.
+
+See docs/storage-setup.md and docs/multi-account-b2-storage.md. Additional B2 accounts remain disabled until the provider arrangement and account reconciliation are confirmed.
 
 ## Authentication redirect
 
-The Android client uses Supabase PKCE authentication and the callback `sephloop://auth`.
+The Android client uses Supabase PKCE authentication and the callback sephloop://auth.
 
-Add `sephloop://auth` to Supabase Dashboard → Authentication → URL Configuration → Additional Redirect URLs. The password-reset request uses `sephloop://auth?type=recovery`; allow that callback as well if your redirect allowlist requires an exact URL match. The Android manifest and Supabase Auth client are configured for these callbacks. Email confirmation and password recovery links are handled by the app.
+Add sephloop://auth to Supabase Dashboard → Authentication → URL Configuration → Additional Redirect URLs. The password-reset request uses sephloop://auth?type=recovery; allow that callback as well if your redirect allowlist requires an exact URL match.
 
-## Video upload and processing
+## Feed and creator profiles
 
-The intended upload lifecycle is:
+The video-feed Edge Function returns signed original-media URLs and creator metadata for For You, Following, Friends, Trending, Profile and Saved modes. New photo posts and video posts use the same social interactions and privacy checks.
 
-1. Authenticate with Supabase Auth.
-2. Request a short-lived upload URL from the authenticated `video-upload-v2` Edge Function.
-3. Upload the selected source video directly to private Backblaze B2 using the signed URL and required Content-Type.
-4. Call the completion action; the backend verifies the object and queues processing.
-5. The separate FFmpeg worker downloads the source, transcodes H.264/AAC MP4, creates a JPEG thumbnail, and writes the processed objects to B2.
-6. Published videos are returned through the authenticated video-feed service with short-lived playback and thumbnail URLs.
-
-The current Android app uses the deployed `video-upload-v2` and `video-feed` Edge Functions. The older `video-upload` function remains deployed for older app versions until they are no longer in use. The project owner has added the five B2 secrets to Supabase Edge Function Secrets. Earlier B2 operations succeeded, but the new v2-to-Render upload, playback and download path still needs a full smoke test. The Android app never receives B2 application credentials or the Supabase service-role key.
-
-The Android video picker validates MP4, MOV and WebM files, a maximum source size of 500 MB and a maximum duration of 10 minutes. Upload signing, direct B2 transfer and completion are connected to the deployed function contract. Social interaction code is present but still needs live testing with authenticated accounts.
-
-## FFmpeg worker
-
-The worker lives in `worker/`. It claims queue jobs through the restricted `claim_video_processing_job()` RPC, reads the source from B2, transcodes it, writes processed MP4/JPEG objects and updates the video/job records.
-
-See [worker/README.md](worker/README.md) for worker details and [docs/b2-worker-deployment.md](docs/b2-worker-deployment.md) for Render setup and checks. Production worker secrets must be stored only in Render's secret settings. A private local environment file is for local development only. The processing queue and atomic claim/complete/fail RPCs are present in the hosted project. The FFmpeg worker must be Live on Render so it can process queued videos. Only one production worker is used. Cloudflare Workers is not the FFmpeg host.
-
-## Current implementation status
-
-### Implemented in source
-
-- [x] Android Compose project and Supabase client.
-- [x] Email/password account creation and sign-in UI.
-- [x] Session restoration and sign-out.
-- [x] PKCE deep-link handling for email confirmation and password recovery.
-- [x] Password reset email request and new-password screen.
-- [x] Authenticated profile retrieval.
-- [x] Profile display-name, bio, HTTPS avatar URL and private-account settings.
-- [x] Database-enforced creator privacy: public videos from private profiles are hidden from non-followers by video-table RLS.
-- [x] Creator video library with owner-confirmed deletion and B2 source/processed-object cleanup.
-- [x] Creator username search, trending-video discovery and public creator profile preview.
-- [x] Trending discovery cards open an in-app secure-playback preview, with retry and direct creator-profile navigation.
-- [x] Follow/unfollow actions on creator profiles, including private-account follow requests and owner approval/rejection.
-- [x] Public published-video metadata query with loading, empty, error, retry and offset pagination.
-- [x] Vertical swipe feed layout and Media3 player integration when a secure playback URL is available.
-- [x] Like/unlike, threaded comment replies, bookmark toggles, notifications and idempotent view-event client operations.
-- [x] Bottom navigation shell for Home, Discover, Create, Inbox and Profile.
-- [x] Device video picker and source MIME/size/duration validation.
-- [x] Upload review, local preview, caption editing, audience visibility selection, clip trimming and original-audio mute export.
-- [x] Camera capture and gallery import route directly into the multi-clip timeline editor; timeline scrubbing now selects/seeks the corresponding clip and applies its preview speed.
-- [x] Drawing strokes are committed when the user finishes a gesture, so they remain visible and are included in export.
-- [x] Streaming direct-to-B2 presigned PUT client with byte progress and strict Content-Type.
-- [x] Containerized FFmpeg worker, actual media probing, H.264/AAC conversion, JPEG thumbnails, output verification, claim heartbeats and expired-source cleanup.
-- [x] Manual-only GitHub Actions workflow for Android compilation, worker TypeScript compilation, Docker image build and APK artifact upload.
-
-### Still requiring backend integration or deployment
-
-- [x] Personalized For You, Following, Friends and Trending feed requests, cursor pagination and signed playback URL retrieval.
-- [x] Server-side For You ranking using viewer watch history, likes, comments, bookmarks, followed creators, language/country relevance, engagement, freshness, repeat-view penalty and creator diversity.
-- [x] Android upload signing, direct B2 transfer progress and upload completion.
-- [x] Owner-verified video deletion through the backend, including private B2 object cleanup.
-- [x] Add the five B2 secrets to Supabase Edge Function Secrets (secret values remain private).
-- [ ] Confirm the single Render worker is Live and complete an end-to-end upload-to-playback-and-download test.
-- [x] Add social notification table, user-scoped RLS, and automatic follow/like/comment/reply event triggers.
-- [x] Add SQL security regression assertions for public-table RLS, worker RPC privileges and notification boundaries.
-- [ ] Run authenticated social integration tests with real test accounts.
-- [x] Add creator avatar URL and private-account controls.
-- [ ] Add avatar file upload, creator analytics and paginated creator video grids.
-- [x] Add notification inbox with unread state and mark-read actions.
-- [ ] Add moderation, reporting, block/mute and realtime notification delivery.
-- [ ] Complete full-device interaction and media-export testing for Home, Discover, Create Studio, Timeline Editor, Creator Profile and Inbox; source presence alone is not release verification.
-- [ ] Complete a successful Android build and worker image build.
-- [ ] Configure B2/worker secrets and complete the end-to-end smoke test.
-- [ ] Complete release signing, moderation and production hardening.
+Creator profile galleries show published posts. A post is visible only when its audience and creator privacy rules permit access.
 
 ## Build
 
-The GitHub Actions workflow is manual-only (`workflow_dispatch`). Start **Android and worker build** from the repository's Actions tab when you explicitly want to compile both components.
+The GitHub Actions workflow remains manual-only (workflow_dispatch). It builds the Android debug APK and type-checks the active Supabase Edge Functions. There is no worker TypeScript or Docker build job.
 
-For a local Android debug build, use Android Studio or Gradle 8.13 with JDK 17 and Android SDK 36:
+For a local Android debug build, use JDK 17, Gradle 8.13 and Android SDK 36:
 
-```bash
-gradle :app:assembleDebug
-```
+    gradle :app:assembleDebug
 
-For the worker:
+The Android build has not yet been run against the latest changes. Run the manual workflow or a local Gradle build before release.
 
-```bash
-cd worker
-npm install
-npm run build
-```
+## Deployment note
 
+The FFmpeg worker source, Render deployment file and worker build job have been removed from this repository. The processing queue and watermark-download table have also been removed from Supabase. If a previously created Render worker service still exists in the Render dashboard, pause or delete that external service separately; removing repository configuration does not stop an already deployed service.
 
-### B2 and worker deployment
+## Current implementation status
 
-- [x] Private B2 storage architecture and server-side signed URL flow.
-- [x] Containerized FFmpeg worker implementation and Render deployment setup.
-- [x] Safe worker environment template and deployment instructions.
-- [x] Add B2 bucket credentials to Supabase Edge Function Secrets.
-- [ ] Confirm the FFmpeg worker's private environment is set in Render.
-- [ ] Verify the Render worker processes a real upload through playback and watermarked download.
-
-See [B2 and worker deployment](docs/b2-worker-deployment.md). Production credentials are intentionally not stored in this repository.
-
-
-### Account privacy
-
-The `is_private` profile setting is enforced by the `videos` table's row-level security policy. A private creator's videos are visible to that creator and existing followers, even if an individual video is marked public. Following a private account creates a pending request. The creator can accept or decline requests from their own Profile screen; acceptance creates the follow relationship in the database, while rejection leaves the requester unfollowed. Direct follow inserts are restricted to public accounts.
-
-### Playback and engagement reliability
-
-- [x] Refresh expired/failed 15-minute B2 playback URLs through the authenticated upload Edge Function.
-- [x] Count at most one authenticated view per video per UTC day through a server-side RPC.
-- [x] Keep comment counters accurate when comments are soft-deleted or restored.
-
-
-- [x] Refresh signed B2 playback URLs when a feed URL expires or playback fails.
-- [x] Reject and delete B2 uploads whose actual size or MIME type fails server verification.
-- [x] Retry cleanup of abandoned expired source uploads from the worker.
+- [x] Original single-video post uploads.
+- [x] Original single-photo post uploads.
+- [x] Direct B2 transfer with signed URLs and object verification.
+- [x] Immediate publication after upload verification.
+- [x] Original-file video playback and downloads for new posts.
+- [x] Original-photo display and downloads.
+- [x] Feed and creator-gallery support for both media types.
+- [x] Existing likes, comments, views, bookmarks, sharing and audience visibility.
+- [x] FFmpeg processing queue and watermark-download table removed.
+- [x] Legacy worker-dependent upload routes retired.
+- [x] Render worker configuration and worker build job removed from the repository.
+- [x] Manual-only GitHub Actions workflow retained.
+- [ ] Build and test the Android app on a real device.
+- [ ] Run end-to-end photo and video upload, feed, profile, interaction and download tests with authenticated accounts.
+- [ ] Pause/delete any previously deployed Render worker service in the Render dashboard.
+- [ ] Complete release signing, moderation and production hardening.
 
 ## Inbox and direct messages
 
