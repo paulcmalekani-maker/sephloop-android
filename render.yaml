@@ -6,7 +6,7 @@ services:
     plan: standard
     dockerfilePath: ./worker/Dockerfile
     dockerContext: ./worker
-    autoDeploy: false
+    autoDeploy: true
     envVars:
       - key: SUPABASE_URL
         value: https://kxodccihnrpokxncoifl.supabase.co
