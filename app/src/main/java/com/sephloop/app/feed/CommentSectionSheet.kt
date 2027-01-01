@@ -60,6 +60,7 @@ import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoInteractionRepository
+import com.sephloop.app.data.OfflineActionQueue
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -252,6 +253,9 @@ fun CommentSectionSheet(
                                 commentNotice = null
                             }
                         },
+                        onRetry = {
+                            scope.launch { if (OfflineActionQueue.retry(comment.id)) reloadKey++ }
+                        },
                         onLike = {
                             val userId = currentUserId
                             if (userId == null) onRequireSignIn()
@@ -338,6 +342,9 @@ fun CommentSectionSheet(
                                         commentError = null
                                         commentNotice = null
                                     }
+                                },
+                                onRetry = {
+                                    scope.launch { if (OfflineActionQueue.retry(reply.id)) reloadKey++ }
                                 },
                                 onLike = {
                                     val userId = currentUserId
@@ -680,6 +687,7 @@ private fun CommentRow(
     canPin: Boolean,
     isReply: Boolean = false,
     onReply: () -> Unit,
+    onRetry: () -> Unit,
     onLike: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -714,7 +722,10 @@ private fun CommentRow(
                 Text(comment.createdAt.toCommentAge(), style = MaterialTheme.typography.labelSmall, color = SephLoopColors.LightMuted)
                 if (comment.pendingSync) {
                     Spacer(Modifier.width(7.dp))
-                    Text("Sending…", style = MaterialTheme.typography.labelSmall, color = SephLoopColors.PrimarySoft)
+                    Text("Pending", style = MaterialTheme.typography.labelSmall, color = SephLoopColors.PrimarySoft)
+                    TextButton(onClick = onRetry, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Retry", style = MaterialTheme.typography.labelSmall, color = SephLoopColors.PrimarySoft)
+                    }
                 }
                 if (comment.isPinned && !comment.isDeleted) {
                     Spacer(Modifier.width(7.dp))
