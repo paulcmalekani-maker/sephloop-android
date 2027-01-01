@@ -102,7 +102,7 @@ fun CommentSectionSheet(
     var commentToReport by remember(video.id) { mutableStateOf<VideoComment?>(null) }
     var reportReason by remember(video.id) { mutableStateOf("spam") }
 
-    LaunchedEffect(video.id, sortBy, reloadKey) {
+    LaunchedEffect(video.id, currentUserId, sortBy, reloadKey) {
         commentsLoading = true
         loadError = null
         try {
