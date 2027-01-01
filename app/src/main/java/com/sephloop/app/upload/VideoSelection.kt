@@ -95,7 +95,7 @@ fun VideoSelectionScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Your video", style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                Text("Select a clip to trim, adjust and publish.",
+                Text("Your original video will be uploaded unchanged.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -145,7 +145,7 @@ fun VideoSelectionScreen(
             onClick = { selected?.let { onContinue(it, caption.trim()) } },
             enabled = selected != null && error == null,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Continue") }
+        ) { Text("Review post") }
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
     }
 }
