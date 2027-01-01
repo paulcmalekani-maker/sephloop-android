@@ -412,7 +412,7 @@ fun CommentSectionSheet(
                 ) {
                     Text(
                         if (editingComment != null) "Editing your comment"
-                        else "Replying to @${authors[target?.userId]?.username ?: "creator"}",
+                        else "Replying to @" + (target?.let { authors[it.userId]?.username } ?: "creator"),
                         color = SephLoopColors.PrimarySoft,
                         style = MaterialTheme.typography.labelSmall
                     )
