@@ -105,9 +105,9 @@ fun CommentSectionSheet(
         commentError = null
         try {
             val result = withContext(Dispatchers.IO) {
-                val loaded = repository.getComments(video.id)
+                val loaded = repository.getComments(video.id, sortBy = sortBy)
                 val liked = currentUserId?.let {
-                    repository.getLikedCommentIds(video.id, it)
+                    repository.getLikedCommentIds(loaded.map { comment -> comment.id }, it)
                 } ?: emptySet()
                 Pair(loaded, liked)
             }
@@ -273,9 +273,9 @@ fun CommentSectionSheet(
                                 scope.launch {
                                     try {
                                         withContext(Dispatchers.IO) {
-                                            repository.setCommentPinned(comment.id, video.id, !comment.isPinned)
+                                            repository.setCommentPinned(comment.id, !comment.isPinned)
                                         }
-                                        comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                        comments = withContext(Dispatchers.IO) { repository.getComments(video.id, sortBy = sortBy) }
                                         commentNotice = if (comment.isPinned) "Comment unpinned." else "Comment pinned."
                                     } catch (exception: Exception) {
                                         commentError = exception.message ?: "Unable to update pinned comment."
@@ -295,7 +295,10 @@ fun CommentSectionSheet(
                     )
 
                     repliesByParent[comment.id].orEmpty()
-                        .sortedByDescending { it.createdAt }
+                        .sortedWith(
+                            compareByDescending<VideoComment> { if (sortBy == "top") it.likeCount else 0L }
+                                .thenByDescending { it.createdAt }
+                        )
                         .forEach { reply ->
                             CommentRow(
                                 comment = reply,
@@ -355,7 +358,7 @@ fun CommentSectionSheet(
                                         scope.launch {
                                             try {
                                                 withContext(Dispatchers.IO) {
-                                                    repository.setCommentPinned(reply.id, video.id, !reply.isPinned)
+                                                    repository.setCommentPinned(reply.id, !reply.isPinned)
                                                 }
                                                 comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
                                                 commentNotice = if (reply.isPinned) "Comment unpinned." else "Comment pinned."
@@ -488,7 +491,7 @@ fun CommentSectionSheet(
                                         }
                                         comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
                                         likedCommentIds = withContext(Dispatchers.IO) {
-                                            repository.getLikedCommentIds(video.id, userId)
+                                            repository.getLikedCommentIds(comments.map { it.id }, userId)
                                         }
                                         if (editTarget == null) onCountChanged(1)
                                         commentText = ""
