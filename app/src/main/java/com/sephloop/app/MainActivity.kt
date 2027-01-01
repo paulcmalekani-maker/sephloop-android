@@ -96,6 +96,10 @@ import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.settings.SettingsPrivacyScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
 import com.sephloop.app.upload.SelectedVideo
+import com.sephloop.app.upload.SelectedPostMedia
+import com.sephloop.app.upload.asPostMedia
+import com.sephloop.app.upload.CreatePostEntryScreen
+import com.sephloop.app.upload.PostMediaReviewScreen
 import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
 import com.sephloop.app.upload.TimelineEditorScreen
@@ -409,6 +413,9 @@ private fun HomeShell(
     var selectedVisibility by remember { mutableStateOf("public") }
     var showUploadReview by remember { mutableStateOf(false) }
     var showTimelineEditor by remember { mutableStateOf(false) }
+    var selectedPostMedia by remember { mutableStateOf<SelectedPostMedia?>(null) }
+    var showPostReview by remember { mutableStateOf(false) }
+    var showCameraStudio by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -499,66 +506,61 @@ private fun HomeShell(
         return
     }
 
-    if (destination == AppDestination.CREATE && showTimelineEditor && !showUploadReview) {
-        selectedVideo?.let { source ->
-            TimelineEditorScreen(
-                initialVideos = selectedClips.ifEmpty { listOf(source) },
-                onBack = { showTimelineEditor = false },
-                onContinue = { video, caption ->
-                    selectedVideo = video
-                    selectedClips = listOf(video)
-                    selectedCaption = caption
-                    showTimelineEditor = false
-                    showUploadReview = true
+    if (destination == AppDestination.CREATE && showPostReview) {
+        selectedPostMedia?.let { media ->
+            PostMediaReviewScreen(
+                media = media,
+                caption = selectedCaption,
+                visibility = selectedVisibility,
+                onCaptionChange = { selectedCaption = it },
+                onVisibilityChange = { selectedVisibility = it },
+                onBack = { showPostReview = false },
+                onCancel = {
+                    showPostReview = false
+                    selectedPostMedia = null
+                    destination = AppDestination.HOME
+                },
+                onPublished = {
+                    showPostReview = false
+                    selectedPostMedia = null
+                    selectedCaption = ""
+                    destination = AppDestination.HOME
                 }
             )
         }
         return
     }
 
-    if (destination == AppDestination.CREATE && !showUploadReview) {
+    if (destination == AppDestination.CREATE && showCameraStudio) {
         CameraStudioScreen(
-            onBack = {
-                selectedSoundId = null
-                selectedSoundTitle = null
-                destination = AppDestination.HOME
-            },
-            selectedSoundTitle = selectedSoundTitle,
-            onBrowseSounds = { showSoundLibrary = true },
+            onBack = { showCameraStudio = false },
             onContinue = { videos, caption ->
-                selectedClips = videos
-                selectedVideo = videos.firstOrNull()
-                selectedCaption = caption
-                showTimelineEditor = true
+                val selected = videos.firstOrNull()
+                if (selected != null) {
+                    selectedPostMedia = selected.asPostMedia()
+                    selectedCaption = caption
+                    showPostReview = true
+                }
+                showCameraStudio = false
+            },
+            onDirectUpload = { media ->
+                selectedPostMedia = media
+                selectedCaption = ""
+                showPostReview = true
+                showCameraStudio = false
             }
         )
         return
     }
 
-    if (destination == AppDestination.CREATE && showUploadReview) {
-        UploadReviewScreen(
-            video = selectedVideo,
-            caption = selectedCaption,
-            visibility = selectedVisibility,
-            soundId = selectedSoundId,
-            soundTitle = selectedSoundTitle,
-            onCaptionChange = { selectedCaption = it },
-            onVisibilityChange = { selectedVisibility = it },
-            onBack = { showUploadReview = false },
-            onCancel = {
-                showUploadReview = false
-                selectedVideo = null
-                selectedClips = emptyList()
-                selectedSoundId = null
-                selectedSoundTitle = null
-                destination = AppDestination.HOME
-            },
-            onPublished = {
-                showUploadReview = false
-                selectedVideo = null
-                selectedSoundId = null
-                selectedSoundTitle = null
-                destination = AppDestination.HOME
+    if (destination == AppDestination.CREATE) {
+        CreatePostEntryScreen(
+            onBack = { destination = AppDestination.HOME },
+            onRecordVideo = { showCameraStudio = true },
+            onMediaSelected = { media ->
+                selectedPostMedia = media
+                selectedCaption = ""
+                showPostReview = true
             }
         )
         return
