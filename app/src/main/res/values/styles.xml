@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SephLoop" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.SephLoop.Base" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#050308</item>
         <item name="android:statusBarColor">#050308</item>
