@@ -150,10 +150,15 @@ fun VideoSelectionScreen(
     }
 }
 
-private fun inspectVideo(context: Context, uri: Uri): SelectedVideo {
+internal fun inspectVideo(context: Context, uri: Uri): SelectedVideo {
     val resolver = context.contentResolver
-    val mime = resolver.getType(uri)?.lowercase()
-        ?: throw IOException("This file does not have a recognised video type.")
+    val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+    val mime = resolver.getType(uri)?.lowercase() ?: when (extension) {
+        "mp4" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        "webm" -> "video/webm"
+        else -> null
+    } ?: throw IOException("This file does not have a recognised video type.")
     if (mime !in setOf("video/mp4", "video/quicktime", "video/webm")) {
         throw IOException("Choose an MP4, MOV or WebM video.")
     }
@@ -175,7 +180,14 @@ private fun inspectVideo(context: Context, uri: Uri): SelectedVideo {
             -1L
         }
     } ?: -1L
-    val size = descriptorSize.takeIf { it > 0L } ?: queriedSize
+    val fileSize = if (uri.scheme == "file") {
+        uri.path?.let { path -> java.io.File(path).takeIf { it.isFile }?.length() } ?: -1L
+    } else {
+        -1L
+    }
+    val size = descriptorSize.takeIf { it > 0L }
+        ?: queriedSize.takeIf { it > 0L }
+        ?: fileSize
     if (size <= 0L) throw IOException("Unable to determine the video file size.")
     if (size !in 1..(500L * 1024 * 1024)) {
         throw IOException("Videos must be smaller than 500 MB.")
@@ -196,7 +208,7 @@ private fun inspectVideo(context: Context, uri: Uri): SelectedVideo {
     val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
+        } ?: uri.lastPathSegment
 
     return SelectedVideo(uri, mime, size, duration, name)
 }
