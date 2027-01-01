@@ -931,10 +931,7 @@ private fun VideoFeedItem(
             }
             Box(
                 modifier = Modifier.size(52.dp).clip(CircleShape)
-                    .background(Color(0xFF292929))
-                    .clickable(enabled = video.soundId != null) {
-                        video.soundId?.let(onUseSound)
-                    },
+                    .background(Color(0xFF292929)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = Color.White, modifier = Modifier.size(28.dp))
