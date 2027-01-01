@@ -13,7 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Streams a selected video directly to a short-lived B2 S3 presigned PUT URL.
+ * Streams a selected original media file directly to a short-lived B2 S3 presigned PUT URL.
  * The Supabase bearer token is intentionally not sent to the storage host.
  */
 class B2PresignedUploadClient {
