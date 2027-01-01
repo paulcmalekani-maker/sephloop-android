@@ -62,6 +62,7 @@ import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.OfflineActionQueue
+import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
@@ -516,12 +517,16 @@ fun CommentSectionSheet(
                                 commentNotice = null
                                 scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) {
+                                        val savedPending = withContext(Dispatchers.IO) {
                                             if (editTarget != null) {
                                                 repository.editComment(editTarget.id, userId, cleanText)
+                                                false
                                             } else {
                                                 val parentId = replyTarget?.let { it.parentId ?: it.id }
                                                 repository.addComment(video.id, userId, cleanText, parentId)
+                                                OfflineCache.readComments(video.id).any {
+                                                    it.body == cleanText && it.pendingSync
+                                                }
                                             }
                                         }
                                         if (editTarget != null) {
@@ -534,7 +539,11 @@ fun CommentSectionSheet(
                                         commentText = ""
                                         replyToComment = null
                                         editingComment = null
-                                        commentNotice = if (editTarget != null) "Comment updated." else "Comment posted."
+                                        commentNotice = when {
+                                            editTarget != null -> "Comment updated."
+                                            savedPending -> "Comment saved. It will send when you are back online."
+                                            else -> "Comment posted."
+                                        }
                                         reloadKey++
                                     } catch (exception: Exception) {
                                         commentError = exception.message?.takeIf { it.isNotBlank() }
