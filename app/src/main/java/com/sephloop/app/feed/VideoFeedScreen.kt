@@ -1,10 +1,10 @@
 package com.sephloop.app.feed
 import io.github.jan.supabase.auth.auth
 
-import android.app.DownloadManager
 import android.net.Uri
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.os.Build
-import android.os.Environment
 import android.view.ViewGroup
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -112,6 +112,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.URL
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -399,6 +400,7 @@ private fun VideoFeedItem(
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
+    var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
     var downloadMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var viewRecorded by remember(video.id) { mutableStateOf(false) }
     var showComments by remember(video.id) { mutableStateOf(false) }
@@ -647,12 +649,53 @@ private fun VideoFeedItem(
                     }) { Text("Retry", color = Color.White) }
                 }
             }
-            downloadMessage?.let { message ->
-                Text(
-                    message,
-                    color = if (message.startsWith("Download started")) Color(0xFFB7F7C5) else Color(0xFFFFB4AB),
-                    style = MaterialTheme.typography.labelSmall
-                )
+            downloadStage?.let { stage ->
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        if (stage == "saved") {
+                            Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF8EF0AD))
+                        } else if (stage == "error") {
+                            Icon(Icons.Outlined.Close, contentDescription = null, tint = Color(0xFFFFB4AB))
+                        } else {
+                            CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
+                        }
+                        Text(
+                            when (stage) {
+                                "preparing" -> "Preparing your video"
+                                "saving" -> "Saving to your gallery"
+                                "saved" -> "Video saved successfully"
+                                else -> "Download couldn't be completed"
+                            },
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    if (stage == "preparing") {
+                        Text("Adding the SephLoop watermark. Please wait…", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = SephLoopColors.Primary,
+                            trackColor = Color.White.copy(alpha = 0.18f)
+                        )
+                    } else if (stage == "saving") {
+                        Text("Your watermarked video is being saved.", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = SephLoopColors.Primary,
+                            trackColor = Color.White.copy(alpha = 0.18f)
+                        )
+                    }
+                    downloadMessage?.takeIf { stage == "error" }?.let {
+                        Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
         if (showPausedIndicator) {
@@ -1095,31 +1138,57 @@ private fun VideoFeedItem(
                                 return@IconButton
                             }
                             downloadBusy = true
+                            downloadStage = "preparing"
                             downloadMessage = null
                             scope.launch {
                                 try {
-                                    val downloadUrl = withContext(Dispatchers.IO) {
-                                        VideoDownloadRepository().getDownloadUrl(video.id)
+                                    val repository = VideoDownloadRepository()
+                                    var downloadUrl: String? = null
+                                    repeat(90) {
+                                        downloadUrl = withContext(Dispatchers.IO) {
+                                            repository.getDownloadUrl(video.id)
+                                        }
+                                        if (downloadUrl != null) return@repeat
+                                        delay(3000)
                                     }
-                                    val manager = context.getSystemService(DownloadManager::class.java)
-                                        ?: throw IllegalStateException("Downloads are unavailable on this device.")
-                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
-                                        .setTitle("SephLoop video")
-                                        .setDescription("Downloading the watermarked video")
-                                        .setMimeType("video/mp4")
-                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                        .setAllowedOverMetered(true)
-                                        .setAllowedOverRoaming(false)
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                        request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
-                                    } else {
-                                        request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
+                                    val readyUrl = downloadUrl
+                                        ?: throw IllegalStateException("Your video is taking longer than expected to prepare. Please try again.")
+                                    downloadStage = "saving"
+                                    withContext(Dispatchers.IO) {
+                                        val resolver = context.contentResolver
+                                        val values = ContentValues().apply {
+                                            put(MediaStore.Video.Media.DISPLAY_NAME, "SephLoop-${video.id}.mp4")
+                                            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SephLoop")
+                                                put(MediaStore.Video.Media.IS_PENDING, 1)
+                                            }
+                                        }
+                                        val savedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                            ?: throw IllegalStateException("Unable to create a gallery video entry.")
+                                        try {
+                                            val output = resolver.openOutputStream(savedUri, "w")
+                                                ?: throw IllegalStateException("Unable to open the gallery video file.")
+                                            output.use { destination ->
+                                                URL(readyUrl).openStream().use { source -> source.copyTo(destination) }
+                                            }
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                val completed = ContentValues().apply {
+                                                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                                                }
+                                                resolver.update(savedUri, completed, null, null)
+                                            }
+                                        } catch (exception: Exception) {
+                                            resolver.delete(savedUri, null, null)
+                                            throw exception
+                                        }
                                     }
-                                    manager.enqueue(request)
-                                    downloadMessage = "Download started. Check your notifications."
+                                    downloadStage = "saved"
+                                    downloadMessage = null
                                 } catch (exception: Exception) {
+                                    downloadStage = "error"
                                     downloadMessage = exception.message?.takeIf { it.isNotBlank() }
-                                        ?: "The watermarked download is not available yet."
+                                        ?: "The watermarked download could not be saved."
                                 } finally {
                                     downloadBusy = false
                                     showShareSheet = false
