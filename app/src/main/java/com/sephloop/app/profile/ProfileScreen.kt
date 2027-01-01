@@ -69,10 +69,10 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
-private val ProfileBackground = Color(0xFFFFFFFF)
-private val ProfileSurface = Color(0xFFF5F5F6)
-private val ProfileText = Color(0xFF161823)
-private val ProfileMuted = Color(0xFF77777F)
+private val ProfileBackground = SephLoopColors.Black
+private val ProfileSurface = SephLoopColors.DarkSurface
+private val ProfileText = Color(0xFFF7F4FA)
+private val ProfileMuted = Color(0xFFB8A9C9)
 private val ProfileAccent = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
     VIDEOS("Videos"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
@@ -236,14 +236,14 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = darkColorScheme(
             primary = ProfileAccent,
             onPrimary = Color.White,
             background = ProfileBackground,
             onBackground = ProfileText,
-            surface = ProfileBackground,
+            surface = ProfileSurface,
             onSurface = ProfileText,
-            secondary = ProfileAccent,
+            secondary = SephLoopColors.Secondary,
             onSecondary = Color.White
         )
     ) {
@@ -391,7 +391,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(7.dp),
-                        border = BorderStroke(1.dp, Color(0xFFE0E0E4)),
+                        border = BorderStroke(1.dp, SephLoopColors.Border),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileText)
                     ) {
                         Icon(Icons.Outlined.Share, null, Modifier.size(17.dp))
@@ -553,7 +553,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                     }
                 }
-                Divider(color = Color(0xFFEAEAEA), modifier = Modifier.padding(top = 10.dp))
+                Divider(color = SephLoopColors.Border, modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
                     CreatorTab.entries.forEach { tab ->
