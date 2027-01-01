@@ -1,5 +1,6 @@
 package com.sephloop.app.upload
 
+import com.sephloop.app.ui.SephLoopColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,11 +52,11 @@ fun SoundLibraryScreen(onBack: () -> Unit, onSoundSelected: (Sound) -> Unit) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black)
             .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("SOUNDS", color = Color(0xFFB65CFF), style = MaterialTheme.typography.labelMedium)
+        Text("SOUNDS", color = SephLoopColors.Primary, style = MaterialTheme.typography.labelMedium)
         Text("Choose a sound", style = MaterialTheme.typography.headlineMedium)
         Text("Preview a creator's original sound, then use it in your video.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -67,7 +68,7 @@ fun SoundLibraryScreen(onBack: () -> Unit, onSoundSelected: (Sound) -> Unit) {
         sounds.forEach { sound ->
             androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF171A18),
+                color = SephLoopColors.DarkSurface,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
             ) {
                 Row(
