@@ -1,0 +1,124 @@
+package com.sephloop.app.upload
+
+import android.content.Context
+import android.net.Uri
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.SupabaseClientProvider
+import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.TimeUnit
+
+class PostUploadWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val uriText = inputData.getString(KEY_URI) ?: return@withContext Result.failure()
+        val uri = Uri.parse(uriText)
+        val caption = inputData.getString(KEY_CAPTION).orEmpty()
+        val visibility = inputData.getString(KEY_VISIBILITY) ?: "public"
+        val workKey = inputData.getString(KEY_WORK_KEY) ?: id.toString()
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ticketKey = "ticket_$workKey"
+
+        try {
+            val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.retry()
+            ProfileRepository().getProfile(userId) ?: return@withContext Result.retry()
+
+            val media = inspectPostMedia(applicationContext, uri)
+            val repository = VideoUploadRepository()
+            val savedVideoId = prefs.getString(ticketKey, null)
+
+            if (savedVideoId != null) {
+                val status = repository.getUploadStatus(savedVideoId)
+                if (status.status == "published") {
+                    prefs.edit().remove(ticketKey).apply()
+                    setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
+                    return@withContext Result.success()
+                }
+                if (status.uploadComplete) {
+                    repository.completeUpload(savedVideoId)
+                    prefs.edit().remove(ticketKey).apply()
+                    setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
+                    return@withContext Result.success()
+                }
+            }
+
+            val ticket = if (savedVideoId == null) {
+                repository.createPost(media, caption, visibility).also {
+                    prefs.edit().putString(ticketKey, it.videoId).apply()
+                }
+            } else {
+                repository.refreshUpload(savedVideoId, media.mimeType)
+                    ?: return@withContext Result.retry()
+            }
+
+            B2PresignedUploadClient().upload(
+                context = applicationContext,
+                uri = uri,
+                signedPutUrl = ticket.uploadUrl,
+                contentType = ticket.contentType,
+                expectedSizeBytes = media.sizeBytes
+            ) { sent, total ->
+                val percent = ((sent.toDouble() / total.coerceAtLeast(1L)) * 100).toInt().coerceIn(0, 100)
+                runBlocking {
+                    setProgress(Data.Builder().putInt(KEY_PROGRESS, percent).build())
+                }
+            }
+            repository.completeUpload(ticket.videoId)
+            prefs.edit().remove(ticketKey).apply()
+            setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
+            Result.success()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    companion object {
+        const val TAG = "sephloop_post_upload"
+        const val KEY_PROGRESS = "progress"
+        private const val KEY_URI = "media_uri"
+        private const val KEY_CAPTION = "caption"
+        private const val KEY_VISIBILITY = "visibility"
+        private const val KEY_WORK_KEY = "work_key"
+        private const val PREFS = "sephloop_upload_resume"
+
+        fun enqueue(context: Context, media: SelectedPostMedia, caption: String, visibility: String): java.util.UUID {
+            val workId = java.util.UUID.randomUUID()
+            val input = Data.Builder()
+                .putString(KEY_URI, media.uri.toString())
+                .putString(KEY_CAPTION, caption)
+                .putString(KEY_VISIBILITY, visibility)
+                .putString(KEY_WORK_KEY, workId.toString())
+                .build()
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<PostUploadWorker>()
+                .setId(workId)
+                .setInputData(input)
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .addTag(TAG)
+                .build()
+            WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork("post_upload_$workId", ExistingWorkPolicy.KEEP, request)
+            return workId
+        }
+    }
+}
