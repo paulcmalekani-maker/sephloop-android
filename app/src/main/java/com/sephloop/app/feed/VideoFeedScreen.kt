@@ -409,7 +409,6 @@ private fun VideoFeedItem(
     var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
     var downloadProgress by remember(video.id) { mutableStateOf(0f) }
     var downloadMessage by remember(video.id) { mutableStateOf<String?>(null) }
-    var viewRecorded by remember(video.id) { mutableStateOf(false) }
     var showComments by remember(video.id) { mutableStateOf(false) }
     var showShareSheet by remember(video.id) { mutableStateOf(false) }
     var commentingProfile by remember(video.id) { mutableStateOf<Profile?>(null) }
@@ -530,18 +529,30 @@ private fun VideoFeedItem(
         }
     }
 
+    LaunchedEffect(active, video.id, lifecycleOwner) {
+        if (!active) return@LaunchedEffect
+
+        var visibleMs = 0L
+        while (isActive && visibleMs < 3000L) {
+            delay(100L)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                visibleMs += 100L
+            }
+        }
+
+        if (isActive && visibleMs >= 3000L) {
+            runCatching {
+                repository.recordView(
+                    video.id,
+                    java.util.UUID.randomUUID().toString()
+                )
+            }
+        }
+    }
+
     LaunchedEffect(active, currentUserId, player, video.id) {
         if (active) player?.play() else player?.pause()
         if (!active || player == null || currentUserId == null) return@LaunchedEffect
-
-        if (!viewRecorded) {
-            viewRecorded = true
-            try {
-                repository.recordView(video.id)
-            } catch (_: Exception) {
-                viewRecorded = false
-            }
-        }
 
         var lastPositionMs = player.currentPosition.coerceAtLeast(0L)
         var lastObservedPositionMs = lastPositionMs
@@ -581,12 +592,6 @@ private fun VideoFeedItem(
         }
     }
 
-    LaunchedEffect(active, currentUserId, video.id, video.mediaType) {
-        if (active && currentUserId != null && video.mediaType == "image" && !viewRecorded) {
-            viewRecorded = true
-            runCatching { repository.recordView(video.id) }.onFailure { viewRecorded = false }
-        }
-    }
     LaunchedEffect(video.id) {
         if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) refreshPlaybackUrl()
     }
