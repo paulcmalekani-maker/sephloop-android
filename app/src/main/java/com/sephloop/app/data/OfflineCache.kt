@@ -30,7 +30,13 @@ object OfflineCache {
     }
 
     fun saveFeed(mode: FeedMode, videos: List<Video>) {
-        runCatching { prefs.edit().putString("feed_${mode.key}", json.encodeToString(ListSerializer(Video.serializer()), videos)).apply() }
+        runCatching {
+            val recentVideos = videos.take(20)
+            prefs.edit().putString(
+                "feed_${mode.key}",
+                json.encodeToString(ListSerializer(Video.serializer()), recentVideos)
+            ).apply()
+        }
     }
 
     fun readFeed(mode: FeedMode): List<Video> =
@@ -54,7 +60,7 @@ object OfflineCache {
         runCatching {
             prefs.edit().putString(
                 "profile_videos_${userId}",
-                json.encodeToString(ListSerializer(Video.serializer()), videos)
+                json.encodeToString(ListSerializer(Video.serializer()), videos.take(30))
             ).apply()
         }
     }
