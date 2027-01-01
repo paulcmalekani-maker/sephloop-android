@@ -161,6 +161,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             isPrivate = cached.isPrivate
         }
         videos = OfflineCache.readProfileVideos(id)
+        if (profile != null) loading = false
 
         // The profile header is the anchor. Other sections load independently so
         // one unavailable feature cannot hide the rest of the profile.
