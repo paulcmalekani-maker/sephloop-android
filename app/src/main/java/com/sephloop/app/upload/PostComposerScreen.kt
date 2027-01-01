@@ -126,6 +126,27 @@ fun PostMediaReviewScreen(
     }
     DisposableEffect(player) { onDispose { player?.release() } }
 
+    fun discardPendingUpload(onFinished: () -> Unit) {
+        val ticket = pendingTicket
+        if (ticket == null) {
+            onFinished()
+            return
+        }
+        if (uploading) return
+        uploading = true
+        scope.launch {
+            try {
+                VideoUploadRepository().deleteVideo(ticket.videoId)
+                pendingTicket = null
+                onFinished()
+            } catch (exception: Exception) {
+                error = exception.message ?: "Unable to cancel this upload safely. Please try again."
+            } finally {
+                uploading = false
+            }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().background(SephLoopColors.Black)
             .verticalScroll(rememberScrollState()).padding(20.dp),
@@ -243,10 +264,10 @@ fun PostMediaReviewScreen(
                 }
             }
         ) { Text(if (pendingTicket == null) "Publish post" else "Retry upload") }
-        OutlinedButton(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { discardPendingUpload(onBack) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
             Text("Back")
         }
-        OutlinedButton(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { discardPendingUpload(onCancel) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
             Text("Cancel post")
         }
     }
