@@ -432,7 +432,7 @@ private fun VideoFeedItem(
                     delay(3000)
                 }
                 val readyUrl = downloadUrl
-                    ?: throw IllegalStateException("Your video is still being prepared. Please try again in a little while.")
+                    ?: throw IllegalStateException("The original media download is not ready. Please try again.")
                 downloadStage = "saving"
                 withContext(Dispatchers.IO) {
                     val resolver = context.contentResolver
@@ -492,7 +492,7 @@ private fun VideoFeedItem(
             } catch (exception: Exception) {
                 downloadStage = "error"
                 downloadMessage = exception.message?.takeIf { it.isNotBlank() }
-                    ?: "The watermarked download could not be saved."
+                    ?: "The original media could not be saved to your gallery."
             } finally {
                 downloadBusy = false
                 showShareSheet = false
@@ -507,7 +507,7 @@ private fun VideoFeedItem(
             startVideoDownload()
         } else {
             downloadStage = "error"
-            downloadMessage = "Allow storage access to save videos on this Android version."
+            downloadMessage = "Allow storage access to save media on this Android version."
         }
     }
 
@@ -715,13 +715,15 @@ private fun VideoFeedItem(
                 color = Color.White,
                 maxLines = 3
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                Text(
-                    video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White
-                )
+            if (video.mediaType == "video") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Text(
+                        video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White
+                    )
+                }
             }
             Text(
                 if (video.mediaType == "image") "${video.viewCount} views · Photo" else "${video.viewCount} views · ${video.durationSeconds.toInt()} sec",
@@ -759,9 +761,9 @@ private fun VideoFeedItem(
                         }
                         Text(
                             when (stage) {
-                                "preparing" -> "Preparing your video"
+                                "preparing" -> "Preparing original media"
                                 "saving" -> "Saving to your gallery"
-                                "saved" -> "Video saved successfully"
+                                "saved" -> "Original media saved"
                                 else -> "Download couldn't be completed"
                             },
                             color = Color.White,
@@ -770,14 +772,14 @@ private fun VideoFeedItem(
                         )
                     }
                     if (stage == "preparing") {
-                        Text("Adding the SephLoop watermark. Please wait…", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
+                        Text("Preparing your original file…", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
                         androidx.compose.material3.LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth(),
                             color = SephLoopColors.Primary,
                             trackColor = Color.White.copy(alpha = 0.18f)
                         )
                     } else if (stage == "saving") {
-                        Text("Your watermarked video is being saved.", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
+                        Text("Your original file is being saved.", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
                         androidx.compose.material3.LinearProgressIndicator(
                             progress = { downloadProgress },
                             modifier = Modifier.fillMaxWidth(),
