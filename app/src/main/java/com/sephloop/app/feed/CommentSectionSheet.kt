@@ -127,9 +127,9 @@ fun CommentSectionSheet(
         val missingIds = comments.map { it.userId }.distinct().filterNot { authors.containsKey(it) }
         if (missingIds.isNotEmpty()) {
             val loaded = withContext(Dispatchers.IO) {
-                missingIds.mapNotNull { id ->
-                    runCatching { ProfileRepository().getProfile(id) }.getOrNull()?.let { id to it }
-                }.toMap()
+                runCatching {
+                    ProfileRepository().getProfiles(missingIds).associateBy { it.id }
+                }.getOrDefault(emptyMap())
             }
             authors = authors + loaded
         }
