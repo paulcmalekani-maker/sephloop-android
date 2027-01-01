@@ -45,28 +45,22 @@ class ProfileRepository {
             .decodeList<Profile>()
     }
 
-    suspend fun updateUsername(userId: String, username: String) {
-        val normalized = username.trim().removePrefix("@").lowercase()
-        require(normalized.matches(Regex("^[a-z0-9_]{3,30}$"))) {
-            "Username must be 3–30 characters and use only letters, numbers or underscores."
-        }
-        SupabaseClientProvider.client
-            .from("profiles")
-            .update({ set("username", normalized) }) {
-                filter { eq("id", userId) }
-            }
-    }
-
     suspend fun updateProfile(
         userId: String,
         displayName: String?,
         bio: String?,
         avatarUrl: String?,
-        isPrivate: Boolean
+        isPrivate: Boolean,
+        username: String
     ) {
+        val normalizedUsername = username.trim().removePrefix("@").lowercase()
+        require(normalizedUsername.matches(Regex("^[a-z0-9_]{3,30}$"))) {
+            "Username must be 3–30 characters and use only letters, numbers or underscores."
+        }
         SupabaseClientProvider.client
             .from("profiles")
             .update({
+                set("username", normalizedUsername)
                 set("display_name", displayName)
                 set("bio", bio)
                 set("avatar_url", avatarUrl)
