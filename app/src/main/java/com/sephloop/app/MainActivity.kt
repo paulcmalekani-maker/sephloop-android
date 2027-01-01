@@ -313,7 +313,7 @@ private fun HomeShell(
     }
 
     selectedCreator?.let { creator ->
-        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null })
+        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn)
         return
     }
 
@@ -478,11 +478,15 @@ private fun HomeShell(
                 onCreatorSelected = { selectedCreator = it },
                 onRequireSignIn = requestSignIn,
                 onUseSound = { soundId ->
-                    selectedSoundId = soundId
-                    selectedSoundTitle = "Selected creator sound"
-                    showSoundLibrary = false
-                    showUploadReview = false
-                    destination = AppDestination.CREATE
+                    if (!isAuthenticated) {
+                        requestSignIn()
+                    } else {
+                        selectedSoundId = soundId
+                        selectedSoundTitle = "Selected creator sound"
+                        showSoundLibrary = false
+                        showUploadReview = false
+                        destination = AppDestination.CREATE
+                    }
                 }
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
