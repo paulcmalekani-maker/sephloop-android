@@ -17,7 +17,7 @@ import java.net.URL
 class DownloadHttpException(val statusCode: Int) :
     IOException("The video download failed ($statusCode).") {
     val retryable: Boolean
-        get() = statusCode == 408 || statusCode == 429 || statusCode in 500..599
+        get() = statusCode == 403 || statusCode == 408 || statusCode == 429 || statusCode in 500..599
 }
 
 class PermanentDownloadException(message: String) : IOException(message)
