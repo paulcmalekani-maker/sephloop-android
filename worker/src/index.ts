@@ -59,6 +59,9 @@ const pollMs = Number.isFinite(configuredPollMs)
   ? Math.max(1000, Math.min(60000, configuredPollMs))
   : 5000;
 const maxInputBytes = 500 * 1024 * 1024;
+const maxWatermarkedDownloadBytes = 750 * 1024 * 1024;
+const watermarkAssetPath = join(process.cwd(), "assets", "sephloop-mark.png");
+const watermarkFontPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
 
 const storageClients = new Map<string, StorageConnection>();
 const primaryStorageAccountId = "00000000-0000-0000-0000-000000000001";
@@ -425,6 +428,131 @@ async function deleteAllObjectVersions(
   return removedBytes;
 }
 
+async function getCreatorUsername(userId: string): Promise<string> {
+  const rows = await supabase<Array<{ username: string }>>(
+    \`profiles?id=eq.\${encodeURIComponent(userId)}&select=username\`,
+  );
+  const username = rows[0]?.username?.trim().replace(/^@/, "");
+  if (!username || !/^[A-Za-z0-9._]{1,30}$/.test(username)) {
+    throw new Error("The creator profile does not contain a valid public username.");
+  }
+  return username;
+}
+
+async function createWatermarkedDownload(
+  video: Video,
+  storage: StorageConnection,
+  cleanPlaybackPath: string,
+  outputPath: string,
+  objectKey: string,
+): Promise<void> {
+  const username = await getCreatorUsername(video.user_id);
+  const now = new Date().toISOString();
+  const assetRows = await supabase<Array<{ video_id: string }>>("video_download_assets?on_conflict=video_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify({
+      video_id: video.id,
+      storage_account_id: video.storage_account_id,
+      object_key: objectKey,
+      status: "processing",
+      size_bytes: null,
+      content_type: "video/mp4",
+      creator_username: username,
+      watermark_version: "moving-v1",
+      last_error: null,
+      completed_at: null,
+      updated_at: now,
+    }),
+  });
+  if (!Array.isArray(assetRows) || assetRows.length !== 1) {
+    throw new Error("Unable to initialise the watermarked download record.");
+  }
+
+  try {
+    const [assetInfo, fontInfo] = await Promise.all([
+      stat(watermarkAssetPath),
+      stat(watermarkFontPath),
+    ]);
+    if (assetInfo.size <= 0 || fontInfo.size <= 0) {
+      throw new Error("The SephLoop watermark artwork or font is unavailable.");
+    }
+
+    const filter = String.raw\`[0:v]setsar=1[base];
+[1:v]scale=44:-1,format=rgba[mark];
+[base][mark]overlay=x='if(lt(mod(t\,20)\,10)\,24\,W-w-24)':y='if(lt(mod(t\,20)\,10)\,24\,H-h-24)':eval=frame[branded];
+[branded]drawtext=fontfile=\${watermarkFontPath}:text='@\${username}':fontcolor=white:fontsize='if(gte(w\,720)\,26\,18)':box=1:boxcolor=black@0.42:boxborderw=8:x='if(lt(mod(t\,20)\,10)\,24+44+10\,w-text_w-44-10-24)':y='if(lt(mod(t\,20)\,10)\,24+(44-text_h)/2\,h-24-text_h-(44-text_h)/2)'[outv]\`;
+
+    await runFfmpeg([
+      "-y",
+      "-i", cleanPlaybackPath,
+      "-loop", "1", "-framerate", "30", "-i", watermarkAssetPath,
+      "-filter_complex", filter,
+      "-map", "[outv]",
+      "-map", "0:a?",
+      "-c:v", "libx264",
+      "-preset", "veryfast",
+      "-crf", "23",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "copy",
+      "-movflags", "+faststart",
+      "-t", "600",
+      "-shortest",
+      outputPath,
+    ]);
+
+    const downloadBytes = await uploadFile(
+      storage,
+      video.storage_account_id,
+      outputPath,
+      objectKey,
+      "video/mp4",
+      maxWatermarkedDownloadBytes,
+    );
+    await recordStorageObject(
+      video.storage_account_id,
+      objectKey,
+      "video_download_watermarked",
+      downloadBytes,
+      "video/mp4",
+      video.id,
+    );
+    const completedAt = new Date().toISOString();
+    await supabase<void>(
+      \`video_download_assets?video_id=eq.\${encodeURIComponent(video.id)}\`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          status: "ready",
+          size_bytes: downloadBytes,
+          last_error: null,
+          completed_at: completedAt,
+          updated_at: completedAt,
+        }),
+      },
+    );
+    process.stdout.write("Created watermarked download for video " + video.id + " as @" + username + "\n");
+  } catch (error) {
+    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
+    await supabase<void>(
+      \`video_download_assets?video_id=eq.\${encodeURIComponent(video.id)}\`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          status: "failed",
+          last_error: detail,
+          updated_at: new Date().toISOString(),
+        }),
+      },
+    ).catch(updateError => {
+      process.stderr.write("Unable to mark watermarked download as failed: " + String(updateError) + "\n");
+    });
+    throw error;
+  }
+}
+
 async function uploadFile(
   storage: StorageConnection,
   storageAccountId: string,
@@ -540,11 +668,13 @@ async function processVideoJob(job: Job): Promise<void> {
   const work = await mkdtemp(join(tmpdir(), "sephloop-"));
   const source = join(work, "source");
   const output = join(work, "processed.mp4");
+  const watermarkedDownload = join(work, "download-watermarked.mp4");
   const thumbnail = join(work, "thumbnail.jpg");
   const selectedSound = join(work, "selected-sound.mp3");
   const extractedSound = join(work, "original-sound.mp3");
   const prefix = "videos/" + video.user_id + "/" + video.id;
   const playbackKey = prefix + "/processed.mp4";
+  const watermarkedDownloadKey = prefix + "/download-watermarked.mp4";
   const thumbnailKey = prefix + "/thumbnail.jpg";
 
   try {
@@ -645,6 +775,21 @@ async function processVideoJob(job: Job): Promise<void> {
       const thumbnailBytes = await uploadFile(storage, video.storage_account_id, thumbnail, thumbnailKey, "image/jpeg", 10 * 1024 * 1024);
       await recordStorageObject(video.storage_account_id, thumbnailKey, "video_thumbnail", thumbnailBytes, "image/jpeg", video.id);
     }
+    // Export a separate branded copy; never alter the clean in-app playback file.
+    try {
+      await createWatermarkedDownload(
+        video,
+        storage,
+        output,
+        watermarkedDownload,
+        watermarkedDownloadKey,
+      );
+    } catch (watermarkError) {
+      process.stderr.write(
+        `Watermarked download for video ${video.id} is unavailable: ${watermarkError instanceof Error ? watermarkError.message : String(watermarkError)}\n`,
+      );
+    }
+
     await complete(video.id, playbackKey, publishedThumbnailKey);
     process.stdout.write("Published video " + video.id + (outputAudioKey ? " with sound " + outputAudioKey : "") + "\n");
   } finally {
