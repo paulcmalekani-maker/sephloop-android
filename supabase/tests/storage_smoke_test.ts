@@ -50,6 +50,7 @@ if (!accessToken) throw new Error("Authentication did not return an access token
 
 let videoId: string | null = null;
 let cleanedUp = false;
+let resultData: Record<string, unknown> | null = null;
 
 try {
   const createResponse = await api("video-upload-v2", accessToken, {
@@ -177,15 +178,14 @@ try {
   }
   await downloadFileResponse.body?.cancel();
 
-  console.log(JSON.stringify({
+  resultData = {
     result: "PASS",
     video_id: videoId,
     source_bytes: videoBytes.length,
     playback_status: mediaResponse.status,
     thumbnail_status: thumbnailResponse.status,
     watermarked_download_status: downloadFileResponse.status,
-    cleaned_up: false,
-  }, null, 2));
+  };
 } finally {
   if (videoId) {
     try {
@@ -201,4 +201,8 @@ try {
       console.error("Test video cleanup failed:", error);
     }
   }
+}
+
+if (resultData) {
+  console.log(JSON.stringify({ ...resultData, cleaned_up: cleanedUp }, null, 2));
 }
