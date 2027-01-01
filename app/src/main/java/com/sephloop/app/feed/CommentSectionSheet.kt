@@ -1,0 +1,768 @@
+package com.sephloop.app.feed
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.sephloop.app.data.Profile
+import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.Video
+import com.sephloop.app.data.VideoComment
+import com.sephloop.app.data.VideoInteractionRepository
+import com.sephloop.app.ui.SephLoopColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private data class CommentReportReason(val value: String, val label: String)
+
+private val commentReportReasons = listOf(
+    CommentReportReason("spam", "Spam"),
+    CommentReportReason("harassment", "Harassment or bullying"),
+    CommentReportReason("hate", "Hate speech"),
+    CommentReportReason("violence", "Violence or threats"),
+    CommentReportReason("sexual_content", "Sexual content"),
+    CommentReportReason("misinformation", "False information"),
+    CommentReportReason("other", "Something else")
+)
+
+@Composable
+fun CommentSectionSheet(
+    video: Video,
+    commentCount: Long,
+    currentUserId: String?,
+    currentProfile: Profile?,
+    onDismiss: () -> Unit,
+    onRequireSignIn: () -> Unit,
+    onCountChanged: (Int) -> Unit
+) {
+    val repository = remember { VideoInteractionRepository() }
+    val scope = rememberCoroutineScope()
+    var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
+    var authors by remember(video.id) { mutableStateOf<Map<String, Profile>>(emptyMap()) }
+    var likedCommentIds by remember(video.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var sortBy by remember(video.id) { mutableStateOf("top") }
+    var commentsLoading by remember(video.id) { mutableStateOf(true) }
+    var actionBusy by remember(video.id) { mutableStateOf(false) }
+    var commentText by remember(video.id) { mutableStateOf("") }
+    var replyToComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
+    var editingComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
+    var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentNotice by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentToDelete by remember(video.id) { mutableStateOf<VideoComment?>(null) }
+    var commentToReport by remember(video.id) { mutableStateOf<VideoComment?>(null) }
+    var reportReason by remember(video.id) { mutableStateOf("spam") }
+
+    LaunchedEffect(video.id, sortBy) {
+        commentsLoading = true
+        commentError = null
+        try {
+            val result = withContext(Dispatchers.IO) {
+                val loaded = repository.getComments(video.id)
+                val liked = currentUserId?.let {
+                    repository.getLikedCommentIds(video.id, it)
+                } ?: emptySet()
+                Pair(loaded, liked)
+            }
+            comments = result.first
+            likedCommentIds = result.second
+        } catch (exception: Exception) {
+            commentError = exception.message?.takeIf { it.isNotBlank() }
+                ?: "Unable to load comments. Check your connection and try again."
+        } finally {
+            commentsLoading = false
+        }
+    }
+
+    LaunchedEffect(comments) {
+        val missingIds = comments.map { it.userId }.distinct().filterNot { authors.containsKey(it) }
+        if (missingIds.isNotEmpty()) {
+            val loaded = withContext(Dispatchers.IO) {
+                missingIds.mapNotNull { id ->
+                    runCatching { ProfileRepository().getProfile(id) }.getOrNull()?.let { id to it }
+                }.toMap()
+            }
+            authors = authors + loaded
+        }
+    }
+
+    val rootComments = comments
+        .filter { it.parentId == null }
+        .sortedWith(
+            compareByDescending<VideoComment> { it.isPinned }
+                .thenByDescending { if (sortBy == "top") it.likeCount else 0L }
+                .thenByDescending { it.createdAt }
+        )
+    val repliesByParent = comments
+        .filter { it.parentId != null }
+        .groupBy { it.parentId }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SephLoopColors.DarkSurface,
+        contentColor = SephLoopColors.OnMedia,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = SephLoopColors.Border,
+                width = 36.dp,
+                height = 4.dp
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 430.dp, max = 720.dp)
+                .padding(horizontal = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.width(44.dp))
+                Text(
+                    "Comments · $commentCount",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = SephLoopColors.OnMedia,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Close comments", tint = SephLoopColors.OnMedia)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { sortBy = "top" }, enabled = sortBy != "top") {
+                    Text("Top", color = if (sortBy == "top") SephLoopColors.PrimarySoft else SephLoopColors.LightMuted)
+                }
+                TextButton(onClick = { sortBy = "newest" }, enabled = sortBy != "newest") {
+                    Text("Newest", color = if (sortBy == "newest") SephLoopColors.PrimarySoft else SephLoopColors.LightMuted)
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                if (commentsLoading && comments.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = SephLoopColors.Primary)
+                    }
+                }
+
+                if (!commentsLoading && comments.isEmpty() && commentError == null) {
+                    Text(
+                        "Be the first to comment.",
+                        color = SephLoopColors.OnMediaMuted,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                }
+
+                rootComments.forEach { comment ->
+                    CommentRow(
+                        comment = comment,
+                        author = authors[comment.userId],
+                        liked = likedCommentIds.contains(comment.id),
+                        isOwnComment = currentUserId == comment.userId,
+                        canPin = currentUserId == video.userId && !comment.isDeleted,
+                        onReply = {
+                            if (currentUserId == null) onRequireSignIn()
+                            else {
+                                editingComment = null
+                                replyToComment = comment
+                                commentText = ""
+                                commentError = null
+                                commentNotice = null
+                            }
+                        },
+                        onLike = {
+                            val userId = currentUserId
+                            if (userId == null) onRequireSignIn()
+                            else if (!actionBusy && !comment.isDeleted) {
+                                actionBusy = true
+                                commentError = null
+                                scope.launch {
+                                    try {
+                                        val nowLiked = withContext(Dispatchers.IO) {
+                                            repository.toggleCommentLike(comment.id, userId)
+                                        }
+                                        likedCommentIds = if (nowLiked) likedCommentIds + comment.id
+                                            else likedCommentIds - comment.id
+                                        comments = comments.map {
+                                            if (it.id == comment.id) it.copy(
+                                                likeCount = (it.likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                                            ) else it
+                                        }
+                                    } catch (exception: Exception) {
+                                        commentError = exception.message ?: "Unable to update comment like."
+                                    } finally {
+                                        actionBusy = false
+                                    }
+                                }
+                            }
+                        },
+                        onEdit = {
+                            editingComment = comment
+                            replyToComment = null
+                            commentText = comment.body
+                            commentError = null
+                            commentNotice = null
+                        },
+                        onDelete = { commentToDelete = comment },
+                        onPin = {
+                            if (!actionBusy) {
+                                actionBusy = true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.setCommentPinned(comment.id, video.id, !comment.isPinned)
+                                        }
+                                        comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                        commentNotice = if (comment.isPinned) "Comment unpinned." else "Comment pinned."
+                                    } catch (exception: Exception) {
+                                        commentError = exception.message ?: "Unable to update pinned comment."
+                                    } finally {
+                                        actionBusy = false
+                                    }
+                                }
+                            }
+                        },
+                        onReport = {
+                            if (currentUserId == null) onRequireSignIn()
+                            else {
+                                reportReason = "spam"
+                                commentToReport = comment
+                            }
+                        }
+                    )
+
+                    repliesByParent[comment.id].orEmpty()
+                        .sortedByDescending { it.createdAt }
+                        .forEach { reply ->
+                            CommentRow(
+                                comment = reply,
+                                author = authors[reply.userId],
+                                liked = likedCommentIds.contains(reply.id),
+                                isOwnComment = currentUserId == reply.userId,
+                                canPin = currentUserId == video.userId && !reply.isDeleted,
+                                isReply = true,
+                                onReply = {
+                                    if (currentUserId == null) onRequireSignIn()
+                                    else {
+                                        editingComment = null
+                                        replyToComment = reply
+                                        commentText = ""
+                                        commentError = null
+                                        commentNotice = null
+                                    }
+                                },
+                                onLike = {
+                                    val userId = currentUserId
+                                    if (userId == null) onRequireSignIn()
+                                    else if (!actionBusy && !reply.isDeleted) {
+                                        actionBusy = true
+                                        commentError = null
+                                        scope.launch {
+                                            try {
+                                                val nowLiked = withContext(Dispatchers.IO) {
+                                                    repository.toggleCommentLike(reply.id, userId)
+                                                }
+                                                likedCommentIds = if (nowLiked) likedCommentIds + reply.id
+                                                    else likedCommentIds - reply.id
+                                                comments = comments.map {
+                                                    if (it.id == reply.id) it.copy(
+                                                        likeCount = (it.likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                                                    ) else it
+                                                }
+                                            } catch (exception: Exception) {
+                                                commentError = exception.message ?: "Unable to update comment like."
+                                            } finally {
+                                                actionBusy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onEdit = {
+                                    editingComment = reply
+                                    replyToComment = null
+                                    commentText = reply.body
+                                    commentError = null
+                                    commentNotice = null
+                                },
+                                onDelete = { commentToDelete = reply },
+                                onPin = {
+                                    if (!actionBusy) {
+                                        actionBusy = true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) {
+                                                    repository.setCommentPinned(reply.id, video.id, !reply.isPinned)
+                                                }
+                                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                                commentNotice = if (reply.isPinned) "Comment unpinned." else "Comment pinned."
+                                            } catch (exception: Exception) {
+                                                commentError = exception.message ?: "Unable to update pinned comment."
+                                            } finally {
+                                                actionBusy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onReport = {
+                                    if (currentUserId == null) onRequireSignIn()
+                                    else {
+                                        reportReason = "spam"
+                                        commentToReport = reply
+                                    }
+                                }
+                            )
+                        }
+                }
+
+                commentError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                commentNotice?.let {
+                    Text(it, color = SephLoopColors.PrimarySoft, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            if (replyToComment != null || editingComment != null) {
+                val target = editingComment ?: replyToComment
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (editingComment != null) "Editing your comment"
+                        else "Replying to @${authors[target?.userId]?.username ?: "creator"}",
+                        color = SephLoopColors.PrimarySoft,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    TextButton(onClick = {
+                        replyToComment = null
+                        editingComment = null
+                        commentText = ""
+                    }) {
+                        Text("Cancel", color = SephLoopColors.OnMediaMuted)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(SephLoopColors.ElevatedSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!currentProfile?.avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = currentProfile?.avatarUrl,
+                            contentDescription = "Your profile photo",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            (currentProfile?.username?.firstOrNull() ?: 'U').uppercase(),
+                            color = SephLoopColors.OnMedia,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = {
+                        commentText = it
+                        commentError = null
+                        commentNotice = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = SephLoopColors.OnMedia,
+                        unfocusedTextColor = SephLoopColors.OnMedia,
+                        cursorColor = SephLoopColors.PrimarySoft,
+                        focusedBorderColor = SephLoopColors.Primary,
+                        unfocusedBorderColor = SephLoopColors.Border,
+                        focusedContainerColor = SephLoopColors.ElevatedSurface,
+                        unfocusedContainerColor = SephLoopColors.ElevatedSurface,
+                        focusedPlaceholderColor = SephLoopColors.LightMuted,
+                        unfocusedPlaceholderColor = SephLoopColors.LightMuted
+                    ),
+                    placeholder = {
+                        Text(
+                            when {
+                                currentUserId == null -> "Sign in to comment"
+                                editingComment != null -> "Edit your comment…"
+                                replyToComment != null -> "Write a reply…"
+                                else -> "Add a comment…"
+                            },
+                            color = SephLoopColors.LightMuted
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            enabled = !actionBusy && currentUserId != null && commentText.isNotBlank(),
+                            onClick = {
+                                val userId = currentUserId ?: return@IconButton
+                                val cleanText = commentText.trim()
+                                val editTarget = editingComment
+                                val replyTarget = replyToComment
+                                actionBusy = true
+                                commentError = null
+                                commentNotice = null
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            if (editTarget != null) {
+                                                repository.editComment(editTarget.id, userId, cleanText)
+                                            } else {
+                                                val parentId = replyTarget?.let { it.parentId ?: it.id }
+                                                repository.addComment(video.id, userId, cleanText, parentId)
+                                            }
+                                        }
+                                        comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                        likedCommentIds = withContext(Dispatchers.IO) {
+                                            repository.getLikedCommentIds(video.id, userId)
+                                        }
+                                        if (editTarget == null) onCountChanged(1)
+                                        commentText = ""
+                                        replyToComment = null
+                                        editingComment = null
+                                        commentNotice = if (editTarget != null) "Comment updated." else "Comment posted."
+                                    } catch (exception: Exception) {
+                                        commentError = exception.message?.takeIf { it.isNotBlank() }
+                                            ?: "Unable to post your comment. Please try again."
+                                    } finally {
+                                        actionBusy = false
+                                    }
+                                }
+                            }
+                        ) {
+                            if (actionBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = SephLoopColors.Primary
+                                )
+                            } else {
+                                Text(
+                                    if (editingComment != null) "Save" else "Post",
+                                    color = if (commentText.isNotBlank() && currentUserId != null) SephLoopColors.PrimarySoft else SephLoopColors.LightMuted,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    },
+                    enabled = currentUserId != null,
+                    minLines = 1,
+                    maxLines = 3
+                )
+            }
+        }
+    }
+
+    commentToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { commentToDelete = null },
+            containerColor = SephLoopColors.DarkSurface,
+            title = { Text("Delete comment?", color = SephLoopColors.OnMedia) },
+            text = { Text("Your comment will be removed from the conversation.", color = SephLoopColors.OnMediaMuted) },
+            confirmButton = {
+                TextButton(
+                    enabled = !actionBusy,
+                    onClick = {
+                        val userId = currentUserId ?: return@TextButton
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { repository.deleteComment(target.id, userId) }
+                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                likedCommentIds = likedCommentIds - target.id
+                                onCountChanged(-1)
+                                commentNotice = "Comment deleted."
+                                commentToDelete = null
+                            } catch (exception: Exception) {
+                                commentError = exception.message ?: "Unable to delete this comment."
+                            } finally {
+                                actionBusy = false
+                            }
+                        }
+                    }
+                ) { Text("Delete", color = SephLoopColors.Secondary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { commentToDelete = null }) {
+                    Text("Cancel", color = SephLoopColors.OnMediaMuted)
+                }
+            }
+        )
+    }
+
+    commentToReport?.let { target ->
+        AlertDialog(
+            onDismissRequest = { commentToReport = null },
+            containerColor = SephLoopColors.DarkSurface,
+            title = { Text("Report comment", color = SephLoopColors.OnMedia) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Why are you reporting this comment?", color = SephLoopColors.OnMediaMuted)
+                    commentReportReasons.forEach { reason ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { reportReason = reason.value },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = reportReason == reason.value,
+                                onClick = { reportReason = reason.value }
+                            )
+                            Text(reason.label, color = SephLoopColors.OnMedia)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !actionBusy,
+                    onClick = {
+                        val userId = currentUserId ?: return@TextButton
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    repository.reportComment(target.id, userId, reportReason)
+                                }
+                                commentNotice = "Report submitted. Thank you for helping keep SephLoop safe."
+                                commentToReport = null
+                            } catch (exception: Exception) {
+                                commentError = if (exception.message.orEmpty().contains("duplicate", true) ||
+                                    exception.message.orEmpty().contains("unique", true)
+                                ) "You have already reported this comment."
+                                else exception.message ?: "Unable to submit this report."
+                                commentToReport = null
+                            } finally {
+                                actionBusy = false
+                            }
+                        }
+                    }
+                ) { Text("Submit report", color = SephLoopColors.PrimarySoft) }
+            },
+            dismissButton = {
+                TextButton(onClick = { commentToReport = null }) {
+                    Text("Cancel", color = SephLoopColors.OnMediaMuted)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CommentRow(
+    comment: VideoComment,
+    author: Profile?,
+    liked: Boolean,
+    isOwnComment: Boolean,
+    canPin: Boolean,
+    isReply: Boolean = false,
+    onReply: () -> Unit,
+    onLike: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onPin: () -> Unit,
+    onReport: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = if (isReply) 38.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier.size(if (isReply) 28.dp else 36.dp)
+                .clip(CircleShape).background(SephLoopColors.ElevatedSurface),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!author?.avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = author?.avatarUrl,
+                    contentDescription = "Comment author",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Text(
+                    (author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
+                    color = SephLoopColors.OnMedia,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    author?.displayName?.takeIf { it.isNotBlank() }
+                        ?: author?.username?.let { "@$it" }
+                        ?: comment.userId.take(8),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SephLoopColors.OnMediaMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    comment.createdAt.toCommentAge(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SephLoopColors.LightMuted
+                )
+                if (comment.isPinned && !comment.isDeleted) {
+                    Spacer(Modifier.width(7.dp))
+                    Text("Pinned", color = SephLoopColors.PrimarySoft, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Text(
+                if (comment.isDeleted) "This comment was deleted" else comment.body,
+                style = if (isReply) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                color = if (comment.isDeleted) SephLoopColors.LightMuted else SephLoopColors.OnMedia
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (!comment.isDeleted) {
+                    TextButton(
+                        onClick = onReply,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) {
+                        Text("Reply", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    IconButton(onClick = onLike, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (liked) "Unlike comment" else "Like comment",
+                            tint = if (liked) SephLoopColors.Secondary else SephLoopColors.OnMediaMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        comment.likeCount.toString(),
+                        color = SephLoopColors.OnMediaMuted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    if (isOwnComment) {
+                        TextButton(
+                            onClick = onEdit,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text("Edit", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(
+                            onClick = onDelete,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text("Delete", color = SephLoopColors.Secondary, style = MaterialTheme.typography.labelSmall)
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onReport,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text("Report", color = SephLoopColors.LightMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    if (canPin) {
+                        TextButton(
+                            onClick = onPin,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text(if (comment.isPinned) "Unpin" else "Pin", color = SephLoopColors.PrimarySoft, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun String.toCommentAge(): String {
+    return runCatching {
+        val created = java.time.Instant.parse(this)
+        val seconds = java.time.Duration.between(created, java.time.Instant.now()).seconds.coerceAtLeast(0)
+        when {
+            seconds < 60 -> "now"
+            seconds < 3600 -> "${seconds / 60}m"
+            seconds < 86400 -> "${seconds / 3600}h"
+            seconds < 604800 -> "${seconds / 86400}d"
+            else -> java.time.format.DateTimeFormatter.ofPattern("MMM d")
+                .withZone(java.time.ZoneId.systemDefault()).format(created)
+        }
+    }.getOrDefault("")
+}
