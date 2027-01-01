@@ -69,10 +69,14 @@ const watermarkFontCandidates = [
     : undefined,
   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ];
-const watermarkFontPath =
-  watermarkFontCandidates.find(
-    (candidate): candidate is string => candidate !== undefined && existsSync(candidate),
-  ) ?? "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+const watermarkFontPath = watermarkFontCandidates.find(
+  (candidate): candidate is string => candidate !== undefined && existsSync(candidate),
+);
+if (!watermarkFontPath) {
+  throw new Error(
+    "Watermark font not found. Install DejaVu Sans Bold or set WATERMARK_FONT_PATH.",
+  );
+}
 
 const storageClients = new Map<string, StorageConnection>();
 const primaryStorageAccountId = "00000000-0000-0000-0000-000000000001";
