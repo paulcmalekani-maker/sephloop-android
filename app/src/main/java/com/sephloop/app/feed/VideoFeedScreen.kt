@@ -84,7 +84,6 @@ import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
-import com.sephloop.app.data.VideoFeedPage
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.data.VideoDownloadRepository
@@ -127,13 +126,7 @@ fun VideoFeedScreen(
                 val loadedProfile = runCatching {
                     userId?.let { ProfileRepository().getProfile(it) }
                 }.getOrNull()
-                val repository = VideoFeedRepository()
-                val page = if (userId == null && selectedMode == FeedMode.FOR_YOU) {
-                    val publicVideos = repository.getPublicFeed(pageSize = 10)
-                    VideoFeedPage(mode = selectedMode.key, videos = publicVideos)
-                } else {
-                    repository.getFeed(selectedMode)
-                }
+                val page = VideoFeedRepository().getFeed(selectedMode)
                 Pair(loadedProfile, page)
             }
             profile = result.first
