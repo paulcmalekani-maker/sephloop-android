@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,7 @@ import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.OfflineCache
+import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.profile.CreatorProfileRepository
 import com.sephloop.app.ui.SephLoopColors
@@ -86,8 +88,9 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     var trendingLoading by remember { mutableStateOf(true) }
     var trendingError by remember { mutableStateOf<String?>(null) }
     var selectedTrendingVideo by remember { mutableStateOf<Video?>(null) }
+    val networkOnline by NetworkStatus.online.collectAsState()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(networkOnline) {
         try {
             trendingVideos = VideoFeedRepository().getFeed(FeedMode.TRENDING, pageSize = 8).videos
         } catch (exception: Exception) {
@@ -97,7 +100,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
         }
     }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, networkOnline) {
         val term = query.trim()
         if (term.isBlank()) {
             results = emptyList()
@@ -108,6 +111,11 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             results = OfflineCache.readSearchResults(term)
             loading = results.isEmpty()
             error = null
+            if (!networkOnline) {
+                if (results.isEmpty()) error = "Creator search is unavailable."
+                loading = false
+                return@LaunchedEffect
+            }
             try {
                 val fresh = withContext(Dispatchers.IO) {
                     ProfileRepository().searchCreators(term)
