@@ -32,6 +32,10 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.PersonAddAlt1
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -618,8 +622,16 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(when (item.kind) { "follow" -> "+"; "like" -> "♥"; else -> "▤" },
-                                color = InboxAccent, style = MaterialTheme.typography.titleLarge)
+                            Icon(
+                                when (item.kind) {
+                                    "follow" -> Icons.Outlined.PersonAddAlt1
+                                    "like" -> Icons.Outlined.Favorite
+                                    else -> Icons.Outlined.ChatBubbleOutline
+                                },
+                                contentDescription = item.kind,
+                                tint = InboxAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text("$actor $action", fontWeight = if (item.readAt == null) FontWeight.SemiBold else FontWeight.Normal)
                                 Text(item.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
