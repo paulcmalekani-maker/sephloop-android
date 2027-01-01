@@ -2,6 +2,12 @@ package com.sephloop.app.upload
 
 import android.content.Context
 import android.net.Uri
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -34,6 +40,7 @@ class PostUploadWorker(
         val ticketKey = "ticket_$workKey"
 
         try {
+            setForeground(createForegroundInfo())
             val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
                 ?: return@withContext Result.retry()
             ProfileRepository().getProfile(userId) ?: return@withContext Result.retry()
@@ -46,6 +53,7 @@ class PostUploadWorker(
                 val status = repository.getUploadStatus(savedVideoId)
                 if (status.status == "published") {
                     prefs.edit().remove(ticketKey).apply()
+                    applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
                     setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
                     return@withContext Result.success()
                 }
@@ -80,6 +88,7 @@ class PostUploadWorker(
             }
             repository.completeUpload(ticket.videoId)
             prefs.edit().remove(ticketKey).apply()
+            applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
             setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
             Result.success()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -89,7 +98,24 @@ class PostUploadWorker(
         }
     }
 
+    private fun createForegroundInfo(): ForegroundInfo {
+        val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("Uploading your post")
+            .setContentText("SephLoop will keep uploading in the background.")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, 0, true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification)
+        }
+    }
+
     companion object {
+        private const val UPLOAD_NOTIFICATION_ID = 7401
         const val TAG = "sephloop_post_upload"
         const val KEY_PROGRESS = "progress"
         private const val KEY_URI = "media_uri"
