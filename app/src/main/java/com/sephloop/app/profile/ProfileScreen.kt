@@ -62,11 +62,11 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
-private val ProfileBackground = Color(0xFF080A09)
-private val ProfileSurface = Color(0xFF171A18)
+private val ProfileBackground = Color(0xFF000000)
+private val ProfileSurface = Color(0xFF121212)
 private val ProfileText = Color(0xFFF5F5F5)
 private val ProfileMuted = Color(0xFF9A9F9B)
-private val ProfileAccent = Color(0xFFB65CFF)
+private val ProfileAccent = Color(0xFFFE2C55)
 private enum class CreatorTab(val label: String) {
     VIDEOS("Videos"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
 }
@@ -298,7 +298,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Box(Modifier.fillMaxSize().background(
                         androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF342044), Color(0xFF171A18), Color(0xFF26313B))
+                            listOf(Color(0xFF342044), Color(0xFF121212), Color(0xFF26313B))
                         )), contentAlignment = Alignment.Center) {
                         Text("Add a profile cover", color = ProfileMuted)
                     }
