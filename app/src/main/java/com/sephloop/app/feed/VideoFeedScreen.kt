@@ -66,6 +66,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
@@ -143,7 +144,7 @@ fun VideoFeedScreen(
 
     LaunchedEffect(refreshKey, selectedMode) {
         videos = OfflineCache.readFeed(selectedMode)
-        loading = videos.isEmpty()
+        loading = true
         error = null
         loadMoreError = null
         nextCursor = null
@@ -171,6 +172,11 @@ fun VideoFeedScreen(
         }
     }
 
+    PullToRefreshBox(
+        isRefreshing = loading && videos.isNotEmpty(),
+        onRefresh = { refreshKey++ },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when {
             videos.isEmpty() && loading -> CenterFeedMessage {
@@ -338,6 +344,7 @@ fun VideoFeedScreen(
                 }
             }
         }
+    }
     }
 }
 
