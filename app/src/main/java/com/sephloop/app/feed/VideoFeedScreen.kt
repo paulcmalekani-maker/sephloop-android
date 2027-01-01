@@ -1141,6 +1141,7 @@ private fun VideoFeedItem(
                                 return@IconButton
                             }
                             downloadBusy = true
+                            showShareSheet = false
                             downloadStage = "preparing"
                             downloadMessage = null
                             scope.launch {
