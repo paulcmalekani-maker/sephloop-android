@@ -133,6 +133,7 @@ class VideoInteractionRepository {
                 filter {
                     eq("video_id", videoId)
                 }
+                order(column = "is_pinned", order = Order.DESCENDING)
                 if (sortBy == "top") {
                     order(column = "like_count", order = Order.DESCENDING)
                 }
