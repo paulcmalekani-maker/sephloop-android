@@ -31,7 +31,11 @@ const json = (status: number, body: unknown) =>
   });
 
 function extensionFor(mime: string) {
-  return mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "mp4";
+  const extensions: Record<string, string> = {
+    "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
+    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+  };
+  return extensions[mime] ?? "bin";
 }
 
 function isUuid(value: string): boolean {
@@ -76,20 +80,22 @@ Deno.serve(async (request) => {
       if (selectError || !video || video.visibility !== "public") {
         return json(404, { error: "video_not_found" });
       }
-      if (video.status !== "published" || !video.playback_storage_key) {
-        return json(409, { error: "video_not_ready" });
+      const playbackKey = video.media_type === "image" ? null : (video.playback_storage_key ?? video.storage_key);
+      const thumbnailKey = video.media_type === "image" ? video.storage_key : video.thumbnail_storage_key;
+      if (video.status !== "published" || (!playbackKey && !thumbnailKey)) {
+        return json(409, { error: "post_not_ready" });
       }
       if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
       const storage = await getStorageConnection(admin, video.storage_account_id);
-      const playbackUrl = await getSignedUrl(
+      const playbackUrl = playbackKey ? await getSignedUrl(
         storage.client,
-        new GetObjectCommand({ Bucket: storage.bucket, Key: video.playback_storage_key }),
+        new GetObjectCommand({ Bucket: storage.bucket, Key: playbackKey }),
         { expiresIn: 900 },
-      );
-      const thumbnailUrl = video.thumbnail_storage_key
+      ) : null;
+      const thumbnailUrl = thumbnailKey
         ? await getSignedUrl(
             storage.client,
-            new GetObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
+            new GetObjectCommand({ Bucket: storage.bucket, Key: thumbnailKey }),
             { expiresIn: 900 },
           )
         : null;
@@ -105,7 +111,8 @@ Deno.serve(async (request) => {
 
     if (action === "create_upload") {
       const fileSize = Number(body.file_size_bytes);
-      const duration = Number(body.duration_seconds);
+      const mediaType = String(body.media_type ?? "video").toLowerCase();
+      const duration = mediaType === "image" ? 0 : Number(body.duration_seconds);
       const coverSize = body.has_custom_cover === true ? Number(body.cover_size_bytes) : 0;
       const mime = String(body.mime_type ?? "").toLowerCase();
       const visibility = String(body.visibility ?? "public");
@@ -115,12 +122,17 @@ Deno.serve(async (request) => {
       if (!Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 500 * 1024 * 1024) {
         return json(400, { error: "invalid_file_size" });
       }
-      if (!["video/mp4", "video/quicktime", "video/webm"].includes(mime)) {
-        return json(400, { error: "unsupported_mime_type" });
-      }
-      if (!Number.isFinite(duration) || duration <= 0 || duration > 600) {
+      if (!["video", "image"].includes(mediaType)) return json(400, { error: "unsupported_media_type" });
+      const allowedMimes = mediaType === "image"
+        ? ["image/jpeg", "image/png", "image/webp"]
+        : ["video/mp4", "video/quicktime", "video/webm"];
+      if (!allowedMimes.includes(mime)) return json(400, { error: "unsupported_mime_type" });
+      const maxFileBytes = mediaType === "image" ? 50 * 1024 * 1024 : 500 * 1024 * 1024;
+      if (fileSize > maxFileBytes) return json(400, { error: "invalid_file_size" });
+      if (mediaType === "video" && (!Number.isFinite(duration) || duration <= 0 || duration > 600)) {
         return json(400, { error: "invalid_duration" });
       }
+      if (mediaType === "image" && body.has_custom_cover === true) return json(400, { error: "photo_cover_not_supported" });
       if (!["public", "followers", "private"].includes(visibility)) {
         return json(400, { error: "invalid_visibility" });
       }
@@ -131,6 +143,7 @@ Deno.serve(async (request) => {
         return json(400, { error: "invalid_cover_size" });
       }
 
+      if (soundId && mediaType !== "video") return json(400, { error: "sound_not_supported_for_photo" });
       if (soundId) {
         const { data: sound, error: soundError } = await admin
           .from("sounds")
@@ -161,7 +174,7 @@ Deno.serve(async (request) => {
 
       const videoId = crypto.randomUUID();
       const baseKey = `videos/${userData.user.id}/${videoId}`;
-      const storageKey = `${baseKey}/source.${extensionFor(mime)}`;
+      const storageKey = `${baseKey}/original.${extensionFor(mime)}`;
       const coverKey = body.has_custom_cover === true ? `${baseKey}/custom-cover.jpg` : null;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       const reservedBytes = fileSize + coverSize;
@@ -209,13 +222,14 @@ Deno.serve(async (request) => {
           storage_account_id: reservation.storage_account_id,
           storage_reservation_id: reservation.reservation_id,
           duration_seconds: duration,
+          media_type: mediaType,
           visibility,
           status: "processing",
           file_size_bytes: fileSize,
           mime_type: mime,
           upload_expires_at: expiresAt,
           sound_id: soundId,
-          thumbnail_storage_key: coverKey,
+          thumbnail_storage_key: mediaType === "image" ? storageKey : coverKey,
         });
         if (insertError) throw insertError;
 
@@ -309,7 +323,7 @@ Deno.serve(async (request) => {
 
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,file_size_bytes,mime_type,media_type,upload_expires_at,upload_completed_at,status")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
@@ -343,7 +357,7 @@ Deno.serve(async (request) => {
       }
       verified.push({
         key: video.storage_key,
-        kind: "video_source",
+        kind: video.media_type === "image" ? "post_media" : "video_source",
         size: sourceSize,
         mime: sourceMime,
         versionId: sourceHead.VersionId,
@@ -394,8 +408,12 @@ Deno.serve(async (request) => {
         .from("videos")
         .update({
           upload_completed_at: completedAt,
-          status: "processing",
+          status: "published",
+          playback_storage_key: video.media_type === "video" ? video.storage_key : null,
+          thumbnail_storage_key: video.media_type === "image" ? video.storage_key : video.thumbnail_storage_key,
+          thumbnail_key: video.media_type === "image" ? video.storage_key : video.thumbnail_storage_key,
           processing_error: null,
+          processing_completed_at: completedAt,
         })
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
@@ -420,8 +438,8 @@ Deno.serve(async (request) => {
         });
       }
 
-      // The database trigger adds this video to the single Render processing queue.
-      return json(200, { video_id: videoId, status: "processing", upload_complete: true });
+      // The original media object is published directly. No worker or rendered copy is needed.
+      return json(200, { video_id: videoId, status: "published", upload_complete: true });
     }
 
     if (action === "upload_status") {
@@ -471,13 +489,6 @@ Deno.serve(async (request) => {
         .eq("source_video_id", videoId);
       if (soundError) throw soundError;
 
-      const { data: downloadAsset, error: downloadAssetError } = await admin
-        .from("video_download_assets")
-        .select("object_key,storage_account_id")
-        .eq("video_id", videoId)
-        .maybeSingle();
-      if (downloadAssetError) throw downloadAssetError;
-
       const { data: inventoryObjects, error: inventoryError } = await admin
         .from("storage_objects")
         .select("object_key,storage_account_id")
@@ -498,7 +509,6 @@ Deno.serve(async (request) => {
       addObject(video.storage_account_id, video.storage_key);
       addObject(video.storage_account_id, video.playback_storage_key);
       addObject(video.storage_account_id, video.thumbnail_storage_key);
-      addObject(downloadAsset?.storage_account_id ?? video.storage_account_id, downloadAsset?.object_key);
       for (const sound of sounds ?? []) addObject(sound.storage_account_id, sound.audio_storage_key);
 
       try {
@@ -551,7 +561,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,visibility,status,storage_account_id")
+        .select("id,user_id,visibility,status,storage_account_id,storage_key,mime_type,media_type")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
@@ -568,78 +578,23 @@ Deno.serve(async (request) => {
       if (video.status !== "published") return json(409, { error: "video_not_ready" });
       if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
 
-      const { data: asset, error: assetError } = await admin
-        .from("video_download_assets")
-        .select("storage_account_id,object_key,status,size_bytes,creator_username,content_type,attempt_count")
-        .eq("video_id", videoId)
-        .maybeSingle();
-      if (assetError) throw assetError;
-      if (asset?.status === "failed") {
-        const retryable = Number(asset.attempt_count ?? 0) < 8;
-        return json(200, {
-          video_id: videoId,
-          ready: false,
-          status: retryable ? "processing" : "failed",
-          error: "download_asset_failed",
-          message: retryable
-            ? "The watermarked download is being retried."
-            : "The watermarked download could not be prepared after several attempts.",
-          retryable,
-          retry_after_seconds: 30,
-        });
-      }
-      if (!asset || asset.status !== "ready") {
-        return json(200, {
-          video_id: videoId,
-          ready: false,
-          status: asset?.status ?? "pending",
-          message: "Your watermarked video is being prepared.",
-          retry_after_seconds: 3,
-        });
-      }
-
-      const expectedKey = `videos/${video.user_id}/${video.id}/download-watermarked.mp4`;
-      const username = String(asset.creator_username ?? "").replace(/^@/, "");
-      if (asset.storage_account_id !== video.storage_account_id ||
-          asset.object_key !== expectedKey ||
-          asset.content_type !== "video/mp4" ||
-          !Number.isSafeInteger(Number(asset.size_bytes)) ||
-          Number(asset.size_bytes) <= 0 ||
-          !/^[A-Za-z0-9._-]{1,30}$/.test(username)) {
-        return json(503, { error: "download_asset_invalid" });
-      }
-
       const storage = await getStorageConnection(admin, video.storage_account_id);
-      let objectInfo: HeadObjectCommandOutput;
-      try {
-        objectInfo = await storage.client.send(
-          new HeadObjectCommand({ Bucket: storage.bucket, Key: asset.object_key }),
-        );
-      } catch {
-        return json(409, { error: "download_asset_missing" });
-      }
-      if (Number(objectInfo.ContentLength) !== Number(asset.size_bytes) ||
-          (objectInfo.ContentType ?? "").toLowerCase() !== "video/mp4") {
-        return json(409, { error: "download_asset_unverified" });
-      }
-
+      const mime = String(video.mime_type ?? (video.media_type === "image" ? "image/jpeg" : "video/mp4"));
+      const extension = extensionFor(mime);
       const downloadUrl = await getSignedUrl(
         storage.client,
         new GetObjectCommand({
           Bucket: storage.bucket,
-          Key: asset.object_key,
-          ResponseContentType: "video/mp4",
-          ResponseContentDisposition: `attachment; filename="SephLoop-${username}.mp4"`,
+          Key: video.storage_key,
+          ResponseContentType: mime,
+          ResponseContentDisposition: `attachment; filename="SephLoop-${video.id}.${extension}"`,
         }),
         { expiresIn: 300 },
       );
       return json(200, {
-        video_id: videoId,
-        ready: true,
-        status: "ready",
-        download_url: downloadUrl,
-        file_name: `SephLoop-${username}.mp4`,
-        expires_in: 300,
+        video_id: videoId, ready: true, status: "ready",
+        download_url: downloadUrl, file_name: `SephLoop-${video.id}.${extension}`,
+        content_type: mime, expires_in: 300,
       });
     }
 
@@ -648,7 +603,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,visibility,status,storage_account_id,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,visibility,status,storage_account_id,storage_key,media_type,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
@@ -662,21 +617,23 @@ Deno.serve(async (request) => {
           .maybeSingle();
         if (followError || !follow) return json(403, { error: "video_access_denied" });
       }
-      if (video.status !== "published" || !video.playback_storage_key) {
-        return json(409, { error: "video_not_ready" });
+      const playbackKey = video.media_type === "image" ? null : (video.playback_storage_key ?? video.storage_key);
+      const thumbnailKey = video.media_type === "image" ? video.storage_key : video.thumbnail_storage_key;
+      if (video.status !== "published" || (!playbackKey && !thumbnailKey)) {
+        return json(409, { error: "post_not_ready" });
       }
       if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
 
       const storage = await getStorageConnection(admin, video.storage_account_id);
-      const playbackUrl = await getSignedUrl(
+      const playbackUrl = playbackKey ? await getSignedUrl(
         storage.client,
-        new GetObjectCommand({ Bucket: storage.bucket, Key: video.playback_storage_key }),
+        new GetObjectCommand({ Bucket: storage.bucket, Key: playbackKey }),
         { expiresIn: 900 },
-      );
-      const thumbnailUrl = video.thumbnail_storage_key
+      ) : null;
+      const thumbnailUrl = thumbnailKey
         ? await getSignedUrl(
             storage.client,
-            new GetObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
+            new GetObjectCommand({ Bucket: storage.bucket, Key: thumbnailKey }),
             { expiresIn: 900 },
           )
         : null;
