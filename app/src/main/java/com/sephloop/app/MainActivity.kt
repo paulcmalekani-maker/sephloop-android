@@ -95,7 +95,6 @@ import com.sephloop.app.live.LiveHubScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.settings.SettingsPrivacyScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
-import com.sephloop.app.upload.OnDeviceVideoProcessor
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
@@ -812,10 +811,12 @@ private fun UploadReviewScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var uploading by remember(video?.uri) { mutableStateOf(false) }
+    var processing by remember(video?.uri) { mutableStateOf(false) }
     var uploadProgress by remember(video?.uri) { mutableStateOf(0f) }
     var uploadError by remember(video?.uri) { mutableStateOf<String?>(null) }
-    var pendingTicket by remember(video?.uri) { mutableStateOf<com.sephloop.app.upload.VideoUploadTicket?>(null) }
-    var pendingProcessed by remember(video?.uri) { mutableStateOf<OnDeviceVideoProcessor.ProcessedVideo?>(null) }
+    var pendingTicket by remember(video?.uri) {
+        mutableStateOf<com.sephloop.app.upload.VideoUploadTicket?>(null)
+    }
     val player = remember(video?.uri) {
         video?.uri?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
@@ -835,17 +836,16 @@ private fun UploadReviewScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("PUBLISH", color = SephLoopColors.Primary,
-            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Review your video", style = MaterialTheme.typography.headlineMedium,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            fontWeight = FontWeight.Bold)
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
             color = SephLoopColors.DarkSurface,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(video?.displayName ?: "Selected video",
-                    style = MaterialTheme.typography.titleMedium)
+                Text(video?.displayName ?: "Selected video", style = MaterialTheme.typography.titleMedium)
                 Text(video?.let { "${it.mimeType} • ${it.sizeBytes / (1024 * 1024)} MB • ${it.durationMs / 1000}s" } ?: "",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
@@ -882,7 +882,11 @@ private fun UploadReviewScreen(
         ) {
             Column(Modifier.padding(12.dp)) {
                 Text("Sound", style = MaterialTheme.typography.titleSmall)
-                Text("Original video audio is preserved.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (!soundTitle.isNullOrBlank()) "Using $soundTitle"
+                    else "Original video audio will be kept.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         androidx.compose.material3.OutlinedTextField(
@@ -903,31 +907,36 @@ private fun UploadReviewScreen(
             }
         }
         Text(
-            "SephLoop keeps your original video for playback and prepares a separate watermarked download copy on your phone. All files are verified before publishing.",
+            "Your video is sent to SephLoop. The server prepares it for playback and creates the watermarked download.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
-        if (uploading) {
+        if (uploading || processing) {
             androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = SephLoopColors.DarkSurface,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Row(horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text("Uploading your video", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            if (processing) "Preparing your video" else "Uploading your video",
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Text("${(uploadProgress * 100).toInt()}%",
-                            color = SephLoopColors.Primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            color = SephLoopColors.Primary, fontWeight = FontWeight.Bold)
                     }
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { uploadProgress },
                         modifier = Modifier.fillMaxWidth(),
                         color = SephLoopColors.Primary
                     )
-                    Text("Keep SephLoop open while your video is uploading.",
+                    Text(
+                        if (processing) "Your upload is complete. SephLoop is preparing the video."
+                        else "Keep SephLoop open while the video is uploading.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -937,43 +946,73 @@ private fun UploadReviewScreen(
             onClick = {
                 val selected = video ?: return@Button
                 uploading = true
+                processing = false
                 uploadProgress = 0f
                 uploadError = null
                 scope.launch {
                     try {
                         val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
                             ?: throw IllegalStateException("Please sign in again before publishing.")
-                        val profile = ProfileRepository().getProfile(userId)
+                        ProfileRepository().getProfile(userId)
                             ?: throw IllegalStateException("Your creator profile could not be loaded.")
-                        val processed = pendingProcessed ?: OnDeviceVideoProcessor(context).process(
-                            sourceUri = selected.uri,
-                            creatorUsername = profile.username,
-                            outputDirectory = java.io.File(context.filesDir, "sephloop-pending-uploads")
-                        ).also { pendingProcessed = it }
+
                         val repository = VideoUploadRepository()
-                        val ticket = if (pendingTicket != null) {
-                            repository.refreshUpload(pendingTicket!!.videoId, selected.mimeType)
-                                ?: run {
-                                    processed.watermarkedDownloadFile.delete()
-                                    processed.thumbnailFile.delete()
-                                    pendingProcessed = null
+                        val existingTicket = pendingTicket
+                        if (existingTicket != null) {
+                            val current = repository.getUploadStatus(existingTicket.videoId)
+                            when (current.status) {
+                                "published" -> {
                                     pendingTicket = null
                                     onPublished()
                                     return@launch
                                 }
+                                "failed" -> throw IllegalStateException(
+                                    current.processingError ?: "SephLoop could not prepare this video."
+                                )
+                                else -> if (current.uploadComplete) {
+                                    processing = true
+                                    uploadProgress = 1f
+                                    repeat(120) {
+                                        val status = repository.getUploadStatus(existingTicket.videoId)
+                                        when (status.status) {
+                                            "published" -> {
+                                                pendingTicket = null
+                                                onPublished()
+                                                return@launch
+                                            }
+                                            "failed" -> throw IllegalStateException(
+                                                status.processingError ?: "SephLoop could not prepare this video."
+                                            )
+                                        }
+                                        kotlinx.coroutines.delay(3000)
+                                    }
+                                    throw IllegalStateException(
+                                        "Your video was uploaded, but it is still being prepared. Tap Check status to try again."
+                                    )
+                                }
+                            }
+                        }
+
+                        val coverSize = selected.coverUri?.let { coverUri ->
+                            context.contentResolver.openAssetFileDescriptor(coverUri, "r")?.use { it.length }
+                                ?.takeIf { it > 0L }
+                                ?: throw IllegalStateException("The selected cover image could not be read.")
+                        }
+                        val ticket = if (pendingTicket != null) {
+                            repository.refreshUpload(pendingTicket!!.videoId, selected.mimeType)
+                                ?: throw IllegalStateException("This upload has already been completed. Check its status again.")
                         } else {
                             repository.createUpload(
                                 video = selected,
                                 caption = caption,
                                 visibility = visibility,
-                                soundId = null,
-                                watermarkedSizeBytes = processed.watermarkedDownloadFile.length(),
-                                thumbnailSizeBytes = processed.thumbnailFile.length()
+                                soundId = soundId,
+                                coverSizeBytes = coverSize
                             )
                         }.also { pendingTicket = it }
 
+                        val totalBytes = selected.sizeBytes + (coverSize ?: 0L)
                         val uploader = B2PresignedUploadClient()
-                        val totalBytes = selected.sizeBytes + processed.watermarkedDownloadFile.length() + processed.thumbnailFile.length()
                         uploader.upload(
                             context = context,
                             uri = selected.uri,
@@ -985,50 +1024,74 @@ private fun UploadReviewScreen(
                                 uploadProgress = (sent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
                             }
                         }
-                        uploader.upload(
-                            context = context,
-                            uri = android.net.Uri.fromFile(processed.watermarkedDownloadFile),
-                            signedPutUrl = ticket.watermarkedUploadUrl,
-                            contentType = "video/mp4",
-                            expectedSizeBytes = processed.watermarkedDownloadFile.length()
-                        ) { sent, _ ->
-                            scope.launch(Dispatchers.Main) {
-                                uploadProgress = ((selected.sizeBytes + sent).toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                        if (selected.coverUri != null) {
+                            val coverUrl = ticket.coverUploadUrl
+                                ?: throw IllegalStateException("The server did not provide a cover upload link.")
+                            uploader.upload(
+                                context = context,
+                                uri = selected.coverUri,
+                                signedPutUrl = coverUrl,
+                                contentType = "image/jpeg",
+                                expectedSizeBytes = coverSize ?: 0L
+                            ) { sent, _ ->
+                                scope.launch(Dispatchers.Main) {
+                                    uploadProgress = ((selected.sizeBytes + sent).toFloat() / totalBytes.toFloat())
+                                        .coerceIn(0f, 1f)
+                                }
                             }
                         }
-                        uploader.upload(
-                            context = context,
-                            uri = android.net.Uri.fromFile(processed.thumbnailFile),
-                            signedPutUrl = ticket.thumbnailUploadUrl,
-                            contentType = "image/jpeg",
-                            expectedSizeBytes = processed.thumbnailFile.length()
-                        ) { sent, _ ->
-                            scope.launch(Dispatchers.Main) {
-                                uploadProgress = ((selected.sizeBytes + processed.watermarkedDownloadFile.length() + sent).toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                            }
-                        }
+
                         repository.completeUpload(ticket.videoId)
-                        processed.watermarkedDownloadFile.delete()
-                        processed.thumbnailFile.delete()
-                        pendingProcessed = null
-                        pendingTicket = null
-                        onPublished()
+                        uploadProgress = 1f
+                        processing = true
+                        repeat(120) {
+                            val status = repository.getUploadStatus(ticket.videoId)
+                            when (status.status) {
+                                "published" -> {
+                                    pendingTicket = null
+                                    selected.coverUri?.path?.let { java.io.File(it).delete() }
+                                    onPublished()
+                                    return@launch
+                                }
+                                "failed" -> throw IllegalStateException(
+                                    status.processingError ?: "SephLoop could not prepare this video."
+                                )
+                            }
+                            if (!status.uploadComplete) {
+                                throw IllegalStateException("The server has not confirmed the video upload.")
+                            }
+                            kotlinx.coroutines.delay(3000)
+                        }
+                        throw IllegalStateException(
+                            "Your video was uploaded, but it is still being prepared. Tap Check status to try again."
+                        )
                     } catch (exception: Exception) {
                         uploadError = exception.message ?: "The video upload failed. Please try again."
                     } finally {
                         uploading = false
+                        processing = false
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (uploading) "Publishing…" else if (pendingTicket != null || pendingProcessed != null) "Retry publishing" else "Publish video")
+            Text(
+                when {
+                    uploading && processing -> "Preparing…"
+                    uploading -> "Uploading…"
+                    pendingTicket != null -> "Check status / Retry upload"
+                    else -> "Publish video"
+                }
+            )
         }
-        Button(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) { Text("Back to video") }
-        Button(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        Button(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+            Text("Back to video")
+        }
+        Button(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancel")
+        }
     }
 }
-
 @Composable
 private fun PlaceholderScreen(title: String, subtitle: String) {
     Column(
