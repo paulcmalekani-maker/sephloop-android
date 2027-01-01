@@ -64,6 +64,8 @@ import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.OfflineCache
+import com.sephloop.app.data.OfflineActionQueue
+import com.sephloop.app.data.PendingOfflineAction
 import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.profile.CreatorProfileRepository
@@ -433,6 +435,7 @@ fun CreatorProfileScreen(
     onRequireSignIn: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
     var followStatus by remember(profile.id) { mutableStateOf(com.sephloop.app.data.FollowStatus.NONE) }
     var creatorIsPrivate by remember(profile.id) { mutableStateOf(profile.isPrivate) }
@@ -445,11 +448,13 @@ fun CreatorProfileScreen(
     var followerCount by remember(profile.id) { mutableStateOf(0) }
     var followingCount by remember(profile.id) { mutableStateOf(0) }
 
-    LaunchedEffect(profile.id) {
+    LaunchedEffect(profile.id, networkOnline) {
+        creatorVideos = OfflineCache.readProfileVideos(profile.id)
+        if (creatorVideos.isNotEmpty()) videosLoading = false
         try {
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
-            if (userId != null && userId != profile.id) {
+            if (userId != null && userId != profile.id && networkOnline) {
                 runCatching {
                     SupabaseClientProvider.client.from("profile_views").insert(buildJsonObject {
                         put("profile_id", profile.id)
@@ -457,19 +462,30 @@ fun CreatorProfileScreen(
                     })
                 }
             }
-            val latestProfile = ProfileRepository().getProfile(profile.id)
-            creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
-            creatorVideos = CreatorProfileRepository().loadVideos(profile.id)
-            val profileData = CreatorProfileRepository()
-            publicPlaylists = profileData.loadPlaylists(profile.id, includePrivate = false)
-            publicHighlights = profileData.loadHighlights(profile.id)
-            followerCount = profileData.loadPeople(profile.id, true).size
-            followingCount = profileData.loadPeople(profile.id, false).size
-            if (userId != null && userId != profile.id) {
-                followStatus = FollowRepository().getStatus(userId, profile.id)
+            if (networkOnline) {
+                val latestProfile = runCatching { ProfileRepository().getProfile(profile.id) }.getOrNull()
+                creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
+                runCatching { CreatorProfileRepository().loadVideos(profile.id) }.onSuccess {
+                    creatorVideos = it
+                    OfflineCache.saveProfileVideos(profile.id, it)
+                }
+                val profileData = CreatorProfileRepository()
+                runCatching { profileData.loadPlaylists(profile.id, includePrivate = false) }.onSuccess { publicPlaylists = it }
+                runCatching { profileData.loadHighlights(profile.id) }.onSuccess { publicHighlights = it }
+                runCatching { profileData.loadPeople(profile.id, true).size }.onSuccess { followerCount = it }
+                runCatching { profileData.loadPeople(profile.id, false).size }.onSuccess { followingCount = it }
             }
-        } catch (exception: Exception) {
-            followError = exception.message ?: "Unable to load creator profile."
+            if (userId != null && userId != profile.id) {
+                followStatus = runCatching { FollowRepository().getStatus(userId, profile.id) }
+                    .getOrElse {
+                        if (OfflineCache.readInteraction("follow", userId, profile.id) == true) {
+                            if (creatorIsPrivate) com.sephloop.app.data.FollowStatus.REQUESTED
+                            else com.sephloop.app.data.FollowStatus.FOLLOWING
+                        } else com.sephloop.app.data.FollowStatus.NONE
+                    }
+            }
+        } catch (_: Exception) {
+            // Keep the profile and its saved videos visible if a section is unavailable.
         } finally {
             loadingFollow = false
             videosLoading = false
