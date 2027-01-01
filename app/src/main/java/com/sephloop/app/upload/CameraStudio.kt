@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
@@ -255,7 +256,7 @@ fun CameraStudioScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(onClick = onBack, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                        Text("✕")
+                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
                     }
                     Surface(color = Color(0x99000000), shape = CircleShape) {
                         Text("Create", Modifier.padding(horizontal = 20.dp, vertical = 9.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -286,7 +287,7 @@ fun CameraStudioScreen(
                 }
 
                 Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    StudioSideAction("Flip", "↻", enabled = !recordingNow) {
+                    StudioSideAction("Flip", "", enabled = !recordingNow) {
                         frontCamera = !frontCamera
                     }
                     StudioSideAction("Timer", "${countdownChoice}s", enabled = !recordingNow) {
@@ -358,7 +359,11 @@ private fun StudioSideAction(label: String, value: String, enabled: Boolean = tr
             modifier = Modifier.size(44.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(value, color = Color.White, fontWeight = FontWeight.Bold)
+                if (label == "Flip") {
+                    Icon(Icons.Filled.FlipCameraAndroid, contentDescription = "Switch camera", tint = Color.White)
+                } else {
+                    Text(value, color = Color.White, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
