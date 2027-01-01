@@ -11,7 +11,8 @@ class VideoPlaybackRepository {
             put("action", "playback_url")
             put("video_id", videoId)
         }
-        val response = EdgeFunctionGateway().invoke("video-upload", payload)
+        // Use the same current backend as uploads instead of the legacy v1 function.
+        val response = EdgeFunctionGateway().invoke("video-upload-v2", payload)
         return response["playback_url"]?.jsonPrimitive?.contentOrNull
             ?.takeIf { it.startsWith("https://") }
             ?: throw IllegalStateException("The secure playback URL was not returned.")
