@@ -163,7 +163,7 @@ fun VideoFeedScreen(
             runCatching { VideoMediaCache.dataSourceFactory(context) }
                 .getOrElse {
                     DefaultDataSource.Factory(
-                        context,
+                        context.applicationContext,
                         DefaultHttpDataSource.Factory()
                             .setConnectTimeoutMs(15_000)
                             .setReadTimeoutMs(30_000)
@@ -472,7 +472,7 @@ private fun VideoFeedItem(
         } else {
             DefaultMediaSourceFactory(
                 DefaultDataSource.Factory(
-                        context,
+                        context.applicationContext,
                         DefaultHttpDataSource.Factory()
                             .setConnectTimeoutMs(15_000)
                             .setReadTimeoutMs(30_000)
