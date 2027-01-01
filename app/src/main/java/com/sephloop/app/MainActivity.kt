@@ -241,10 +241,14 @@ private fun LoadingScreen() {
             .background(Color(0xFF050308)),
         contentAlignment = Alignment.Center
     ) {
+        val splashGlowSize = maxWidth * 0.82f
+        val splashGlowOffset = maxHeight * 0.17f
+        val splashLogoSize = maxWidth * 0.32f
+
         Box(
             modifier = Modifier
-                .size(maxWidth * 0.82f)
-                .offset(y = -(maxHeight * 0.17f))
+                .size(splashGlowSize)
+                .offset(y = -splashGlowOffset)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -267,7 +271,7 @@ private fun LoadingScreen() {
         ) {
             Box(
                 modifier = Modifier
-                    .size(maxWidth * 0.32f)
+                    .size(splashLogoSize)
                     .clip(CircleShape)
                     .background(Color(0xFF050308)),
                 contentAlignment = Alignment.Center
