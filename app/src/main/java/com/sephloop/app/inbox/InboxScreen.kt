@@ -582,6 +582,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                                 .onSuccess {
                                     val now = Instant.now().toString()
                                     notifications = notifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
+                                    currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
                                     liveNotifications = liveNotifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
                                 }
                                 .onFailure { error = it.message ?: "Could not mark activity read." }
@@ -657,7 +658,10 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                             if (item.readAt == null) TextButton(onClick = {
                                 scope.launch {
                                     runCatching { notificationRepository.markRead(item.id) }
-                                        .onSuccess { notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n } }
+                                        .onSuccess {
+                                            notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n }
+                                            currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
+                                        }
                                         .onFailure { error = it.message ?: "Could not mark read." }
                                 }
                             }) { Text("Read") }
