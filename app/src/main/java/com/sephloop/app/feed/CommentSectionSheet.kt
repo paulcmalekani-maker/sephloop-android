@@ -489,9 +489,12 @@ fun CommentSectionSheet(
                                                 repository.addComment(video.id, userId, cleanText, parentId)
                                             }
                                         }
-                                        comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                        val refreshedComments = withContext(Dispatchers.IO) {
+                                            repository.getComments(video.id, sortBy = sortBy)
+                                        }
+                                        comments = refreshedComments
                                         likedCommentIds = withContext(Dispatchers.IO) {
-                                            repository.getLikedCommentIds(comments.map { it.id }, userId)
+                                            repository.getLikedCommentIds(refreshedComments.map { it.id }, userId)
                                         }
                                         if (editTarget == null) onCountChanged(1)
                                         commentText = ""
@@ -545,7 +548,7 @@ fun CommentSectionSheet(
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) { repository.deleteComment(target.id, video.id) }
-                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
+                                comments = withContext(Dispatchers.IO) { repository.getComments(video.id, sortBy = sortBy) }
                                 likedCommentIds = likedCommentIds - target.id
                                 onCountChanged(-1)
                                 commentNotice = "Comment deleted."
