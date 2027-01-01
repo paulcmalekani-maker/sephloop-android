@@ -31,7 +31,7 @@ object OfflineCache {
 
     fun saveFeed(mode: FeedMode, videos: List<Video>) {
         runCatching {
-            val recentVideos = videos.take(20)
+            val recentVideos = videos.filter { it.visibility == "public" }.take(20)
             prefs.edit().putString(
                 "feed_${mode.key}",
                 json.encodeToString(ListSerializer(Video.serializer()), recentVideos)
@@ -43,6 +43,7 @@ object OfflineCache {
         runCatching {
             val value = prefs.getString("feed_${mode.key}", null) ?: return emptyList()
             json.decodeFromString(ListSerializer(Video.serializer()), value)
+                .filter { it.visibility == "public" }
         }.getOrDefault(emptyList())
 
     fun saveProfile(profile: Profile) {
@@ -60,7 +61,10 @@ object OfflineCache {
         runCatching {
             prefs.edit().putString(
                 "profile_videos_${userId}",
-                json.encodeToString(ListSerializer(Video.serializer()), videos.take(30))
+                json.encodeToString(
+                    ListSerializer(Video.serializer()),
+                    videos.filter { it.visibility == "public" }.take(30)
+                )
             ).apply()
         }
     }
@@ -69,6 +73,7 @@ object OfflineCache {
         runCatching {
             val value = prefs.getString("profile_videos_${userId}", null) ?: return emptyList()
             json.decodeFromString(ListSerializer(Video.serializer()), value)
+                .filter { it.visibility == "public" }
         }.getOrDefault(emptyList())
 
     fun saveInteraction(type: String, userId: String, targetId: String, value: Boolean) {
