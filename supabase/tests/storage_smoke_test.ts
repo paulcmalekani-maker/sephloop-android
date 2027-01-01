@@ -48,7 +48,7 @@ const session = await authResponse.json();
 const accessToken = String(session.access_token ?? "");
 if (!accessToken) throw new Error("Authentication did not return an access token.");
 
-const createResponse = await api("video-upload", accessToken, {
+const createResponse = await api("video-upload-v2", accessToken, {
   action: "create_upload",
   file_size_bytes: videoBytes.length,
   mime_type: mimeType,
@@ -73,7 +73,7 @@ if (!putResponse.ok) {
   throw new Error(`B2 direct upload failed (${putResponse.status}): ${await putResponse.text()}`);
 }
 
-const completeResponse = await api("video-upload", accessToken, {
+const completeResponse = await api("video-upload-v2", accessToken, {
   action: "complete_upload",
   video_id: videoId,
 });
@@ -108,7 +108,7 @@ if (!published) {
   throw new Error(`Video was not published by the worker (last status: ${lastStatus}). Check worker logs and processing queue.`);
 }
 
-const playbackResponse = await api("video-upload", accessToken, {
+const playbackResponse = await api("video-upload-v2", accessToken, {
   action: "playback_url",
   video_id: videoId,
 });
@@ -132,7 +132,24 @@ if (!(thumbnailResponse.status === 206 || thumbnailResponse.status === 200)) {
 }
 await thumbnailResponse.body?.cancel();
 
-const deleteResponse = await api("video-upload", accessToken, {
+const downloadResponse = await api("video-upload-v2", accessToken, {
+  action: "download_url",
+  video_id: videoId,
+});
+if (!downloadResponse.ok) {
+  throw new Error(`Watermarked download link failed (${downloadResponse.status}): ${await downloadResponse.text()}`);
+}
+const download = await downloadResponse.json();
+if (!download.ready || !download.download_url) {
+  throw new Error("The worker did not create a ready watermarked download.");
+}
+const downloadFileResponse = await fetch(download.download_url, { headers: { Range: "bytes=0-1023" } });
+if (!(downloadFileResponse.status === 206 || downloadFileResponse.status === 200)) {
+  throw new Error(`B2 watermarked download failed (${downloadFileResponse.status}).`);
+}
+await downloadFileResponse.body?.cancel();
+
+const deleteResponse = await api("video-upload-v2", accessToken, {
   action: "delete_video",
   video_id: videoId,
 });
@@ -146,5 +163,6 @@ console.log(JSON.stringify({
   source_bytes: videoBytes.length,
   playback_status: mediaResponse.status,
   thumbnail_status: thumbnailResponse.status,
+  watermarked_download_status: downloadFileResponse.status,
   cleaned_up: true,
 }, null, 2));
