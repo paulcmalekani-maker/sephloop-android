@@ -61,10 +61,10 @@ import kotlinx.coroutines.flow.collect
 import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
 
-private val InboxBg = Color(0xFFFFFFFF)
-private val InboxCard = Color(0xFFF5F5F6)
+private val InboxBg = SephLoopColors.Black
+private val InboxCard = SephLoopColors.DarkSurface
 private val InboxAccent = SephLoopColors.Primary
-private val InboxMuted = Color(0xFF77777F)
+private val InboxMuted = Color(0xFFB8A9C9)
 
 @Composable
 fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) -> Unit = {}) {
@@ -386,14 +386,14 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
     }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = darkColorScheme(
             primary = InboxAccent,
             onPrimary = Color.White,
-            background = Color.White,
-            onBackground = Color(0xFF161823),
-            surface = Color.White,
-            onSurface = Color(0xFF161823),
-            secondary = InboxAccent
+            background = InboxBg,
+            onBackground = Color(0xFFF7F4FA),
+            surface = InboxCard,
+            onSurface = Color(0xFFF7F4FA),
+            secondary = SephLoopColors.Secondary
         )
     ) {
     Column(Modifier.fillMaxSize().background(InboxBg).padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -404,7 +404,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         ) {
             Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = Color(0xFF161823)) }
+                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = Color(0xFFF7F4FA)) }
                 IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = Color(0xFF161823)) }
                 IconButton(onClick = { showNewMessage = true }) { Icon(Icons.Outlined.Add, "New message", tint = InboxAccent) }
             }
@@ -419,7 +419,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     unfocusedTextColor = Color(0xFF161823),
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = Color(0xFFF1F1F2),
+                    focusedContainerColor = SephLoopColors.DarkSurface,
                     unfocusedContainerColor = Color(0xFFF1F1F2)
                 ),
                 label = { Text("Search conversations") }
@@ -587,7 +587,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onOpenLive(item.streamId) },
-                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFFF3E9FC) else InboxCard),
+                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFF2A1740) else InboxCard),
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
