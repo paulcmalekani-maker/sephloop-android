@@ -62,6 +62,7 @@ fun AuthScreen(
     fun normalizedPhone(): String {
         val raw = phone.trim().replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
         return when {
+            raw.startsWith("+2600") -> "+260" + raw.drop(5)
             raw.startsWith("+") -> raw
             raw.startsWith("0") -> "+260" + raw.drop(1)
             raw.startsWith("260") -> "+$raw"
@@ -223,7 +224,7 @@ fun AuthScreen(
                         val cleanPhone = normalizedPhone()
                         val enteredPassword = password
                         when {
-                            usePhone && (cleanPhone.length < 10 || !cleanPhone.startsWith("+")) ->
+                            usePhone && !cleanPhone.matches(Regex("^\\+[1-9][0-9]{7,14}$")) ->
                                 error = "Enter a valid phone number with its country code."
                             !usePhone && (cleanEmail.isBlank() || !cleanEmail.contains("@")) ->
                                 error = "Enter a valid email address."
