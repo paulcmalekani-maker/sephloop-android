@@ -446,6 +446,13 @@ Deno.serve(async (request) => {
         .eq("source_video_id", videoId);
       if (soundError) throw soundError;
 
+      const { data: downloadAsset, error: downloadAssetError } = await admin
+        .from("video_download_assets")
+        .select("object_key,storage_account_id")
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (downloadAssetError) throw downloadAssetError;
+
       const { data: inventoryObjects, error: inventoryError } = await admin
         .from("storage_objects")
         .select("object_key,storage_account_id")
@@ -466,6 +473,7 @@ Deno.serve(async (request) => {
       addObject(video.storage_account_id, video.storage_key);
       addObject(video.storage_account_id, video.playback_storage_key);
       addObject(video.storage_account_id, video.thumbnail_storage_key);
+      addObject(downloadAsset?.storage_account_id ?? video.storage_account_id, downloadAsset?.object_key);
       for (const sound of sounds ?? []) addObject(sound.storage_account_id, sound.audio_storage_key);
 
       try {
