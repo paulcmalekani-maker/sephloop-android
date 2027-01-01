@@ -105,7 +105,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -117,7 +117,18 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Search usernames") },
-            singleLine = true
+            singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF444444),
+                unfocusedBorderColor = Color(0xFF333333),
+                focusedContainerColor = Color(0xFF171717),
+                unfocusedContainerColor = Color(0xFF171717),
+                focusedLabelColor = Color(0xFFBDBDBD),
+                unfocusedLabelColor = Color(0xFF888888)
+            )
         )
         when {
             loading -> CircularProgressIndicator()
@@ -414,7 +425,7 @@ fun CreatorProfileScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+        modifier = Modifier.fillMaxSize().background(Color(0xFF000000))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -438,7 +449,7 @@ fun CreatorProfileScreen(
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            color = Color(0xFF171A18)
+            color = Color(0xFF121212)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(22.dp),
@@ -594,7 +605,7 @@ fun CreatorProfileScreen(
             ) { androidx.compose.material3.CircularProgressIndicator() }
             creatorVideos.isEmpty() -> androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF171A18),
+                color = Color(0xFF121212),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             ) {
                 Text("No public videos yet.", modifier = Modifier.padding(20.dp),
