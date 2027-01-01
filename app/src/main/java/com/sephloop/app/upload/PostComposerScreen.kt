@@ -41,6 +41,7 @@ fun CreatePostEntryScreen(
     onMediaSelected: (SelectedPostMedia) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var inspecting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -111,7 +112,6 @@ fun PostMediaReviewScreen(
     onPublished: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var uploading by remember(media.uri) { mutableStateOf(false) }
     var error by remember(media.uri) { mutableStateOf<String?>(null) }
     val player = remember(media.uri, media.mediaType) {
