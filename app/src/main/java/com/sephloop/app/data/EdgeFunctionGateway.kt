@@ -31,7 +31,6 @@ class EdgeFunctionGateway(
 
     private companion object {
         val APP_FUNCTIONS = setOf(
-            "video-upload",
             "video-upload-v2",
             "video-feed",
             "sound-library",
