@@ -1,6 +1,7 @@
 package com.sephloop.app.data
 
 import android.content.Context
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
@@ -17,6 +18,7 @@ import java.io.File
  * pieces when the cache reaches its fixed size. Signed URL query strings are
  * not used as cache identity; callers provide the stable video ID as key.
  */
+@OptIn(UnstableApi::class)
 object VideoMediaCache {
     private const val MAX_CACHE_BYTES = 200L * 1024L * 1024L
 
