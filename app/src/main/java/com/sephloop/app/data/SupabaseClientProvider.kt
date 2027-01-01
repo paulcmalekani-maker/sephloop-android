@@ -32,6 +32,12 @@ object SupabaseClientProvider {
                 scheme = "sephloop"
                 host = "auth"
                 flowType = FlowType.PKCE
+
+                // Restore the saved user session when the app starts.
+                autoLoadFromStorage = true
+
+                // Refresh expiring access tokens without asking the user to log in again.
+                alwaysAutoRefresh = true
             }
             install(Functions)
             install(Postgrest)
