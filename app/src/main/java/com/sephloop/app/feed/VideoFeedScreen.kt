@@ -250,8 +250,10 @@ fun VideoFeedScreen(
                 // Fetch only the next video's short-lived URL. Do not create a
                 // second player or download video bytes until that page is visible.
                 LaunchedEffect(pagerState.currentPage, videos) {
-                    prefetchedPlaybackUrls.clear()
+                    val currentVideo = videos.getOrNull(pagerState.currentPage)
                     val nextVideo = videos.getOrNull(pagerState.currentPage + 1)
+                    val keepIds = listOfNotNull(currentVideo?.id, nextVideo?.id).toSet()
+                    prefetchedPlaybackUrls.keys.retainAll(keepIds)
                     if (nextVideo != null &&
                         nextVideo.mediaType == "video" &&
                         nextVideo.playbackUrl.isNullOrBlank()
