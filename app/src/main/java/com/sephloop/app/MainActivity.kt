@@ -14,6 +14,20 @@ import com.sephloop.app.notifications.PushTokenRepository
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import android.view.ViewGroup
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -208,14 +222,134 @@ private fun SephLoopApp(
 
 @Composable
 private fun LoadingScreen() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+    val transition = rememberInfiniteTransition(label = "splash-line")
+    val lineProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "splash-line-progress"
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050308)),
+        contentAlignment = Alignment.Center
     ) {
-        Text("SephLoop", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(12.dp))
-        Text("Loading your account…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            modifier = Modifier
+                .size(maxWidth * 0.82f)
+                .offset(y = -(maxHeight * 0.17f))
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x397B00FF),
+                            Color(0x187B00FF),
+                            Color.Transparent
+                        ),
+                        radius = 900f
+                    )
+                )
+                .align(Alignment.Center)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(maxWidth * 0.32f)
+                    .clip(CircleShape)
+                    .background(Color(0xFF050308)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = com.sephloop.app.R.drawable.ic_launcher_foreground),
+                    contentDescription = "SephLoop logo",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "SephLoop",
+                color = Color.White,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(28.dp))
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "Stay",
+                    color = Color.White,
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    text = "In The",
+                    color = Color(0xFFB8A9C9),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.padding(bottom = 5.dp)
+                )
+            }
+            Text(
+                text = "Loop.",
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color(0xFF8A00FF), Color(0xFFFF2E88))
+                    ),
+                    fontSize = 64.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+
+            Spacer(Modifier.height(24.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text("Never", color = Color(0xFFFF2E88), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Text("Out Of The", color = Color(0xFFCFCFCF), fontSize = 16.sp)
+                Spacer(Modifier.width(5.dp))
+                Text("Loop.", color = Color(0xFF9D2BFF), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(42.dp))
+            BoxWithConstraints(
+                modifier = Modifier
+                    .width(116.dp)
+                    .height(3.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            ) {
+                val travel = (maxWidth - 42.dp) * lineProgress
+                Box(
+                    modifier = Modifier
+                        .offset(x = travel)
+                        .width(42.dp)
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF8A00FF), Color(0xFFFF2E88))
+                            )
+                        )
+                )
+            }
+        }
     }
 }
 
