@@ -141,10 +141,9 @@ fun VideoFeedScreen(
     var refreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey, selectedMode) {
-        loading = true
+        loading = videos.isEmpty()
         error = null
         loadMoreError = null
-        videos = emptyList()
         nextCursor = null
         hasMore = false
         try {
@@ -156,13 +155,15 @@ fun VideoFeedScreen(
                 val page = VideoFeedRepository().getFeed(selectedMode)
                 Pair(loadedProfile, page)
             }
-            profile = result.first
-            videos = result.second.videos
+            result.first?.let { profile = it }
+            if (result.second.videos.isNotEmpty() || videos.isEmpty()) {
+                videos = result.second.videos
+            }
             nextCursor = result.second.nextCursor
             hasMore = result.second.hasMore
-        } catch (exception: Exception) {
-            error = exception.message?.takeIf { it.isNotBlank() }
-                ?: "Unable to load this feed."
+        } catch (_: Exception) {
+            // Keep the last feed visible. Only an empty feed needs a retry affordance.
+            if (videos.isEmpty()) error = "offline"
         } finally {
             loading = false
         }
@@ -170,14 +171,14 @@ fun VideoFeedScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when {
-            loading -> CenterFeedMessage {
+            videos.isEmpty() && loading -> CenterFeedMessage {
                 CircularProgressIndicator(color = Color.White)
-                Text("Finding videos for you…", color = Color.White)
             }
-            error != null -> CenterFeedMessage {
-                Text("We couldn't load the feed", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                Text(error ?: "Unknown error", color = Color.LightGray)
-                Button(onClick = { refreshKey++ }) { Text("Try again") }
+            videos.isEmpty() && error != null -> CenterFeedMessage {
+                IconButton(onClick = { refreshKey++ }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Retry loading feed",
+                        tint = Color.White, modifier = Modifier.size(34.dp))
+                }
             }
             videos.isEmpty() -> CenterFeedMessage {
                 val emptyMessage = when (selectedMode) {
