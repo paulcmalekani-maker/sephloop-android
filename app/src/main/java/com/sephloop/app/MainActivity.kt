@@ -1,5 +1,6 @@
 package com.sephloop.app
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.currentUserOrNull
 
 import android.content.Intent
 import android.os.Bundle
@@ -795,6 +796,7 @@ private fun GuestFeatureScreen(
     }
 }
 
+@OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun UploadReviewScreen(
     video: SelectedVideo?,
