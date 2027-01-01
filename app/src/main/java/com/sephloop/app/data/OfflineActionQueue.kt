@@ -58,6 +58,7 @@ object OfflineActionQueue {
         }
         actions.add(action)
         write(actions.takeLast(500))
+        NetworkStatus.retryPending()
     }
 
     suspend fun syncPending() = mutex.withLock {
