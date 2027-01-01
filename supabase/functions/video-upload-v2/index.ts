@@ -13,7 +13,6 @@ import {
   getStorageConnection,
   markStorageObjectsDeleted,
   markStorageObjectsPendingDelete,
-  recordStorageObject,
   releaseStorageReservation,
   reserveStorageCapacity,
   verifyStorageAccountHealth,
@@ -36,7 +35,7 @@ function extensionFor(mime: string) {
 }
 
 function isUuid(value: string): boolean {
-  return /^[0-9a-f-]{36}$/i.test(value);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 Deno.serve(async (request) => {
@@ -239,7 +238,7 @@ Deno.serve(async (request) => {
       }
     }
 
-        if (action === "refresh_upload") {
+    if (action === "refresh_upload") {
       const videoId = String(body.video_id ?? "");
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: videoError } = await supabase
@@ -304,7 +303,7 @@ Deno.serve(async (request) => {
       });
     }
 
-        if (action === "complete_upload") {
+    if (action === "complete_upload") {
       const videoId = String(body.video_id ?? "");
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
 
@@ -425,7 +424,7 @@ Deno.serve(async (request) => {
       return json(200, { video_id: videoId, status: "processing", upload_complete: true });
     }
 
-        if (action === "upload_status") {
+    if (action === "upload_status") {
       const videoId = String(body.video_id ?? "");
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: statusError } = await supabase
