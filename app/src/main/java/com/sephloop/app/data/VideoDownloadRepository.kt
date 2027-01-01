@@ -16,12 +16,12 @@ class VideoDownloadRepository {
         if (response["status"]?.jsonPrimitive?.contentOrNull == "failed") {
             val message = response["message"]?.jsonPrimitive?.contentOrNull
             throw IllegalStateException(
-                message ?: "The watermarked download could not be prepared. Please try again later."
+                message ?: "The original media download is unavailable. Please try again later."
             )
         }
         if (response["ready"]?.jsonPrimitive?.contentOrNull == "false") return null
         return response["download_url"]?.jsonPrimitive?.contentOrNull
             ?.takeIf { it.startsWith("https://") }
-            ?: throw IllegalStateException("The prepared video download link is unavailable.")
+            ?: throw IllegalStateException("The original media download link is unavailable.")
     }
 }
