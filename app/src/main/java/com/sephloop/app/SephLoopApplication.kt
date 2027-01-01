@@ -9,6 +9,7 @@ import android.os.Build
 class SephLoopApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.sephloop.app.data.NetworkStatus.start(applicationContext)
         context = applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
