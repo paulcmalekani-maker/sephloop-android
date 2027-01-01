@@ -815,6 +815,8 @@ private fun UploadReviewScreen(
     var uploading by remember(video?.uri) { mutableStateOf(false) }
     var uploadProgress by remember(video?.uri) { mutableStateOf(0f) }
     var uploadError by remember(video?.uri) { mutableStateOf<String?>(null) }
+    var pendingTicket by remember(video?.uri) { mutableStateOf<com.sephloop.app.upload.VideoUploadTicket?>(null) }
+    var pendingProcessed by remember(video?.uri) { mutableStateOf<OnDeviceVideoProcessor.ProcessedVideo?>(null) }
     val player = remember(video?.uri) {
         video?.uri?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
@@ -944,13 +946,24 @@ private fun UploadReviewScreen(
                             ?: throw IllegalStateException("Please sign in again before publishing.")
                         val profile = ProfileRepository().getProfile(userId)
                             ?: throw IllegalStateException("Your creator profile could not be loaded.")
-                        val processed = OnDeviceVideoProcessor(context).process(
+                        val processed = pendingProcessed ?: OnDeviceVideoProcessor(context).process(
                             sourceUri = selected.uri,
-                            creatorUsername = profile.username
-                        )
-                        try {
-                            val repository = VideoUploadRepository()
-                            val ticket = repository.createUpload(
+                            creatorUsername = profile.username,
+                            outputDirectory = java.io.File(context.filesDir, "sephloop-pending-uploads")
+                        ).also { pendingProcessed = it }
+                        val repository = VideoUploadRepository()
+                        val ticket = if (pendingTicket != null) {
+                            repository.refreshUpload(pendingTicket!!.videoId, selected.mimeType)
+                                ?: run {
+                                    processed.watermarkedDownloadFile.delete()
+                                    processed.thumbnailFile.delete()
+                                    pendingProcessed = null
+                                    pendingTicket = null
+                                    onPublished()
+                                    return@launch
+                                }
+                        } else {
+                            repository.createUpload(
                                 video = selected,
                                 caption = caption,
                                 visibility = visibility,
@@ -958,46 +971,49 @@ private fun UploadReviewScreen(
                                 watermarkedSizeBytes = processed.watermarkedDownloadFile.length(),
                                 thumbnailSizeBytes = processed.thumbnailFile.length()
                             )
-                            val uploader = B2PresignedUploadClient()
-                            uploader.upload(
-                                context = context,
-                                uri = selected.uri,
-                                signedPutUrl = ticket.uploadUrl,
-                                contentType = ticket.contentType,
-                                expectedSizeBytes = selected.sizeBytes
-                            ) { sent, total ->
-                                scope.launch(Dispatchers.Main) {
-                                    uploadProgress = (sent.toFloat() / (total + processed.watermarkedDownloadFile.length() + processed.thumbnailFile.length()).toFloat()).coerceIn(0f, 1f)
-                                }
+                        }.also { pendingTicket = it }
+
+                        val uploader = B2PresignedUploadClient()
+                        val totalBytes = selected.sizeBytes + processed.watermarkedDownloadFile.length() + processed.thumbnailFile.length()
+                        uploader.upload(
+                            context = context,
+                            uri = selected.uri,
+                            signedPutUrl = ticket.uploadUrl,
+                            contentType = ticket.contentType,
+                            expectedSizeBytes = selected.sizeBytes
+                        ) { sent, _ ->
+                            scope.launch(Dispatchers.Main) {
+                                uploadProgress = (sent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
                             }
-                            uploader.upload(
-                                context = context,
-                                uri = android.net.Uri.fromFile(processed.watermarkedDownloadFile),
-                                signedPutUrl = ticket.watermarkedUploadUrl,
-                                contentType = "video/mp4",
-                                expectedSizeBytes = processed.watermarkedDownloadFile.length()
-                            ) { sent, total ->
-                                scope.launch(Dispatchers.Main) {
-                                    uploadProgress = ((selected.sizeBytes + sent).toFloat() / (selected.sizeBytes + total + processed.thumbnailFile.length()).toFloat()).coerceIn(0f, 1f)
-                                }
-                            }
-                            uploader.upload(
-                                context = context,
-                                uri = android.net.Uri.fromFile(processed.thumbnailFile),
-                                signedPutUrl = ticket.thumbnailUploadUrl,
-                                contentType = "image/jpeg",
-                                expectedSizeBytes = processed.thumbnailFile.length()
-                            ) { sent, total ->
-                                scope.launch(Dispatchers.Main) {
-                                    uploadProgress = ((selected.sizeBytes + processed.watermarkedDownloadFile.length() + sent).toFloat() / (selected.sizeBytes + processed.watermarkedDownloadFile.length() + total).toFloat()).coerceIn(0f, 1f)
-                                }
-                            }
-                            repository.completeUpload(ticket.videoId)
-                            onPublished()
-                        } finally {
-                            processed.watermarkedDownloadFile.delete()
-                            processed.thumbnailFile.delete()
                         }
+                        uploader.upload(
+                            context = context,
+                            uri = android.net.Uri.fromFile(processed.watermarkedDownloadFile),
+                            signedPutUrl = ticket.watermarkedUploadUrl,
+                            contentType = "video/mp4",
+                            expectedSizeBytes = processed.watermarkedDownloadFile.length()
+                        ) { sent, _ ->
+                            scope.launch(Dispatchers.Main) {
+                                uploadProgress = ((selected.sizeBytes + sent).toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            }
+                        }
+                        uploader.upload(
+                            context = context,
+                            uri = android.net.Uri.fromFile(processed.thumbnailFile),
+                            signedPutUrl = ticket.thumbnailUploadUrl,
+                            contentType = "image/jpeg",
+                            expectedSizeBytes = processed.thumbnailFile.length()
+                        ) { sent, _ ->
+                            scope.launch(Dispatchers.Main) {
+                                uploadProgress = ((selected.sizeBytes + processed.watermarkedDownloadFile.length() + sent).toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            }
+                        }
+                        repository.completeUpload(ticket.videoId)
+                        processed.watermarkedDownloadFile.delete()
+                        processed.thumbnailFile.delete()
+                        pendingProcessed = null
+                        pendingTicket = null
+                        onPublished()
                     } catch (exception: Exception) {
                         uploadError = exception.message ?: "The video upload failed. Please try again."
                     } finally {
@@ -1007,7 +1023,7 @@ private fun UploadReviewScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (uploading) "Publishing…" else "Publish video")
+            Text(if (uploading) "Publishing…" else if (pendingTicket != null || pendingProcessed != null) "Retry publishing" else "Publish video")
         }
         Button(onClick = onBack, enabled = !uploading, modifier = Modifier.fillMaxWidth()) { Text("Back to video") }
         Button(onClick = onCancel, enabled = !uploading, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
