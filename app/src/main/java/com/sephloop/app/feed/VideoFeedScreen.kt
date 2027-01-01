@@ -357,6 +357,19 @@ private fun VideoFeedItem(
     var commentText by remember(video.id) { mutableStateOf("") }
     var replyToComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentAuthors by remember(video.id) { mutableStateOf<Map<String, Profile>>(emptyMap()) }
+
+    LaunchedEffect(comments) {
+        val missingIds = comments.map { it.userId }.distinct().filterNot { commentAuthors.containsKey(it) }
+        if (missingIds.isNotEmpty()) {
+            val loaded = withContext(Dispatchers.IO) {
+                missingIds.mapNotNull { id ->
+                    runCatching { ProfileRepository().getProfile(id) }.getOrNull()?.let { id to it }
+                }.toMap()
+            }
+            commentAuthors = commentAuthors + loaded
+        }
+    }
 
     LaunchedEffect(video.id) {
         try {
@@ -758,6 +771,7 @@ private fun VideoFeedItem(
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = Color(0xFF161823)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -780,25 +794,102 @@ private fun VideoFeedItem(
                             modifier = Modifier.padding(vertical = 18.dp)
                         )
                     }
-                    comments.forEach { comment ->
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    comments.filter { it.parentId == null }.forEach { comment ->
+                        val author = commentAuthors[comment.userId]
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFE8E8E8)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    comment.userId.take(8),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF777777)
-                                )
-                                TextButton(onClick = {
-                                    if (currentUserId == null) onRequireSignIn()
-                                    else replyToComment = comment
-                                }) { Text("Reply") }
+                                if (!author?.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = author?.avatarUrl,
+                                        contentDescription = "Comment author",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(
+                                        (author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
+                                        color = Color(0xFF555555),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
-                            Text(comment.body, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF161823))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        author?.displayName?.takeIf { it.isNotBlank() }
+                                            ?: author?.username?.let { "@$it" }
+                                            ?: comment.userId.take(8),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF777777)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        comment.createdAt.toCommentAge(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFAAAAAA)
+                                    )
+                                }
+                                Text(comment.body, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF161823))
+                                TextButton(
+                                    onClick = {
+                                        if (currentUserId == null) onRequireSignIn()
+                                        else replyToComment = comment
+                                    },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                                ) {
+                                    Text("Reply", color = Color(0xFF777777), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        comments.filter { it.parentId == comment.id }.forEach { reply ->
+                            val replyAuthor = commentAuthors[reply.userId]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(start = 42.dp),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(27.dp).clip(CircleShape).background(Color(0xFFE8E8E8)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!replyAuthor?.avatarUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = replyAuthor?.avatarUrl,
+                                            contentDescription = "Reply author",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Text(
+                                            (replyAuthor?.username?.firstOrNull() ?: reply.userId.firstOrNull() ?: '?').uppercase(),
+                                            color = Color(0xFF555555),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        replyAuthor?.displayName?.takeIf { it.isNotBlank() }
+                                            ?: replyAuthor?.username?.let { "@$it" }
+                                            ?: reply.userId.take(8),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF777777)
+                                    )
+                                    Text(reply.body, style = MaterialTheme.typography.bodySmall, color = Color(0xFF161823))
+                                }
+                            }
                         }
                     }
                     commentError?.let {
@@ -886,4 +977,20 @@ private fun VideoFeedItem(
             }
         }
     }
+}
+
+
+private fun String.toCommentAge(): String {
+    return runCatching {
+        val created = java.time.Instant.parse(this)
+        val seconds = java.time.Duration.between(created, java.time.Instant.now()).seconds.coerceAtLeast(0)
+        when {
+            seconds < 60 -> "now"
+            seconds < 3600 -> "${seconds / 60}m"
+            seconds < 86400 -> "${seconds / 3600}h"
+            seconds < 604800 -> "${seconds / 86400}d"
+            else -> java.time.format.DateTimeFormatter.ofPattern("MMM d")
+                .withZone(java.time.ZoneId.systemDefault()).format(created)
+        }
+    }.getOrDefault("")
 }
