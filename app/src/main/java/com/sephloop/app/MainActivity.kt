@@ -994,9 +994,38 @@ private fun UploadReviewScreen(
                         }
 
                         val coverSize = selected.coverUri?.let { coverUri ->
-                            context.contentResolver.openAssetFileDescriptor(coverUri, "r")?.use { it.length }
-                                ?.takeIf { it > 0L }
-                                ?: throw IllegalStateException("The selected cover image could not be read.")
+                            val resolver = context.contentResolver
+                            val descriptorSize = runCatching {
+                                resolver.openAssetFileDescriptor(coverUri, "r")?.use { it.length } ?: -1L
+                            }.getOrDefault(-1L)
+                            val queriedSize = resolver.query(
+                                coverUri,
+                                arrayOf(android.provider.OpenableColumns.SIZE),
+                                null,
+                                null,
+                                null
+                            )?.use { cursor ->
+                                val sizeColumn = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                                if (cursor.moveToFirst() && sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
+                                    cursor.getLong(sizeColumn)
+                                } else {
+                                    -1L
+                                }
+                            } ?: -1L
+                            val fileSize = if (coverUri.scheme == "file") {
+                                coverUri.path?.let { path ->
+                                    java.io.File(path).takeIf { it.isFile }?.length()
+                                } ?: -1L
+                            } else {
+                                -1L
+                            }
+                            val size = descriptorSize.takeIf { it > 0L }
+                                ?: queriedSize.takeIf { it > 0L }
+                                ?: fileSize
+                            if (size !in 1..(5L * 1024 * 1024)) {
+                                throw IllegalStateException("The selected cover image must be smaller than 5 MB.")
+                            }
+                            size
                         }
                         val ticket = if (pendingTicket != null) {
                             repository.refreshUpload(pendingTicket!!.videoId, selected.mimeType)
