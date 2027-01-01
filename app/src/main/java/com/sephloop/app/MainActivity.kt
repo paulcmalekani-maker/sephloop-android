@@ -572,14 +572,14 @@ private fun GuestProfileScreen(
     onCreateAccount: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black)
             .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Surface(
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            color = Color(0xFF171A18),
+            color = SephLoopColors.DarkSurface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -590,7 +590,7 @@ private fun GuestProfileScreen(
                 Icon(
                     Icons.Outlined.PersonOutline,
                     contentDescription = null,
-                    tint = Color(0xFFB65CFF),
+                    tint = SephLoopColors.Primary,
                     modifier = Modifier.size(54.dp)
                 )
                 Text("Your SephLoop profile", style = MaterialTheme.typography.headlineSmall)
@@ -624,7 +624,7 @@ private fun GuestFeatureScreen(
     onCreateAccount: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09)).padding(28.dp),
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black).padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -671,17 +671,17 @@ private fun UploadReviewScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black)
             .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("PUBLISH", color = Color(0xFFB65CFF),
+        Text("PUBLISH", color = SephLoopColors.Primary,
             style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Text("Review your video", style = MaterialTheme.typography.headlineMedium,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF171A18),
+            color = SephLoopColors.DarkSurface,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -718,7 +718,7 @@ private fun UploadReviewScreen(
         }
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF171A18),
+            color = SephLoopColors.DarkSurface,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
         ) {
             Column(Modifier.padding(12.dp)) {
@@ -751,7 +751,7 @@ private fun UploadReviewScreen(
         if (uploading) {
             androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF171A18),
+                color = SephLoopColors.DarkSurface,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -759,12 +759,12 @@ private fun UploadReviewScreen(
                         modifier = Modifier.fillMaxWidth()) {
                         Text("Uploading your video", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         Text("${(uploadProgress * 100).toInt()}%",
-                            color = Color(0xFFB65CFF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            color = SephLoopColors.Primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     }
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { uploadProgress },
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFFB65CFF)
+                        color = SephLoopColors.Primary
                     )
                     Text("Keep SephLoop open while your video is uploading.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
