@@ -243,7 +243,8 @@ fun VideoFeedScreen(
                 LaunchedEffect(pagerState.currentPage, videos) {
                     prefetchedPlaybackUrls.clear()
                     val nextVideo = videos.getOrNull(pagerState.currentPage + 1)
-                    if (nextVideo?.mediaType == "video" &&
+                    if (nextVideo != null &&
+                        nextVideo.mediaType == "video" &&
                         nextVideo.playbackUrl.isNullOrBlank()
                     ) {
                         try {
