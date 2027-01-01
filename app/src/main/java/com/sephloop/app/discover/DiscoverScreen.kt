@@ -420,7 +420,7 @@ fun CreatorProfileScreen(
             }
             val latestProfile = ProfileRepository().getProfile(profile.id)
             creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
-            creatorVideos = VideoFeedRepository().getFeed(FeedMode.PROFILE, profileId = profile.id).videos
+            creatorVideos = CreatorProfileRepository().loadVideos(profile.id)
             val profileData = CreatorProfileRepository()
             publicPlaylists = profileData.loadPlaylists(profile.id, includePrivate = false)
             publicHighlights = profileData.loadHighlights(profile.id)
@@ -550,7 +550,7 @@ fun CreatorProfileScreen(
                                         }
                                     }
                                     if (followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING) {
-                                        creatorVideos = VideoFeedRepository().getFeed(FeedMode.PROFILE, profileId = profile.id).videos
+                                        creatorVideos = CreatorProfileRepository().loadVideos(profile.id)
                                     }
                                 } catch (exception: Exception) {
                                     followError = exception.message ?: "Unable to update follow status."
