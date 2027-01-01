@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
