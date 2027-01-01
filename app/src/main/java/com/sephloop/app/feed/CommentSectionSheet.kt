@@ -712,6 +712,10 @@ private fun CommentRow(
                     color = SephLoopColors.OnMediaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(7.dp))
                 Text(comment.createdAt.toCommentAge(), style = MaterialTheme.typography.labelSmall, color = SephLoopColors.LightMuted)
+                if (comment.pendingSync) {
+                    Spacer(Modifier.width(7.dp))
+                    Text("Sending…", style = MaterialTheme.typography.labelSmall, color = SephLoopColors.PrimarySoft)
+                }
                 if (comment.isPinned && !comment.isDeleted) {
                     Spacer(Modifier.width(7.dp))
                     Text("Pinned", color = SephLoopColors.PrimarySoft, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
