@@ -6,10 +6,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.view.ViewGroup
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Forward
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Repeat
@@ -721,7 +722,7 @@ private fun VideoFeedItem(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                if (followingCreator) Icons.Outlined.Check else Icons.Outlined.PersonAddAlt1,
+                                if (followingCreator) Icons.Outlined.Check else Icons.Filled.Add,
                                 contentDescription = if (followingCreator) "Following" else "Follow",
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
@@ -750,7 +751,7 @@ private fun VideoFeedItem(
                     }
                 ) {
                     Icon(
-                        if (liked) Icons.Filled.Favorite else Icons.Filled.Favorite,
+                        Icons.Filled.Favorite,
                         contentDescription = "Like",
                         tint = if (liked) SephLoopColors.Primary else Color.White,
                         modifier = Modifier.size(36.dp)
@@ -771,7 +772,7 @@ private fun VideoFeedItem(
                         }
                     }
                 ) {
-                    Icon(Icons.Filled.ChatBubble, "Comments", tint = Color.White, modifier = Modifier.size(35.dp))
+                    Icon(Icons.Filled.Chat, "Comments", tint = Color.White, modifier = Modifier.size(35.dp))
                 }
                 Text(commentCount.toString(), color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
@@ -796,7 +797,7 @@ private fun VideoFeedItem(
                 modifier = Modifier.size(46.dp),
                 onClick = { showShareSheet = true }
             ) {
-                Icon(Icons.Filled.Share, "Share", tint = Color.White, modifier = Modifier.size(35.dp))
+                Icon(Icons.Filled.Forward, "Share", tint = Color.White, modifier = Modifier.size(35.dp))
             }
             Box(
                 modifier = Modifier.size(52.dp).clip(CircleShape)
