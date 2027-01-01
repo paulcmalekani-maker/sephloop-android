@@ -48,9 +48,9 @@ import kotlinx.coroutines.flow.collect
 import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
 
-private val InboxBg = Color(0xFF080A09)
+private val InboxBg = Color(0xFF000000)
 private val InboxCard = Color(0xFF151916)
-private val InboxAccent = Color(0xFFB65CFF)
+private val InboxAccent = Color(0xFFFE2C55)
 private val InboxMuted = Color(0xFF9A9F9B)
 
 @Composable
