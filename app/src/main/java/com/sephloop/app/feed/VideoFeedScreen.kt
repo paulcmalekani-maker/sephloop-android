@@ -76,6 +76,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,6 +112,7 @@ import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.data.OfflineCache
+import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.data.B2DownloadClient
 import com.sephloop.app.profile.CreatorProfileRepository
@@ -141,12 +143,18 @@ fun VideoFeedScreen(
     var loadMoreError by remember { mutableStateOf<String?>(null) }
     var loadMoreRetryKey by remember { mutableStateOf(0) }
     var refreshKey by remember { mutableStateOf(0) }
+    val networkOnline by NetworkStatus.online.collectAsState()
 
-    LaunchedEffect(refreshKey, selectedMode) {
+    LaunchedEffect(refreshKey, selectedMode, networkOnline) {
         videos = OfflineCache.readFeed(selectedMode)
         loading = true
         error = null
         loadMoreError = null
+        if (!networkOnline) {
+            if (videos.isEmpty()) error = "offline"
+            loading = false
+            return@LaunchedEffect
+        }
         nextCursor = null
         hasMore = false
         try {
