@@ -95,6 +95,7 @@ import com.sephloop.app.live.LiveHubScreen
 import com.sephloop.app.profile.ProfileScreen
 import com.sephloop.app.settings.SettingsPrivacyScreen
 import com.sephloop.app.upload.B2PresignedUploadClient
+import com.sephloop.app.upload.OnDeviceVideoProcessor
 import com.sephloop.app.upload.SelectedVideo
 import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
@@ -878,7 +879,7 @@ private fun UploadReviewScreen(
         ) {
             Column(Modifier.padding(12.dp)) {
                 Text("Sound", style = MaterialTheme.typography.titleSmall)
-                Text(soundTitle ?: "Original video audio", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Original video audio is preserved.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         androidx.compose.material3.OutlinedTextField(
@@ -899,7 +900,7 @@ private fun UploadReviewScreen(
             }
         }
         Text(
-            "Your video will be uploaded privately, checked by the server and processed before it appears in feeds.",
+            "SephLoop keeps your original video for playback and prepares a separate watermarked download copy on your phone. All files are verified before publishing.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -937,32 +938,64 @@ private fun UploadReviewScreen(
                 uploadError = null
                 scope.launch {
                     try {
-                        val repository = VideoUploadRepository()
-                        val ticket = repository.createUpload(selected, caption, visibility, soundId)
-                        B2PresignedUploadClient().upload(
-                            context = context,
-                            uri = selected.uri,
-                            signedPutUrl = ticket.uploadUrl,
-                            contentType = ticket.contentType,
-                            expectedSizeBytes = selected.sizeBytes
-                        ) { sent, total ->
-                            scope.launch(Dispatchers.Main) {
-                                uploadProgress = (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                            }
-                        }
-                        if (selected.coverUri != null && ticket.coverUploadUrl != null) {
-                            val coverSize = context.contentResolver.openAssetFileDescriptor(selected.coverUri, "r")?.use { it.length }
-                                ?: throw IllegalStateException("Unable to read the selected cover image.")
-                            B2PresignedUploadClient().upload(
-                                context = context,
-                                uri = selected.coverUri,
-                                signedPutUrl = ticket.coverUploadUrl,
-                                contentType = "image/jpeg",
-                                expectedSizeBytes = coverSize
+                        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                            ?: throw IllegalStateException("Please sign in again before publishing.")
+                        val profile = ProfileRepository().getProfile(userId)
+                            ?: throw IllegalStateException("Your creator profile could not be loaded.")
+                        val processed = OnDeviceVideoProcessor(context).process(
+                            sourceUri = selected.uri,
+                            creatorUsername = profile.username
+                        )
+                        try {
+                            val repository = VideoUploadRepository()
+                            val ticket = repository.createUpload(
+                                video = selected,
+                                caption = caption,
+                                visibility = visibility,
+                                soundId = null,
+                                watermarkedSizeBytes = processed.watermarkedDownloadFile.length(),
+                                thumbnailSizeBytes = processed.thumbnailFile.length()
                             )
+                            val uploader = B2PresignedUploadClient()
+                            uploader.upload(
+                                context = context,
+                                uri = selected.uri,
+                                signedPutUrl = ticket.uploadUrl,
+                                contentType = ticket.contentType,
+                                expectedSizeBytes = selected.sizeBytes
+                            ) { sent, total ->
+                                scope.launch(Dispatchers.Main) {
+                                    uploadProgress = (sent.toFloat() / (total + processed.watermarkedDownloadFile.length() + processed.thumbnailFile.length()).toFloat()).coerceIn(0f, 1f)
+                                }
+                            }
+                            uploader.upload(
+                                context = context,
+                                uri = android.net.Uri.fromFile(processed.watermarkedDownloadFile),
+                                signedPutUrl = ticket.watermarkedUploadUrl,
+                                contentType = "video/mp4",
+                                expectedSizeBytes = processed.watermarkedDownloadFile.length()
+                            ) { sent, total ->
+                                scope.launch(Dispatchers.Main) {
+                                    uploadProgress = ((selected.sizeBytes + sent).toFloat() / (selected.sizeBytes + total + processed.thumbnailFile.length()).toFloat()).coerceIn(0f, 1f)
+                                }
+                            }
+                            uploader.upload(
+                                context = context,
+                                uri = android.net.Uri.fromFile(processed.thumbnailFile),
+                                signedPutUrl = ticket.thumbnailUploadUrl,
+                                contentType = "image/jpeg",
+                                expectedSizeBytes = processed.thumbnailFile.length()
+                            ) { sent, total ->
+                                scope.launch(Dispatchers.Main) {
+                                    uploadProgress = ((selected.sizeBytes + processed.watermarkedDownloadFile.length() + sent).toFloat() / (selected.sizeBytes + processed.watermarkedDownloadFile.length() + total).toFloat()).coerceIn(0f, 1f)
+                                }
+                            }
+                            repository.completeUpload(ticket.videoId)
+                            onPublished()
+                        } finally {
+                            processed.watermarkedDownloadFile.delete()
+                            processed.thumbnailFile.delete()
                         }
-                        repository.completeUpload(ticket.videoId)
-                        onPublished()
                     } catch (exception: Exception) {
                         uploadError = exception.message ?: "The video upload failed. Please try again."
                     } finally {
