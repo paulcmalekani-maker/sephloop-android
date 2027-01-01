@@ -224,50 +224,43 @@ fun VideoFeedScreen(
                             onRequireSignIn = onRequireSignIn
                         )
                     }
-                    Column(
+                    Row(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.28f))
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .background(Color.Black.copy(alpha = 0.24f))
+                            .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("SephLoop", color = Color.White,
-                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text(
-                                    profile?.displayName?.takeIf { it.isNotBlank() }?.let { "Hi, $it" }
-                                        ?: profile?.username?.let { "@$it" } ?: "Your video community",
-                                    color = Color.LightGray, style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { refreshKey++ }) { Text("Refresh", color = Color.White) }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FeedMode.entries.filter { it != FeedMode.PROFILE && it != FeedMode.SAVED }.forEach { mode ->
-                                TextButton(onClick = { if (selectedMode != mode) {
+                        FeedMode.entries.filter { it != FeedMode.PROFILE && it != FeedMode.SAVED }.forEach { mode ->
+                            Column(
+                                modifier = Modifier.clickable {
+                                    if (selectedMode != mode) {
                                         val signedIn = SupabaseClientProvider.client.auth.currentSessionOrNull() != null
                                         if (!signedIn && mode != FeedMode.FOR_YOU && mode != FeedMode.TRENDING) {
                                             onRequireSignIn()
                                         } else {
                                             selectedMode = mode
                                         }
-                                    } }) {
-                                    Text(
-                                        mode.label,
-                                        color = if (selectedMode == mode) Color.White else Color.LightGray,
-                                        fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                }
+                                    }
+                                }.padding(horizontal = 5.dp, vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    mode.label,
+                                    color = if (selectedMode == mode) Color.White else Color.White.copy(alpha = 0.72f),
+                                    fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Box(
+                                    Modifier.width(if (selectedMode == mode) 22.dp else 0.dp)
+                                        .height(2.dp)
+                                        .background(Color.White, CircleShape)
+                                )
                             }
+                        }
+                        TextButton(onClick = { refreshKey++ }) {
+                            Text("↻", color = Color.White, style = MaterialTheme.typography.titleLarge)
                         }
                     }
                     if (loadingMore) {
@@ -745,8 +738,15 @@ private fun VideoFeedItem(
         ModalBottomSheet(
             onDismissRequest = { showComments = false },
             sheetState = commentsSheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            containerColor = Color(0xFFFFFFFF),
+            contentColor = Color(0xFF161823),
+            dragHandle = {
+                androidx.compose.material3.BottomSheetDefaults.DragHandle(
+                    color = Color(0xFFD8D8D8),
+                    width = 36.dp,
+                    height = 4.dp
+                )
+            }
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth()
@@ -755,8 +755,10 @@ private fun VideoFeedItem(
             ) {
                 Text(
                     "Comments · $commentCount",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF161823)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(
@@ -774,7 +776,7 @@ private fun VideoFeedItem(
                     if (!commentsLoading && comments.isEmpty() && commentError == null) {
                         Text(
                             "Be the first to comment.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color(0xFF777777),
                             modifier = Modifier.padding(vertical = 18.dp)
                         )
                     }
@@ -788,14 +790,15 @@ private fun VideoFeedItem(
                                 Text(
                                     comment.userId.take(8),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF777777)
                                 )
                                 TextButton(onClick = {
                                     if (currentUserId == null) onRequireSignIn()
                                     else replyToComment = comment
                                 }) { Text("Reply") }
                             }
-                            Text(comment.body, style = MaterialTheme.typography.bodyMedium)
+                            Text(comment.body, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF161823))
                         }
                     }
                     commentError?.let {
@@ -809,7 +812,8 @@ private fun VideoFeedItem(
                         ) {
                             Text(
                                 "Replying to " + target.userId.take(8),
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF777777)
                             )
                             TextButton(onClick = { replyToComment = null }) { Text("Cancel") }
                         }
@@ -819,6 +823,17 @@ private fun VideoFeedItem(
                     value = commentText,
                     onValueChange = { commentText = it; commentError = null },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF161823),
+                        unfocusedTextColor = Color(0xFF161823),
+                        focusedBorderColor = Color(0xFFE5E5E5),
+                        unfocusedBorderColor = Color(0xFFE5E5E5),
+                        focusedContainerColor = Color(0xFFF4F4F4),
+                        unfocusedContainerColor = Color(0xFFF4F4F4),
+                        focusedLabelColor = Color(0xFF777777),
+                        unfocusedLabelColor = Color(0xFF777777)
+                    ),
                     label = { Text(if (currentUserId == null) "Sign in to add a comment" else "Add a comment…") },
                     enabled = currentUserId != null,
                     minLines = 1,
@@ -832,7 +847,7 @@ private fun VideoFeedItem(
                     TextButton(
                         onClick = { showComments = false },
                         enabled = !commentsLoading
-                    ) { Text("Close") }
+                     ) { Text("Close", color = Color(0xFFFE2C55)) }
                     Button(
                         enabled = !commentsLoading && (currentUserId == null || commentText.isNotBlank()),
                         onClick = {
@@ -864,7 +879,7 @@ private fun VideoFeedItem(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text(if (currentUserId == null) "Sign in" else "Post")
+                            Text(if (currentUserId == null) "Sign in" else "Post", color = Color(0xFFFE2C55))
                         }
                     }
                 }
