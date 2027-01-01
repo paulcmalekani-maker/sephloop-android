@@ -541,7 +541,7 @@ fun CommentSectionSheet(
                         actionBusy = true
                         scope.launch {
                             try {
-                                withContext(Dispatchers.IO) { repository.deleteComment(target.id, userId) }
+                                withContext(Dispatchers.IO) { repository.deleteComment(target.id, video.id) }
                                 comments = withContext(Dispatchers.IO) { repository.getComments(video.id) }
                                 likedCommentIds = likedCommentIds - target.id
                                 onCountChanged(-1)
