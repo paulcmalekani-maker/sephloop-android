@@ -38,7 +38,7 @@ class VideoUploadRepository {
             if (!soundId.isNullOrBlank()) put("sound_id", soundId)
             if (video.coverUri != null) put("has_custom_cover", true)
         }
-        val response = gateway.invoke("video-upload", payload)
+        val response = gateway.invoke("video-upload-v2", payload)
         val videoId = response["video_id"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalStateException("The upload service did not return a video ID.")
         val uploadUrl = response["upload_url"]?.jsonPrimitive?.contentOrNull
@@ -53,7 +53,7 @@ class VideoUploadRepository {
 
     suspend fun refreshUpload(videoId: String, contentType: String): VideoUploadTicket? {
         val response = gateway.invoke(
-            "video-upload",
+            "video-upload-v2",
             buildJsonObject {
                 put("action", "refresh_upload")
                 put("video_id", videoId)
@@ -72,7 +72,7 @@ class VideoUploadRepository {
 
     suspend fun completeUpload(videoId: String) {
         val response = gateway.invoke(
-            "video-upload",
+            "video-upload-v2",
             buildJsonObject {
                 put("action", "complete_upload")
                 put("video_id", videoId)
@@ -85,7 +85,7 @@ class VideoUploadRepository {
     }
     suspend fun deleteVideo(videoId: String) {
         val response = gateway.invoke(
-            "video-upload",
+            "video-upload-v2",
             buildJsonObject {
                 put("action", "delete_video")
                 put("video_id", videoId)
