@@ -246,12 +246,18 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             .verticalScroll(rememberScrollState()).padding(bottom = 18.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(profile?.username?.let { "@$it" } ?: "Profile",
-                color = ProfileText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(40.dp))
+            Text(
+                profile?.username?.let { "@$it" } ?: "Profile",
+                modifier = Modifier.weight(1f),
+                color = ProfileText,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Outlined.Settings, "Settings and privacy", tint = ProfileText)
@@ -303,48 +309,50 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                 }) { Text("Try again") }
             }
             else -> {
-                // Profile cover is a real uploaded image, with a clear edit affordance.
-                Box(Modifier.fillMaxWidth().height(126.dp).padding(horizontal = 12.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(ProfileSurface)
-                    .clickable { coverPicker.launch("image/*") }) {
-                    if (coverUrl.isNotBlank()) AsyncImage(coverUrl, "Profile cover",
-                        Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Box(Modifier.fillMaxSize().background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFFEFE6F8), Color(0xFFF5F5F6), Color(0xFFE8EEF3))
-                        )), contentAlignment = Alignment.Center) {
-                        Text("Add a profile cover", color = ProfileMuted)
-                    }
-                    Text("Edit cover", color = Color.White,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
-                            .background(Color.Black.copy(alpha = .55f), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall)
-                }
-
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Box(Modifier.size(104.dp).clip(CircleShape)
-                        .background(ProfileAccent).padding(3.dp).clip(CircleShape)
-                        .background(ProfileBackground).padding(3.dp).clip(CircleShape)
-                        .clickable { avatarPicker.launch("image/*") }) {
+                    Box(
+                        Modifier.size(100.dp).clip(CircleShape)
+                            .background(ProfileAccent).padding(3.dp).clip(CircleShape)
+                            .background(ProfileBackground).padding(3.dp).clip(CircleShape)
+                            .clickable { avatarPicker.launch("image/*") }
+                    ) {
                         if (avatarUrl.startsWith("https://")) AsyncImage(
                             avatarUrl, "Profile photo", Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
-                        ) else Box(Modifier.fillMaxSize().clip(CircleShape).background(ProfileSurface),
-                            contentAlignment = Alignment.Center) {
-                            Text((displayName.ifBlank { profile?.username.orEmpty() }.take(1)).uppercase(),
-                                color = ProfileText, style = MaterialTheme.typography.headlineLarge)
+                        ) else Box(
+                            Modifier.fillMaxSize().clip(CircleShape).background(ProfileSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                (displayName.ifBlank { profile?.username.orEmpty() }.take(1)).uppercase(),
+                                color = ProfileText,
+                                style = MaterialTheme.typography.headlineLarge
+                            )
                         }
-                        Box(Modifier.align(Alignment.BottomEnd).size(28.dp).clip(CircleShape)
-                            .background(ProfileAccent), contentAlignment = Alignment.Center) {
-                            Text("+", color = Color.White, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(27.dp).clip(CircleShape)
+                                .background(ProfileAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.PersonAddAlt1, contentDescription = "Update profile photo", tint = Color.White, modifier = Modifier.size(15.dp))
                         }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
+                        color = ProfileText,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(profile?.username?.let { "@$it" } ?: "", color = ProfileMuted)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         ProfileStat(analytics.following.toString(), "Following", Modifier.weight(1f)) {
                             peopleDialog = "Following"
                         }
@@ -353,36 +361,50 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                         ProfileStat(analytics.likes.toString(), "Likes", Modifier.weight(1f))
                     }
+                    if (bio.isNotBlank()) {
+                        Text(
+                            bio,
+                            modifier = Modifier.fillMaxWidth(),
+                            color = ProfileText,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                    if (isPrivate) Text("Private account", color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
                 }
 
-                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
-                        color = ProfileText, fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleLarge)
-                    Text(profile?.username?.let { "@$it" } ?: "", color = ProfileMuted)
-                    if (bio.isNotBlank()) Text(bio, color = ProfileText)
-                    if (isPrivate) Text("Private account", color = ProfileMuted,
-                        style = MaterialTheme.typography.labelSmall)
-                }
-
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { editOpen = true }, modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(9.dp)) { Text("Edit profile") }
-                    OutlinedButton(onClick = {
-                        val handle = profile?.username ?: return@OutlinedButton
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
-                        }
-                        context.startActivity(Intent.createChooser(send, "Share profile"))
-                    }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(9.dp),
-                        border = BorderStroke(1.dp, Color(0xFFE0E0E4))) {
-                        Icon(Icons.Outlined.Share, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Share")
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { editOpen = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(7.dp)
+                    ) { Text("Edit profile") }
+                    OutlinedButton(
+                        onClick = {
+                            val handle = profile?.username ?: return@OutlinedButton
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share profile"))
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(7.dp),
+                        border = BorderStroke(1.dp, Color(0xFFE0E0E4)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileText)
+                    ) {
+                        Icon(Icons.Outlined.Share, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share profile")
                     }
-                    OutlinedButton(onClick = { showQr = true }, shape = RoundedCornerShape(9.dp),
-                        border = BorderStroke(1.dp, Color(0xFF414642))) {
-                        Icon(Icons.Outlined.QrCode2, "QR code")
-                    }
+                    OutlinedButton(
+                        onClick = { showQr = true },
+                        shape = RoundedCornerShape(7.dp),
+                        border = BorderStroke(1.dp, Color(0xFFE0E0E4)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileText)
+                    ) { Icon(Icons.Outlined.QrCode2, "QR code") }
                 }
 
                 // Story rings and highlight circles.
