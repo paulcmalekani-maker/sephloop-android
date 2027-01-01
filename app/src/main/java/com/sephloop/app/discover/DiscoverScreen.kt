@@ -396,7 +396,7 @@ fun CreatorProfileScreen(
             }
             val latestProfile = ProfileRepository().getProfile(profile.id)
             creatorIsPrivate = latestProfile?.isPrivate ?: profile.isPrivate
-            creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
+            creatorVideos = VideoFeedRepository().getFeed(FeedMode.PROFILE, profileId = profile.id).videos
             val profileData = CreatorProfileRepository()
             publicPlaylists = profileData.loadPlaylists(profile.id, includePrivate = false)
             publicHighlights = profileData.loadHighlights(profile.id)
