@@ -104,8 +104,8 @@ class MainActivity : ComponentActivity() {
                     primary = Color(0xFFFE2C55),
                     onPrimary = Color.White,
                     secondary = Color(0xFF25F4EE),
-                    background = Color(0xFF080A09),
-                    surface = Color(0xFF111411),
+                    background = Color.Black,
+                    surface = Color(0xFF121212),
                     onSurface = Color(0xFFF5F5F5),
                     onBackground = Color(0xFFF5F5F5)
                 )
