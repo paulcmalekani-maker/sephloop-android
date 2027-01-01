@@ -1,6 +1,5 @@
 package com.sephloop.app
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.currentUserOrNull
 
 import android.content.Intent
 import android.os.Bundle
