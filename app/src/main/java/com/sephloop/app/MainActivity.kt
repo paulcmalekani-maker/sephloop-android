@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.sephloop.app.notifications.PushTokenRepository
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -43,11 +44,13 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import coil.compose.AsyncImage
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -226,6 +229,17 @@ private fun HomeShell(
     onSignedOut: () -> Unit
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    val systemUiView = LocalView.current
+    val hostWindow = (systemUiView.context as? android.app.Activity)?.window
+    SideEffect {
+        val lightPage = destination == AppDestination.DISCOVER || destination == AppDestination.PROFILE
+        hostWindow?.statusBarColor = if (lightPage) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        hostWindow?.navigationBarColor = android.graphics.Color.BLACK
+        hostWindow?.let { window ->
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = lightPage
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
+        }
+    }
     var authOpen by remember { mutableStateOf(false) }
     var authStartsInSignUp by remember { mutableStateOf(false) }
     val requestSignIn: () -> Unit = {
