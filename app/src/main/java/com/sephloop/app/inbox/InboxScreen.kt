@@ -104,16 +104,31 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
     suspend fun reload() {
         loading = true
         error = null
+        currentUserId?.let { cachedUserId ->
+            notifications = OfflineCache.readNotifications(cachedUserId)
+        }
         try {
             conversations = repository.conversations()
-            stories = repository.stories()
-            notifications = notificationRepository.getNotifications(80)
-            liveNotifications = liveNotificationRepository.getNotifications()
-        } catch (exception: Exception) {
-            error = exception.message ?: "Unable to load your inbox."
-        } finally {
-            loading = false
+        } catch (_: Exception) {
+            // Keep the last inbox state visible.
         }
+        try {
+            stories = repository.stories()
+        } catch (_: Exception) {
+            // Stories are allowed to fail without hiding messages or activity.
+        }
+        try {
+            notifications = notificationRepository.getNotifications(80)
+            currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
+        } catch (_: Exception) {
+            // Keep cached notifications and their last known unread state.
+        }
+        try {
+            liveNotifications = liveNotificationRepository.getNotifications()
+        } catch (_: Exception) {
+            // LIVE activity is an independent section.
+        }
+        loading = false
     }
 
     suspend fun openConversation(conversation: DmConversation) {
