@@ -915,15 +915,15 @@ private fun VideoFeedItem(
                                 try {
                                     val repository = VideoDownloadRepository()
                                     var downloadUrl: String? = null
-                                    for (attempt in 0 until 60) {
+                                    for (attempt in 0 until 120) {
                                         downloadUrl = withContext(Dispatchers.IO) {
                                             repository.getDownloadUrl(video.id)
                                         }
                                         if (downloadUrl != null) break
-                                        delay(2000)
+                                        delay(3000)
                                     }
                                     val readyUrl = downloadUrl
-                                        ?: throw IllegalStateException("Your video is taking longer than expected to prepare. Please try again.")
+                                        ?: throw IllegalStateException("Your video is still being prepared. Please try again in a little while.")
                                     downloadStage = "saving"
                                     withContext(Dispatchers.IO) {
                                         val resolver = context.contentResolver
@@ -967,6 +967,8 @@ private fun VideoFeedItem(
                                     downloadProgress = 1f
                                     downloadStage = "saved"
                                     downloadMessage = null
+                                } catch (exception: kotlinx.coroutines.CancellationException) {
+                                    throw exception
                                 } catch (exception: Exception) {
                                     downloadStage = "error"
                                     downloadMessage = exception.message?.takeIf { it.isNotBlank() }
