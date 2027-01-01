@@ -550,7 +550,7 @@ fun CreatorProfileScreen(
                                         }
                                     }
                                     if (followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING) {
-                                        creatorVideos = VideoFeedRepository().getPublicFeedByCreator(profile.id)
+                                        creatorVideos = VideoFeedRepository().getFeed(FeedMode.PROFILE, profileId = profile.id).videos
                                     }
                                 } catch (exception: Exception) {
                                     followError = exception.message ?: "Unable to update follow status."
@@ -606,7 +606,7 @@ fun CreatorProfileScreen(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Videos", style = MaterialTheme.typography.titleLarge,
+            Text("Posts", style = MaterialTheme.typography.titleLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text("${creatorVideos.size} posts", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
@@ -621,7 +621,7 @@ fun CreatorProfileScreen(
                 color = Color(0xFF121212),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             ) {
-                Text("No public videos yet.", modifier = Modifier.padding(20.dp),
+                Text("No public posts yet.", modifier = Modifier.padding(20.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> creatorVideos.take(12).forEach { video ->
@@ -636,7 +636,7 @@ fun CreatorProfileScreen(
                         if (!video.thumbnailUrl.isNullOrBlank()) {
                             AsyncImage(
                                 model = video.thumbnailUrl,
-                                contentDescription = "Creator video thumbnail",
+                                contentDescription = if (video.mediaType == "image") "Creator photo" else "Creator video thumbnail",
                                 modifier = Modifier.width(92.dp).height(124.dp)
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                                 contentScale = ContentScale.Crop
@@ -653,9 +653,9 @@ fun CreatorProfileScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Text(video.caption?.takeIf { it.isNotBlank() } ?: "Video",
+                            Text(video.caption?.takeIf { it.isNotBlank() } ?: if (video.mediaType == "image") "Photo" else "Video",
                                 style = MaterialTheme.typography.titleMedium)
-                            Text("${video.durationSeconds.toInt()} seconds",
+                            Text(if (video.mediaType == "image") "Photo post" else "${video.durationSeconds.toInt()} seconds",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall)
                             Text("${video.viewCount} views",
