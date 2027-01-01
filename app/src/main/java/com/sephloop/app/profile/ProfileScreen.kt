@@ -590,7 +590,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                     visibleVideos.chunked(3).forEach { rowVideos ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             rowVideos.forEach { video ->
-                                Box(Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.72f)
+                                Box(Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.62f)
                                     .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)) {
                                     if (!video.thumbnailUrl.isNullOrBlank()) AsyncImage(
                                         video.thumbnailUrl, "Video thumbnail", Modifier.fillMaxSize(),
