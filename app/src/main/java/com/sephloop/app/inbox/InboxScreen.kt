@@ -26,6 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -380,15 +384,24 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         ) {
             Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { reload() } }) { Text("↻", style = MaterialTheme.typography.titleLarge) }
-                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Text("⌕", style = MaterialTheme.typography.headlineMedium) }
-                IconButton(onClick = { showNewMessage = true }) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = InboxAccent) }
+                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = Color.White) }
+                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = Color.White) }
+                IconButton(onClick = { showNewMessage = true }) { Icon(Icons.Outlined.Add, "New message", tint = InboxAccent) }
             }
         }
         if (showSearch) {
             OutlinedTextField(
                 value = search, onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFF444444),
+                    unfocusedBorderColor = Color(0xFF333333),
+                    focusedContainerColor = Color(0xFF171717),
+                    unfocusedContainerColor = Color(0xFF171717)
+                ),
                 label = { Text("Search conversations") }
             )
         }
