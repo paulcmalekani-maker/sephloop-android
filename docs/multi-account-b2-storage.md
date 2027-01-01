@@ -70,7 +70,7 @@ Backblaze references:
 - [S3-compatible application keys and capability-to-operation mapping](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys)
 - [Application key capabilities](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities)
 
-If the existing key is missing any of the four required capabilities, do not change or replace it blindly. Confirm the bucket scope and create a replacement scoped key only when ready; store the new key securely in Supabase Edge Function secrets and the worker host secret manager, then rotate the old key after a successful connection test. Never commit credentials to the repository.
+If the existing key is missing any of the four required capabilities, do not change or replace it blindly. Confirm the bucket scope and create a replacement scoped key only when ready; store the new key securely in Supabase Edge Function secrets and the Render service's secret settings, then rotate the old key after a successful connection test. Never commit credentials to the repository.
 
 ## Health and failure handling
 
