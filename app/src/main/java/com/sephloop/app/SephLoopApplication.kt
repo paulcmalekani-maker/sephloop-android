@@ -5,8 +5,23 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 
-class SephLoopApplication : Application() {
+class SephLoopApplication : Application(), ImageLoaderFactory {
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(cacheDir.resolve("sephloop_image_cache"))
+                .maxSizePercent(0.03)
+                .build()
+        }
+        .crossfade(180)
+        .build()
+
     override fun onCreate() {
         super.onCreate()
         com.sephloop.app.data.NetworkStatus.start(applicationContext)
