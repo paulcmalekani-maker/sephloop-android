@@ -42,15 +42,15 @@ Deno.serve(async (request) => {
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    const authorization = request.headers.get("Authorization");
-    if (!url || !anonKey || !authorization) return json(401, { error: "unauthorized" });
+    const authorization = request.headers.get("Authorization") ?? `Bearer ${anonKey ?? ""}`;
+    if (!url || !anonKey) return json(503, { error: "server_not_configured" });
 
     const supabase = createClient(url, anonKey, {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: userData, error: userError } = await supabase.auth.getUser();
-    if (userError || !userData.user) return json(401, { error: "unauthorized" });
+    const viewer = userError ? null : userData.user;
 
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceRoleKey) return json(503, { error: "server_not_configured" });
@@ -62,15 +62,21 @@ Deno.serve(async (request) => {
     const mode = String(body.mode ?? "for_you");
     const allowedModes = ["for_you", "following", "friends", "trending", "profile", "saved"];
     if (!allowedModes.includes(mode)) return json(400, { error: "invalid_feed_mode" });
+    if (!viewer && !["for_you", "trending", "profile"].includes(mode)) {
+      return json(401, { error: "authentication_required" });
+    }
     const limit = Math.max(1, Math.min(20, Number.isInteger(body.limit) ? body.limit : 10));
     const cursor = decodeCursor(body.cursor, mode);
-    const profileId = mode === "profile" ? String(body.profile_id ?? userData.user.id) : null;
+    const profileId = mode === "profile"
+      ? String(body.profile_id ?? viewer?.id ?? "")
+      : null;
+    if (mode === "profile" && !profileId) return json(400, { error: "profile_id_required" });
     if (profileId && !/^[0-9a-f-]{36}$/i.test(profileId)) return json(400, { error: "invalid_profile_id" });
 
     let creatorIds: string[] | null = null;
     if (mode === "following" || mode === "friends") {
       const { data: outgoing, error: outgoingError } = await supabase
-        .from("follows").select("following_id").eq("follower_id", userData.user.id);
+        .from("follows").select("following_id").eq("follower_id", viewer!.id);
       if (outgoingError) throw outgoingError;
       const followingIds = (outgoing ?? []).map((row: { following_id: string }) => row.following_id);
 
@@ -78,7 +84,7 @@ Deno.serve(async (request) => {
         creatorIds = followingIds;
       } else if (followingIds.length) {
         const { data: incoming, error: incomingError } = await supabase
-          .from("follows").select("follower_id").eq("following_id", userData.user.id);
+          .from("follows").select("follower_id").eq("following_id", viewer!.id);
         if (incomingError) throw incomingError;
         const followerIds = new Set((incoming ?? []).map((row: { follower_id: string }) => row.follower_id));
         creatorIds = followingIds.filter((id: string) => followerIds.has(id));
@@ -96,7 +102,7 @@ Deno.serve(async (request) => {
     let nextCursor: string | null = null;
 
     if (mode === "saved") {
-      let bookmarkQuery = supabase.from("bookmarks").select("video_id,created_at").eq("user_id", userData.user.id);
+      let bookmarkQuery = supabase.from("bookmarks").select("video_id,created_at").eq("user_id", viewer!.id);
       if (cursor?.created_at && cursor.id) {
         bookmarkQuery = bookmarkQuery.or("created_at.lt." + cursor.created_at + ",and(created_at.eq." + cursor.created_at + ",video_id.lt." + cursor.id + ")");
       }
@@ -116,7 +122,7 @@ Deno.serve(async (request) => {
         const lastBookmark = bookmarkPage[bookmarkPage.length - 1];
         nextCursor = hasMore ? encodeCursor({ mode, created_at: lastBookmark.created_at, id: lastBookmark.video_id }) : null;
       }
-    } else if (mode === "for_you") {
+    } else if (mode === "for_you" && viewer) {
       const { data: ranked, error: rankingError } = await supabase.rpc(
         "get_personalized_video_feed",
         {
