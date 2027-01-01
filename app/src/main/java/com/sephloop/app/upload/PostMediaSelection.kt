@@ -30,32 +30,41 @@ fun inspectPostMedia(context: Context, uri: Uri): SelectedPostMedia {
         resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    val mime = resolver.getType(uri)?.lowercase()
-        ?: throw IOException("The selected file type could not be identified.")
     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         ?: uri.lastPathSegment
+    val extension = name?.substringAfterLast('.', "")?.lowercase()
+    val rawMime = resolver.getType(uri)?.lowercase()
+    val extensionMime = when (extension) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "mp4" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        "webm" -> "video/webm"
+        else -> null
+    }
+    val supported = setOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/webm")
+    val mime = rawMime?.takeIf { it in supported } ?: extensionMime
+        ?: throw IOException("Choose one JPG, PNG, WebP, MP4, MOV or WebM file.")
 
-    val size = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+    if (mime.startsWith("video/")) return inspectVideo(context, uri).asPostMedia()
+
+    val descriptorSize = runCatching {
+        resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    }.getOrDefault(-1L)
+    val queriedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
         ?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.SIZE)
             if (cursor.moveToFirst() && index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else -1L
         } ?: -1L
-    val descriptorSize = runCatching {
-        resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-    }.getOrDefault(-1L)
-    val actualSize = descriptorSize.takeIf { it > 0L } ?: size
+    val fileSize = if (uri.scheme == "file") {
+        uri.path?.let { path -> java.io.File(path).takeIf { it.isFile }?.length() } ?: -1L
+    } else -1L
+    val actualSize = descriptorSize.takeIf { it > 0L }
+        ?: queriedSize.takeIf { it > 0L }
+        ?: fileSize
     if (actualSize <= 0L) throw IOException("Unable to determine the selected file size.")
-
-    return when {
-        mime in setOf("image/jpeg", "image/png", "image/webp") -> {
-            if (actualSize > 50L * 1024 * 1024) throw IOException("Photos must be 50 MB or smaller.")
-            SelectedPostMedia(uri, "image", mime, actualSize, 0L, name)
-        }
-        mime in setOf("video/mp4", "video/quicktime", "video/webm") -> {
-            val video = inspectVideo(context, uri)
-            video.asPostMedia()
-        }
-        else -> throw IOException("Choose one JPG, PNG, WebP, MP4, MOV or WebM file.")
-    }
+    if (actualSize > 50L * 1024 * 1024) throw IOException("Photos must be 50 MB or smaller.")
+    return SelectedPostMedia(uri, "image", mime, actualSize, 0L, name)
 }
