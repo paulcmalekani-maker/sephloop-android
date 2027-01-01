@@ -219,13 +219,13 @@ class VideoInteractionRepository {
             }
     }
 
-    suspend fun deleteComment(commentId: String, userId: String) {
+    suspend fun deleteComment(commentId: String, videoId: String) {
         SupabaseClientProvider.client
             .from("comments")
             .update({ set("is_deleted", true) }) {
                 filter {
                     eq("id", commentId)
-                    eq("user_id", userId)
+                    eq("video_id", videoId)
                     eq("is_deleted", false)
                 }
             }
