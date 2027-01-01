@@ -274,7 +274,7 @@ Deno.serve(async (request) => {
         .select("object_key,status")
         .eq("video_id", videoId)
         .maybeSingle();
-      if (assetError || !asset || asset.status !== "pending") {
+      if (assetError || !asset || !["pending", "ready"].includes(asset.status)) {
         return json(409, { error: "upload_assets_not_resumable" });
       }
       const storage = await getStorageConnection(admin, video.storage_account_id);
