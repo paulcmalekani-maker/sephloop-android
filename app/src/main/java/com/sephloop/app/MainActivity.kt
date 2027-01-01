@@ -34,11 +34,11 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddBox
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -80,6 +80,7 @@ import com.sephloop.app.upload.VideoUploadRepository
 import com.sephloop.app.upload.CameraStudioScreen
 import com.sephloop.app.upload.TimelineEditorScreen
 import com.sephloop.app.upload.SoundLibraryScreen
+import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,15 +98,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = 0
         handleAuthIntent(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFFFE2C55),
+                    primary = SephLoopColors.Primary,
                     onPrimary = Color.White,
-                    secondary = Color(0xFF25F4EE),
-                    background = Color.Black,
-                    surface = Color(0xFF121212),
+                    secondary = SephLoopColors.Secondary,
+                    background = SephLoopColors.Black,
+                    surface = SephLoopColors.DarkSurface,
                     onSurface = Color(0xFFF5F5F5),
                     onBackground = Color(0xFFF5F5F5)
                 )
@@ -409,26 +414,27 @@ private fun HomeShell(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = Color.Black,
-                shadowElevation = 12.dp
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .height(62.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AppDestination.entries.forEach { item ->
                         val selected = destination == item
+                        val tint = if (selected) Color.White else Color(0xFF8A8A8A)
                         val icon = when (item) {
-                            AppDestination.HOME -> Icons.Outlined.Home
-                            AppDestination.DISCOVER -> Icons.Outlined.Explore
-                            AppDestination.CREATE -> Icons.Outlined.AddBox
-                            AppDestination.INBOX -> Icons.Outlined.Inbox
-                            AppDestination.PROFILE -> Icons.Outlined.PersonOutline
+                            AppDestination.HOME -> Icons.Filled.Home
+                            AppDestination.DISCOVER -> Icons.Filled.Explore
+                            AppDestination.CREATE -> Icons.Filled.Add
+                            AppDestination.INBOX -> Icons.Filled.Inbox
+                            AppDestination.PROFILE -> Icons.Filled.Person
                         }
-                        androidx.compose.foundation.layout.Box(
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxSize()
@@ -447,39 +453,50 @@ private fun HomeShell(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 if (item == AppDestination.CREATE) {
                                     Box(
-                                        modifier = Modifier
-                                            .size(width = 42.dp, height = 27.dp)
-                                            .background(
-                                                Color.White,
-                                                androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
-                                            ),
+                                        modifier = Modifier.size(width = 43.dp, height = 29.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = item.label,
-                                            tint = Color.Black,
-                                            modifier = Modifier.size(22.dp)
+                                        Box(
+                                            Modifier.size(width = 43.dp, height = 29.dp)
+                                                .offset(x = 3.dp)
+                                                .background(SephLoopColors.Secondary, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                                         )
+                                        Box(
+                                            Modifier.size(width = 43.dp, height = 29.dp)
+                                                .offset(x = (-3).dp)
+                                                .background(SephLoopColors.Primary, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                        )
+                                        Box(
+                                            Modifier.size(width = 43.dp, height = 29.dp)
+                                                .background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = "Create",
+                                                tint = Color.Black,
+                                                modifier = Modifier.size(25.dp)
+                                            )
+                                        }
                                     }
                                 } else {
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = item.label,
-                                        tint = if (selected) Color.White else Color(0xFF9B9B9B),
-                                        modifier = Modifier.size(23.dp)
+                                        tint = tint,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Text(
+                                        text = item.label,
+                                        color = tint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                 }
-                                Text(
-                                    text = item.label,
-                                    color = if (selected) Color.White else Color(0xFF9B9B9B),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
                             }
                         }
                     }
