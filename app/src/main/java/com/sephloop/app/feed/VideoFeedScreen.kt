@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -767,20 +768,29 @@ private fun VideoFeedItem(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 300.dp, max = 560.dp)
+                    .heightIn(min = 420.dp, max = 680.dp)
                     .padding(horizontal = 18.dp)
             ) {
-                Text(
-                    "Comments · $commentCount",
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    color = Color(0xFF161823)
-                )
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.width(44.dp))
+                    Text(
+                        "Comments · $commentCount",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = Color(0xFF161823)
+                    )
+                    IconButton(onClick = { showComments = false }) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close comments", tint = Color(0xFF161823))
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -932,10 +942,6 @@ private fun VideoFeedItem(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
-                        onClick = { showComments = false },
-                        enabled = !commentsLoading
-                     ) { Text("Close", color = Color(0xFFFE2C55)) }
                     Button(
                         enabled = !commentsLoading && (currentUserId == null || commentText.isNotBlank()),
                         onClick = {
