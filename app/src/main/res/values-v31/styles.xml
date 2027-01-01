@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SephLoop" parent="@style/Theme.SephLoop">
+    <style name="Theme.SephLoop" parent="@style/Theme.SephLoop.Base">
         <item name="android:windowSplashScreenBackground">#050308</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#08000F</item>
