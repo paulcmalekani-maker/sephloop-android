@@ -65,6 +65,15 @@ object OfflineCache {
             json.decodeFromString(ListSerializer(Video.serializer()), value)
         }.getOrDefault(emptyList())
 
+    fun saveInteraction(type: String, userId: String, targetId: String, value: Boolean) {
+        prefs.edit().putBoolean("interaction_${type}_${userId}_${targetId}", value).apply()
+    }
+
+    fun readInteraction(type: String, userId: String, targetId: String): Boolean? {
+        val key = "interaction_${type}_${userId}_${targetId}"
+        return if (prefs.contains(key)) prefs.getBoolean(key, false) else null
+    }
+
     fun saveComments(videoId: String, comments: List<VideoComment>) {
         runCatching {
             prefs.edit().putString(
