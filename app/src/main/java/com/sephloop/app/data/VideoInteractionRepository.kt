@@ -6,6 +6,7 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -20,7 +21,8 @@ data class VideoComment(
     @SerialName("created_at") val createdAt: String,
     @SerialName("like_count") val likeCount: Long = 0,
     @SerialName("is_pinned") val isPinned: Boolean = false,
-    @SerialName("is_deleted") val isDeleted: Boolean = false
+    @SerialName("is_deleted") val isDeleted: Boolean = false,
+    @Transient val pendingSync: Boolean = false
 )
 
 @Serializable
@@ -139,21 +141,29 @@ class VideoInteractionRepository {
         videoId: String,
         maxResults: Int = 100,
         sortBy: String = "newest"
-    ): List<VideoComment> =
-        SupabaseClientProvider.client
-            .from("comments")
-            .select {
-                filter {
-                    eq("video_id", videoId)
+    ): List<VideoComment> {
+        val cached = OfflineCache.readComments(videoId)
+        return try {
+            val remote = SupabaseClientProvider.client
+                .from("comments")
+                .select {
+                    filter { eq("video_id", videoId) }
+                    order(column = "is_pinned", order = Order.DESCENDING)
+                    if (sortBy == "top") order(column = "like_count", order = Order.DESCENDING)
+                    order(column = "created_at", order = Order.DESCENDING)
+                    limit(maxResults.coerceIn(1, 200).toLong())
                 }
-                order(column = "is_pinned", order = Order.DESCENDING)
-                if (sortBy == "top") {
-                    order(column = "like_count", order = Order.DESCENDING)
-                }
-                order(column = "created_at", order = Order.DESCENDING)
-                limit(maxResults.coerceIn(1, 200).toLong())
-            }
-            .decodeList<VideoComment>()
+                .decodeList<VideoComment>()
+            val pending = cached.filter { it.pendingSync }
+            val merged = (pending + remote.filterNot { remoteComment ->
+                pending.any { it.id == remoteComment.id }
+            }).take(maxResults.coerceIn(1, 200))
+            OfflineCache.saveComments(videoId, merged)
+            merged
+        } catch (_: Exception) {
+            cached.take(maxResults.coerceIn(1, 200))
+        }
+    }
 
     suspend fun getLikedCommentIds(commentIds: List<String>, userId: String): Set<String> {
         if (commentIds.isEmpty()) return emptySet()
@@ -212,16 +222,36 @@ class VideoInteractionRepository {
         val clean = content.trim()
         require(clean.isNotBlank()) { "Write a comment first." }
         require(clean.length <= 2000) { "Comments must be 2,000 characters or fewer." }
-        SupabaseClientProvider.client
-            .from("comments")
-            .insert(
+        val id = java.util.UUID.randomUUID().toString()
+        val createdAt = java.time.Instant.now().toString()
+        val local = VideoComment(
+            id = id, videoId = videoId, userId = userId, parentId = parentId,
+            body = clean, createdAt = createdAt, pendingSync = true
+        )
+        OfflineCache.saveComments(videoId, listOf(local) + OfflineCache.readComments(videoId).filterNot { it.id == id })
+        try {
+            SupabaseClientProvider.client.from("comments").insert(
                 buildJsonObject {
+                    put("id", id)
                     put("video_id", videoId)
                     put("user_id", userId)
                     if (parentId != null) put("parent_id", parentId)
                     put("body", clean)
+                    put("created_at", createdAt)
                 }
             )
+            OfflineCache.saveComments(
+                videoId,
+                OfflineCache.readComments(videoId).map { if (it.id == id) it.copy(pendingSync = false) else it }
+            )
+        } catch (_: Exception) {
+            OfflineActionQueue.enqueue(
+                PendingOfflineAction(
+                    id = id, type = "comment", userId = userId, targetId = videoId,
+                    body = clean, parentId = parentId, createdAt = createdAt
+                )
+            )
+        }
     }
 
     suspend fun editComment(commentId: String, userId: String, content: String) {
