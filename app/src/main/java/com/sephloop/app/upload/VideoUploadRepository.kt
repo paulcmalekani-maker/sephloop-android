@@ -1,6 +1,7 @@
 package com.sephloop.app.upload
 
 import com.sephloop.app.data.EdgeFunctionGateway
+import com.sephloop.app.upload.SelectedPostMedia
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,6 +51,29 @@ class VideoUploadRepository {
             ?: throw IllegalStateException("The upload service did not return a secure upload link.")
         val coverUploadUrl = response["cover_upload_url"]?.jsonPrimitive?.contentOrNull
         return VideoUploadTicket(videoId, uploadUrl, video.mimeType, coverUploadUrl)
+    }
+
+    suspend fun createPost(
+        media: SelectedPostMedia,
+        caption: String,
+        visibility: String
+    ): VideoUploadTicket {
+        val payload = buildJsonObject {
+            put("action", "create_upload")
+            put("media_type", media.mediaType)
+            put("file_size_bytes", media.sizeBytes)
+            put("mime_type", media.mimeType)
+            put("duration_seconds", media.durationMs / 1000.0)
+            put("visibility", visibility)
+            put("caption", caption)
+        }
+        val response = gateway.invoke("video-upload-v2", payload)
+        val mediaId = response["video_id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("The post service did not return a post ID.")
+        val uploadUrl = response["upload_url"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.startsWith("https://") }
+            ?: throw IllegalStateException("The storage service did not return a secure upload link.")
+        return VideoUploadTicket(mediaId, uploadUrl, media.mimeType)
     }
 
     suspend fun refreshUpload(videoId: String, contentType: String): VideoUploadTicket? {
