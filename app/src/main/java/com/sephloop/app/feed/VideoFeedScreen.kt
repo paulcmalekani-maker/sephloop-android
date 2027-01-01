@@ -100,7 +100,6 @@ import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
-import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
@@ -405,25 +404,7 @@ private fun VideoFeedItem(
     var viewRecorded by remember(video.id) { mutableStateOf(false) }
     var showComments by remember(video.id) { mutableStateOf(false) }
     var showShareSheet by remember(video.id) { mutableStateOf(false) }
-    var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
-    var commentsLoading by remember(video.id) { mutableStateOf(false) }
-    var commentText by remember(video.id) { mutableStateOf("") }
-    var replyToComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
-    var commentError by remember(video.id) { mutableStateOf<String?>(null) }
     var commentingProfile by remember(video.id) { mutableStateOf<Profile?>(null) }
-    var commentAuthors by remember(video.id) { mutableStateOf<Map<String, Profile>>(emptyMap()) }
-
-    LaunchedEffect(comments) {
-        val missingIds = comments.map { it.userId }.distinct().filterNot { commentAuthors.containsKey(it) }
-        if (missingIds.isNotEmpty()) {
-            val loaded = withContext(Dispatchers.IO) {
-                missingIds.mapNotNull { id ->
-                    runCatching { ProfileRepository().getProfile(id) }.getOrNull()?.let { id to it }
-                }.toMap()
-            }
-            commentAuthors = commentAuthors + loaded
-        }
-    }
 
     LaunchedEffect(video.id) {
         try {
@@ -805,15 +786,7 @@ private fun VideoFeedItem(
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
                     modifier = Modifier.size(46.dp),
-                    onClick = {
-                        showComments = true
-                        commentsLoading = true
-                        scope.launch {
-                            try { comments = repository.getComments(video.id) }
-                            catch (exception: Exception) { commentError = exception.message ?: "Unable to load comments." }
-                            finally { commentsLoading = false }
-                        }
-                    }
+                    onClick = { showComments = true }
                 ) {
                     Icon(Icons.Filled.Chat, "Comments", tint = Color.White, modifier = Modifier.size(35.dp))
                 }
@@ -856,226 +829,17 @@ private fun VideoFeedItem(
     }
 
     if (showComments) {
-        val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-        ModalBottomSheet(
-            onDismissRequest = { showComments = false },
-            sheetState = commentsSheetState,
-            containerColor = SephLoopColors.DarkSurface,
-            contentColor = Color(0xFFF7F4FA),
-            dragHandle = {
-                androidx.compose.material3.BottomSheetDefaults.DragHandle(
-                    color = SephLoopColors.Border,
-                    width = 36.dp,
-                    height = 4.dp
-                )
+        CommentSectionSheet(
+            video = video,
+            commentCount = commentCount,
+            currentUserId = currentUserId,
+            currentProfile = commentingProfile,
+            onDismiss = { showComments = false },
+            onRequireSignIn = onRequireSignIn,
+            onCountChanged = { delta ->
+                commentCount = (commentCount + delta).coerceAtLeast(0)
             }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 420.dp, max = 680.dp)
-                    .padding(horizontal = 18.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Spacer(Modifier.width(44.dp))
-                    Text(
-                        "Comments · $commentCount",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = Color(0xFFF7F4FA)
-                    )
-                    IconButton(onClick = { showComments = false }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close comments", tint = Color(0xFF161823))
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (commentsLoading && comments.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(20.dp),
-                            contentAlignment = Alignment.Center
-                        ) { CircularProgressIndicator() }
-                    }
-                    if (!commentsLoading && comments.isEmpty() && commentError == null) {
-                        Text(
-                            "Be the first to comment.",
-                            color = Color(0xFFB8A9C9),
-                            modifier = Modifier.padding(vertical = 18.dp)
-                        )
-                    }
-                    comments.forEach { comment ->
-                        val author = commentAuthors[comment.userId]
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(start = if (comment.parentId != null) 42.dp else 0.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier.size(if (comment.parentId == null) 36.dp else 29.dp)
-                                    .clip(CircleShape).background(SephLoopColors.ElevatedSurface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!author?.avatarUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = author?.avatarUrl,
-                                        contentDescription = "Comment author",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    Text(
-                                        (author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
-                                        color = Color(0xFFF7F4FA),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        author?.displayName?.takeIf { it.isNotBlank() }
-                                            ?: author?.username?.let { "@$it" }
-                                            ?: comment.userId.take(8),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFB8A9C9)
-                                    )
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        comment.createdAt.toCommentAge(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF8E879B)
-                                    )
-                                }
-                                Text(
-                                    comment.body,
-                                    style = if (comment.parentId == null) MaterialTheme.typography.bodyMedium
-                                        else MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFF7F4FA)
-                                )
-                                TextButton(
-                                    onClick = {
-                                        if (currentUserId == null) onRequireSignIn()
-                                        else replyToComment = comment
-                                    },
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                                ) {
-                                    Text("Reply", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-                    commentError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                    }
-                    replyToComment?.let { target ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Replying to " + (commentAuthors[target.userId]?.username?.let { "@$it" } ?: target.userId.take(8)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB8A9C9)
-                            )
-                            TextButton(onClick = { replyToComment = null }) { Text("Cancel") }
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(SephLoopColors.ElevatedSurface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!commentingProfile?.avatarUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = commentingProfile?.avatarUrl,
-                                contentDescription = "Your profile photo",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Text(
-                                (commentingProfile?.username?.firstOrNull() ?: 'U').uppercase(),
-                                color = Color(0xFFF7F4FA),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = commentText,
-                        onValueChange = { commentText = it; commentError = null },
-                        modifier = Modifier.weight(1f),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color(0xFF161823),
-                            unfocusedTextColor = Color(0xFF161823),
-                            focusedBorderColor = SephLoopColors.Border,
-                            unfocusedBorderColor = SephLoopColors.Border,
-                            focusedContainerColor = SephLoopColors.ElevatedSurface,
-                            unfocusedContainerColor = SephLoopColors.ElevatedSurface,
-                            focusedLabelColor = SephLoopColors.OnMediaMuted,
-                            unfocusedLabelColor = SephLoopColors.OnMediaMuted
-                        ),
-                        placeholder = { Text(if (currentUserId == null) "Sign in to comment" else "Add a comment…") },
-                        trailingIcon = {
-                            IconButton(
-                                enabled = !commentsLoading && currentUserId != null && commentText.isNotBlank(),
-                                onClick = {
-                                    val userId = currentUserId ?: return@IconButton
-                                    commentsLoading = true
-                                    commentError = null
-                                    scope.launch {
-                                        try {
-                                            repository.addComment(video.id, userId, commentText, replyToComment?.id)
-                                            comments = repository.getComments(video.id)
-                                            commentText = ""
-                                            replyToComment = null
-                                            commentCount += 1
-                                        } catch (exception: Exception) {
-                                            commentError = exception.message ?: "Unable to post your comment."
-                                        } finally {
-                                            commentsLoading = false
-                                        }
-                                    }
-                                }
-                            ) {
-                                if (commentsLoading) CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = SephLoopColors.Primary
-                                ) else Icon(
-                                    Icons.Outlined.Send,
-                                    contentDescription = "Post comment",
-                                    tint = if (commentText.isNotBlank() && currentUserId != null) SephLoopColors.Primary else Color(0xFFAAAAAA)
-                                )
-                            }
-                        },
-                        enabled = currentUserId != null,
-                        minLines = 1,
-                        maxLines = 2
-                    )
-                }
-            }
-        }
+        )
     }
 
     if (showShareSheet) {
