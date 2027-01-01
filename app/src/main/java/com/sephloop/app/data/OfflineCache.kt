@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -58,6 +59,38 @@ object OfflineCache {
         runCatching {
             val value = prefs.getString("profile_videos_${userId}", null) ?: return emptyList()
             json.decodeFromString(ListSerializer(Video.serializer()), value)
+        }.getOrDefault(emptyList())
+
+    fun saveComments(videoId: String, comments: List<VideoComment>) {
+        runCatching {
+            prefs.edit().putString(
+                "comments_$videoId",
+                json.encodeToString(ListSerializer(VideoComment.serializer()), comments.take(200))
+            ).apply()
+        }
+    }
+
+    fun readComments(videoId: String): List<VideoComment> =
+        runCatching {
+            prefs.getString("comments_$videoId", null)?.let {
+                json.decodeFromString(ListSerializer(VideoComment.serializer()), it)
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+
+    fun saveNotifications(userId: String, notifications: List<SocialNotification>) {
+        runCatching {
+            prefs.edit().putString(
+                "notifications_$userId",
+                json.encodeToString(ListSerializer(SocialNotification.serializer()), notifications.take(100))
+            ).apply()
+        }
+    }
+
+    fun readNotifications(userId: String): List<SocialNotification> =
+        runCatching {
+            prefs.getString("notifications_$userId", null)?.let {
+                json.decodeFromString(ListSerializer(SocialNotification.serializer()), it)
+            }.orEmpty()
         }.getOrDefault(emptyList())
 
     fun saveRecentSearches(searches: List<String>) {
