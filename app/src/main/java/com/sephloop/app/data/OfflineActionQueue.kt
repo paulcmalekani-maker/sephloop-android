@@ -105,6 +105,45 @@ object OfflineActionQueue {
         if (completed.isNotEmpty()) write(read().filterNot { it.id in completed })
     }
 
+    suspend fun retry(actionId: String): Boolean = mutex.withLock {
+        val action = read().firstOrNull { it.id == actionId } ?: return@withLock false
+        try {
+            when (action.type) {
+                "like" -> syncRelation("video_likes", "video_id", action)
+                "bookmark" -> syncRelation("bookmarks", "video_id", action)
+                "comment" -> {
+                    val existing = SupabaseClientProvider.client.from("comments").select {
+                        filter { eq("id", action.id) }
+                        limit(1)
+                    }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+                    if (!existing) {
+                        SupabaseClientProvider.client.from("comments").insert(
+                            buildJsonObject {
+                                put("id", action.id)
+                                put("video_id", action.targetId)
+                                put("user_id", action.userId)
+                                put("body", action.body.orEmpty())
+                                if (action.parentId != null) put("parent_id", action.parentId)
+                                put("created_at", action.createdAt)
+                            }
+                        )
+                    }
+                    OfflineCache.saveComments(
+                        action.targetId,
+                        OfflineCache.readComments(action.targetId).map {
+                            if (it.id == action.id) it.copy(pendingSync = false) else it
+                        }
+                    )
+                }
+                else -> return@withLock false
+            }
+            write(read().filterNot { it.id == actionId })
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private suspend fun syncRelation(table: String, key: String, action: PendingOfflineAction) {
         val client = SupabaseClientProvider.client
         if (action.desired == true) {
