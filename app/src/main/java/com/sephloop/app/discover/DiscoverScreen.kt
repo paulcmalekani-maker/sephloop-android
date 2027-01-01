@@ -587,30 +587,42 @@ fun CreatorProfileScreen(
                                 onRequireSignIn()
                                 return@Button
                             }
-                            loadingFollow = true
+                            val previous = followStatus
+                            val next = when (previous) {
+                                com.sephloop.app.data.FollowStatus.FOLLOWING,
+                                com.sephloop.app.data.FollowStatus.REQUESTED -> com.sephloop.app.data.FollowStatus.NONE
+                                com.sephloop.app.data.FollowStatus.NONE ->
+                                    if (creatorIsPrivate) com.sephloop.app.data.FollowStatus.REQUESTED
+                                    else com.sephloop.app.data.FollowStatus.FOLLOWING
+                            }
+                            followStatus = next
+                            loadingFollow = false
                             followError = null
-                            scope.launch {
-                                try {
-                                    followStatus = when (followStatus) {
-                                        com.sephloop.app.data.FollowStatus.FOLLOWING -> {
-                                            FollowRepository().unfollow(userId, profile.id)
-                                            com.sephloop.app.data.FollowStatus.NONE
+                            OfflineCache.saveInteraction("follow", userId, profile.id, next != com.sephloop.app.data.FollowStatus.NONE)
+                            val action = PendingOfflineAction(
+                                type = "follow", userId = userId, targetId = profile.id,
+                                desired = next != com.sephloop.app.data.FollowStatus.NONE
+                            )
+                            if (!NetworkStatus.online.value) {
+                                OfflineActionQueue.enqueue(action)
+                            } else {
+                                scope.launch {
+                                    try {
+                                        when (previous) {
+                                            com.sephloop.app.data.FollowStatus.FOLLOWING ->
+                                                FollowRepository().unfollow(userId, profile.id)
+                                            com.sephloop.app.data.FollowStatus.REQUESTED ->
+                                                FollowRepository().cancelRequest(userId, profile.id)
+                                            com.sephloop.app.data.FollowStatus.NONE ->
+                                                followStatus = FollowRepository().followOrRequest(userId, profile.id)
                                         }
-                                        com.sephloop.app.data.FollowStatus.REQUESTED -> {
-                                            FollowRepository().cancelRequest(userId, profile.id)
-                                            com.sephloop.app.data.FollowStatus.NONE
+                                        if (followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING) {
+                                            runCatching { CreatorProfileRepository().loadVideos(profile.id) }
+                                                .onSuccess { creatorVideos = it; OfflineCache.saveProfileVideos(profile.id, it) }
                                         }
-                                        com.sephloop.app.data.FollowStatus.NONE -> {
-                                            FollowRepository().followOrRequest(userId, profile.id)
-                                        }
+                                    } catch (_: Exception) {
+                                        OfflineActionQueue.enqueue(action)
                                     }
-                                    if (followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING) {
-                                        creatorVideos = CreatorProfileRepository().loadVideos(profile.id)
-                                    }
-                                } catch (exception: Exception) {
-                                    followError = exception.message ?: "Unable to update follow status."
-                                } finally {
-                                    loadingFollow = false
                                 }
                             }
                         },
