@@ -364,7 +364,11 @@ private fun TrendingVideoPreviewDialog(
 }
 
 @Composable
-fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
+fun CreatorProfileScreen(
+    profile: Profile,
+    onBack: () -> Unit,
+    onRequireSignIn: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
     var followStatus by remember(profile.id) { mutableStateOf(com.sephloop.app.data.FollowStatus.NONE) }
@@ -495,11 +499,15 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall)
                 }
-                if (currentUserId != null && currentUserId != profile.id) {
+                if (currentUserId != profile.id) {
                     androidx.compose.material3.Button(
                         enabled = !loadingFollow,
                         onClick = {
-                            val userId = currentUserId ?: return@Button
+                            val userId = currentUserId
+                            if (userId == null) {
+                                onRequireSignIn()
+                                return@Button
+                            }
                             loadingFollow = true
                             followError = null
                             scope.launch {
@@ -531,6 +539,7 @@ fun CreatorProfileScreen(profile: Profile, onBack: () -> Unit) {
                     ) {
                         Text(
                             if (loadingFollow) "Please wait…"
+                            else if (currentUserId == null) "Sign in to follow"
                             else when (followStatus) {
                                 com.sephloop.app.data.FollowStatus.FOLLOWING -> "Following"
                                 com.sephloop.app.data.FollowStatus.REQUESTED -> "Requested · Cancel"
