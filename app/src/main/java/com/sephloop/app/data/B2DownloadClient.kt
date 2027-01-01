@@ -77,7 +77,7 @@ class B2DownloadClient {
 
             var downloadedBytes = 0L
             connection.inputStream.use { source ->
-                val buffer = ByteArray(64 * 1024)
+                val buffer = ByteArray(128 * 1024)
                 var lastReported = 0L
                 while (true) {
                     coroutineContext.ensureActive()
@@ -88,7 +88,7 @@ class B2DownloadClient {
                         throw PermanentDownloadException("The downloaded video exceeded the allowed size.")
                     }
                     destination.write(buffer, 0, count)
-                    if (downloadedBytes - lastReported >= 1024 * 1024 ||
+                    if (downloadedBytes - lastReported >= 2L * 1024L * 1024L ||
                         (expectedBytes > 0 && downloadedBytes == expectedBytes)
                     ) {
                         onProgress(downloadedBytes, expectedBytes.coerceAtLeast(0L))
