@@ -192,27 +192,23 @@ private fun SephLoopApp(
     onPasswordRecoveryComplete: () -> Unit
 ) {
     var authenticated by remember { mutableStateOf(false) }
-    var checkingSession by remember { mutableStateOf(!passwordRecoveryRequested) }
 
+    // The navigation shell must not wait for the network or Supabase startup.
+    // Session detection happens in the background while the app remains usable.
     LaunchedEffect(passwordRecoveryRequested, authIntentVersion) {
         if (passwordRecoveryRequested) return@LaunchedEffect
-        checkingSession = true
-        try {
-            authenticated = withContext(Dispatchers.IO) {
+        runCatching {
+            withContext(Dispatchers.IO) {
                 SupabaseClientProvider.client.auth.awaitInitialization()
                 SupabaseClientProvider.client.auth.currentSessionOrNull() != null
             }
-        } catch (_: Exception) {
-            authenticated = false
-        } finally {
-            checkingSession = false
-        }
+        }.onSuccess { authenticated = it }
     }
 
-    when {
-        passwordRecoveryRequested -> PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
-        checkingSession -> LoadingScreen()
-        else -> HomeShell(
+    if (passwordRecoveryRequested) {
+        PasswordResetScreen(onPasswordUpdated = onPasswordRecoveryComplete)
+    } else {
+        HomeShell(
             isAuthenticated = authenticated,
             profileUsername = profileUsername,
             liveStreamId = liveStreamId,
