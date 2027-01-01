@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,10 +54,10 @@ import kotlinx.coroutines.flow.collect
 import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
 
-private val InboxBg = Color(0xFF000000)
-private val InboxCard = Color(0xFF151916)
+private val InboxBg = Color(0xFFFFFFFF)
+private val InboxCard = Color(0xFFF5F5F6)
 private val InboxAccent = SephLoopColors.Primary
-private val InboxMuted = Color(0xFF9A9F9B)
+private val InboxMuted = Color(0xFF77777F)
 
 @Composable
 fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) -> Unit = {}) {
@@ -315,7 +316,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
 
     if (showNewMessage) {
         Column(
-            Modifier.fillMaxSize().background(InboxBg).padding(18.dp),
+            Modifier.fillMaxSize().background(Color.Black).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -377,6 +378,17 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         return
     }
 
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = InboxAccent,
+            onPrimary = Color.White,
+            background = Color.White,
+            onBackground = Color(0xFF161823),
+            surface = Color.White,
+            onSurface = Color(0xFF161823),
+            secondary = InboxAccent
+        )
+    ) {
     Column(Modifier.fillMaxSize().background(InboxBg).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -385,8 +397,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         ) {
             Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = Color.White) }
-                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = Color.White) }
+                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = Color(0xFF161823)) }
+                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = Color(0xFF161823)) }
                 IconButton(onClick = { showNewMessage = true }) { Icon(Icons.Outlined.Add, "New message", tint = InboxAccent) }
             }
         }
@@ -428,7 +440,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                             }
                         }
                         Text(story.creator.username, maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                            color = Color.White)
+                            color = Color(0xFF161823))
                     }
                 }
             }
@@ -436,7 +448,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             (listOf("Messages", "Activity") + if (moderatorAccess) listOf("Moderation") else emptyList()).forEach { item ->
                 Column(Modifier.clickable { section = item }.padding(vertical = 10.dp)) {
-                    Text(item, color = if (section == item) Color.White else InboxMuted,
+                    Text(item, color = if (section == item) Color(0xFF161823) else InboxMuted,
                         fontWeight = if (section == item) FontWeight.Bold else FontWeight.Normal)
                     if (section == item) Spacer(Modifier.padding(top = 5.dp).fillMaxWidth(0.6f).height(2.dp).background(InboxAccent))
                 }
@@ -462,7 +474,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                                 .background(InboxCard).padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("✉", color = InboxAccent, style = MaterialTheme.typography.titleLarge)
+                            Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = InboxAccent, modifier = Modifier.size(24.dp))
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text("Message requests", fontWeight = FontWeight.SemiBold)
                                 Text("${requests.size} waiting for your response", color = InboxMuted, style = MaterialTheme.typography.bodySmall)
@@ -503,7 +515,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     Card(colors = CardDefaults.cardColors(containerColor = InboxCard)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text("Direct-message report · " + report.status.uppercase(), fontWeight = FontWeight.SemiBold)
-                            Text(report.reason, color = Color.White)
+                            Text(report.reason, color = Color(0xFF161823))
                             Text("Reported account: " + report.reportedUserId, color = InboxMuted, style = MaterialTheme.typography.labelSmall)
                             Text(report.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -568,7 +580,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onOpenLive(item.streamId) },
-                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFF21182A) else InboxCard),
+                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFFF3E9FC) else InboxCard),
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -625,6 +637,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                 if (filtered.isEmpty() && filteredLive.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies, new followers and LIVE activity will show here.") }
             }
         }
+    }
     }
 
     storySelected?.let { story ->
@@ -856,7 +869,7 @@ private fun DirectChatScreen(
             confirmButton = { TextButton(onClick = { showGroupInfo = false; groupError = null; groupSearch = "" }) { Text("Done") } }
         )
     }
-    Column(Modifier.fillMaxSize().background(InboxBg)) {
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1008,7 +1021,7 @@ private fun ConversationRow(
             Text(
                 conversation.latestBody?.let { if (conversation.latestSenderId == currentUserId) "You: $it" else it }
                     ?: "Start a conversation",
-                color = if (conversation.unreadCount > 0) Color.White else InboxMuted,
+                color = if (conversation.unreadCount > 0) Color(0xFF161823) else InboxMuted,
                 maxLines = 1, style = MaterialTheme.typography.bodySmall
             )
         }
