@@ -390,37 +390,8 @@ private fun timelineClipIndexAtPosition(clips: List<TimelineClip>, position: Flo
     return 0
 }
 
-private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? {
-    val retriever = MediaMetadataRetriever()
-    return try {
-        retriever.setDataSource(context, uri)
-        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
-        val resolver = context.contentResolver
-        val descriptorSize = runCatching {
-            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-        }.getOrDefault(-1L)
-        val queriedSize = resolver.query(
-            uri,
-            arrayOf(android.provider.OpenableColumns.SIZE),
-            null,
-            null,
-            null
-        )?.use { cursor ->
-            val sizeColumn = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-            if (cursor.moveToFirst() && sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
-                cursor.getLong(sizeColumn)
-            } else {
-                -1L
-            }
-        } ?: -1L
-        val size = descriptorSize.takeIf { it > 0L } ?: queriedSize
-        val mime = resolver.getType(uri)?.lowercase() ?: return null
-        if (mime !in setOf("video/mp4", "video/quicktime", "video/webm") ||
-            duration <= 0 || duration > 600_000 || size !in 1..(500L * 1024 * 1024)) return null
-        SelectedVideo(uri, mime, size, duration,
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null })
-    } finally { retriever.release() }
-}
+private fun inspectTimelineVideo(context: Context, uri: Uri): SelectedVideo? =
+    runCatching { inspectVideo(context, uri) }.getOrNull()
 
 private fun createTimelineOverlay(
     textOverlays: List<TextOverlay>,
