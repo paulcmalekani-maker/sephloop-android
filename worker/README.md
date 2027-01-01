@@ -20,24 +20,20 @@ The account's endpoint, region and bucket are read from `public.storage_accounts
 
 **Additional accounts are not eligible for allocation by default.** The registry requires explicit provider authorization, a configured safe capacity limit and a completed usage reconciliation before more than one account can receive uploads. Confirm the arrangement is permitted by Backblaze before authorizing another account; the system must not be used to circumvent provider storage limits or pricing.
 
-## Run locally
+## Local development only
+
+For code checks on a developer computer:
 
 ```bash
 npm install
 npm run build
-npm start
 ```
 
 FFmpeg must be installed and available as `ffmpeg` on PATH.
 
-## Container
-
-```bash
-docker build -t sephloop-video-worker .
-docker run --env-file .env sephloop-video-worker
-```
-
-Run this process on a computer you control for development and testing, or on a persistent Docker host for production. The computer/host must stay online while jobs are processed. The database claim function uses row locking so multiple replicas can safely claim different jobs.
+Do not start a local worker while the production Render worker is running.
+SephLoop has one production worker: `sephloop-video-worker` on Render. Keep
+that service online so it can claim and process queued videos.
 
 ## Storage routing and accounting
 
