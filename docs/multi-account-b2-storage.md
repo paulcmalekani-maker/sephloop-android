@@ -90,6 +90,10 @@ Current repository changes are on `main`:
 - Account-aware FFmpeg worker, health checks, reservation cleanup and usage reconciliation.
 - Worker environment and setup documentation.
 
-The migration was tested against the connected Supabase database inside a transaction and rolled back. The hosted database remains unchanged. Edge Functions and the worker have not been deployed or run against B2 yet.
+The multi-account foundation migration (20270101003309) and the storage foreign-key index migration (20270101183454) are applied to the hosted Supabase database. The primary B2 account is registered and has passed live health checks. Its usage reconciliation is not complete, so additional B2 accounts must remain disabled.
 
-Before deployment, run the Deno Edge Function checks and worker TypeScript build, inspect the exact diff, verify the primary B2 key's version-list permissions, and then apply the migration before deploying the updated functions and worker. Do not create additional B2 accounts yet.
+The current Android upload route is video-upload-v2, deployed as version 3. It sends the original video to B2 and places the video in the Render processing queue. The worker creates the playback MP4, thumbnail and watermarked download. The older video-upload function remains deployed only for older app builds.
+
+The Render worker has completed earlier jobs, but one processing job is currently still pending. The Render service must be checked before the new upload flow is treated as ready. The latest source sets Render auto-deploy on and removes the duplicate Docker Compose route, but the live Render service state and its secret settings cannot be confirmed from this repository.
+
+Before release, run the manual Android/worker build, confirm the Render worker is Live with all required secrets, then run the current storage smoke test. Do not create or enable additional B2 accounts yet.
