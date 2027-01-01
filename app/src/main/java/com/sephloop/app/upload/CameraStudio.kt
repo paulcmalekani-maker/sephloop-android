@@ -361,7 +361,7 @@ fun CameraStudioScreen(
                             .background(if (recordingNow) SephLoopColors.Primary else Color.White, CircleShape)
                             .padding(7.dp).background(StudioBlack, CircleShape).padding(5.dp)
                             .background(if (recordingNow) SephLoopColors.Primary else Color.White, CircleShape)
-                            .clickable(enabled = cameraReady || recordingNow, onClick = { requestRecord() })
+                            .clickable(enabled = recordingNow || (cameraReady && selected == null), onClick = { requestRecord() })
                     ) {}
                     OutlinedButton(
                         onClick = {
