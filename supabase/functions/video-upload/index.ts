@@ -271,7 +271,7 @@ Deno.serve(async (request) => {
         .from("video_download_assets")
         .select("object_key,size_bytes,creator_username")
         .eq("video_id", videoId)
-        .eq("status", "pending")
+        .in("status", ["pending", "ready"])
         .maybeSingle();
       if (assetError || !downloadAsset) return json(409, { error: "download_asset_missing" });
 
@@ -319,12 +319,14 @@ Deno.serve(async (request) => {
       );
 
       const completedAt = new Date().toISOString();
-      const { error: assetUpdateError } = await admin
-        .from("video_download_assets")
-        .update({ status: "ready", size_bytes: verified[1].size, completed_at: completedAt, last_error: null })
-        .eq("video_id", videoId)
-        .eq("status", "pending");
-      if (assetUpdateError) throw assetUpdateError;
+      if (downloadAsset.status !== "ready") {
+        const { error: assetUpdateError } = await admin
+          .from("video_download_assets")
+          .update({ status: "ready", size_bytes: verified[1].size, completed_at: completedAt, last_error: null })
+          .eq("video_id", videoId)
+          .eq("status", "pending");
+        if (assetUpdateError) throw assetUpdateError;
+      }
 
       const { error: updateError } = await admin
         .from("videos")
