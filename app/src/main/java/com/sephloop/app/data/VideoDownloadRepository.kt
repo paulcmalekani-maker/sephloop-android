@@ -11,7 +11,8 @@ class VideoDownloadRepository {
             put("action", "download_url")
             put("video_id", videoId)
         }
-        val response = EdgeFunctionGateway().invoke("video-upload", payload)
+        // Upload, playback and download now share the same deployed v2 contract.
+        val response = EdgeFunctionGateway().invoke("video-upload-v2", payload)
         if (response["ready"]?.jsonPrimitive?.contentOrNull == "false") return null
         return response["download_url"]?.jsonPrimitive?.contentOrNull
             ?.takeIf { it.startsWith("https://") }
