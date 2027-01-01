@@ -60,6 +60,7 @@ const pollMs = Number.isFinite(configuredPollMs)
   ? Math.max(1000, Math.min(60000, configuredPollMs))
   : 5000;
 const maxInputBytes = 500 * 1024 * 1024;
+const maxProcessedVideoBytes = 750 * 1024 * 1024;
 const maxWatermarkedDownloadBytes = 750 * 1024 * 1024;
 const watermarkAssetPath = join(process.cwd(), "assets", "sephloop-mark.png");
 const watermarkFontCandidates = [
@@ -757,6 +758,15 @@ async function processVideoJob(job: Job): Promise<void> {
     if (metadata.width <= 0 || metadata.height <= 0 || metadata.width > 3840 || metadata.height > 2160 || metadata.width * metadata.height > 3840 * 2160) {
       throw new Error("Source video resolution exceeds the supported 4K limit.");
     }
+    // The phone's duration reading is only an estimate. Store FFprobe's measured duration.
+    await supabase<void>(
+      `videos?id=eq.${encodeURIComponent(video.id)}&status=eq.processing`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ duration_seconds: metadata.duration }),
+      },
+    );
 
     let outputAudioKey: string | null = null;
     let selectedSoundForMix = false;
@@ -824,7 +834,7 @@ async function processVideoJob(job: Job): Promise<void> {
     await runFfmpeg(args);
     await runFfmpeg(["-y", "-i", source, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "3", thumbnail]);
 
-    const playbackBytes = await uploadFile(storage, video.storage_account_id, output, playbackKey, "video/mp4", maxInputBytes);
+    const playbackBytes = await uploadFile(storage, video.storage_account_id, output, playbackKey, "video/mp4", maxProcessedVideoBytes);
     await recordStorageObject(video.storage_account_id, playbackKey, "video_playback", playbackBytes, "video/mp4", video.id);
 
     // A creator-selected cover is uploaded before processing starts. Never replace it
