@@ -4,6 +4,14 @@ import io.github.jan.supabase.auth.auth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -54,6 +62,7 @@ import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.profile.CreatorProfileRepository
+import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -107,36 +116,42 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().background(Color.White),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Discover creators", style = MaterialTheme.typography.headlineMedium)
-            androidx.compose.material3.Button(onClick = onOpenLive) { Text("● LIVE") }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text("Discover", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF161823), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            TextButton(onClick = onOpenLive) {
+                Text("LIVE", color = SephLoopColors.Primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
         }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Search usernames") },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = { Text("Search creators and videos", color = Color(0xFF85858B)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Color(0xFF77777F)) },
             singleLine = true,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Color(0xFF444444),
-                unfocusedBorderColor = Color(0xFF333333),
-                focusedContainerColor = Color(0xFF171717),
-                unfocusedContainerColor = Color(0xFF171717),
-                focusedLabelColor = Color(0xFFBDBDBD),
-                unfocusedLabelColor = Color(0xFF888888)
+            shape = RoundedCornerShape(9.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color(0xFF161823),
+                unfocusedTextColor = Color(0xFF161823),
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = Color(0xFFF1F1F2),
+                unfocusedContainerColor = Color(0xFFF1F1F2),
+                cursorColor = SephLoopColors.Primary
             )
         )
         when {
             loading -> CircularProgressIndicator()
             error != null -> Text(error ?: "Search failed.", color = MaterialTheme.colorScheme.error)
             query.isBlank() -> {
-                Text("Trending videos", style = MaterialTheme.typography.titleLarge)
+                Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = Color(0xFF161823), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 when {
                     trendingLoading -> CircularProgressIndicator()
                     trendingError != null -> Text(
@@ -150,14 +165,14 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                     else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                         columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
                         modifier = Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)
                     ) {
                         gridItems(trendingVideos, key = { it.id }) { video ->
                             Box(
-                                modifier = Modifier.fillMaxWidth().height(174.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                modifier = Modifier.fillMaxWidth().aspectRatio(0.62f)
+                                    .clip(RoundedCornerShape(2.dp))
                                     .clickable { selectedTrendingVideo = video }
                             ) {
                                 if (!video.thumbnailUrl.isNullOrBlank()) {
@@ -175,23 +190,26 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                                         Text("▶", color = Color.White, style = MaterialTheme.typography.headlineMedium)
                                     }
                                 }
-                                Column(
+                                Box(
                                     Modifier.align(androidx.compose.ui.Alignment.BottomStart)
-                                        .fillMaxWidth()
-                                        .background(Color.Black.copy(alpha = 0.55f))
-                                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        .fillMaxWidth().height(54.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                            )
+                                        )
+                                )
+                                Row(
+                                    Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(7.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                                     Text(
-                                        video.caption?.takeIf { it.isNotBlank() } ?: "SephLoop video",
+                                        video.viewCount.toString(),
                                         color = Color.White,
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 2
-                                    )
-                                    Text(
-                                        "${video.viewCount} views",
-                                        color = Color.White.copy(alpha = 0.78f),
-                                        style = MaterialTheme.typography.labelSmall
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
                                     )
                                 }
                             }
