@@ -1055,7 +1055,7 @@ private fun VideoFeedItem(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text(if (currentUserId == null) "Sign in" else "Post", color = Color(0xFFFE2C55))
+                            Text(if (currentUserId == null) "Sign in" else "Post", color = SephLoopColors.Primary)
                         }
                     }
                 }
