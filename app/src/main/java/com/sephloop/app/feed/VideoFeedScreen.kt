@@ -612,7 +612,8 @@ private fun VideoFeedItem(
         }
     }
 
-    LaunchedEffect(video.id) {
+    LaunchedEffect(video.id, active) {
+        if (!active) return@LaunchedEffect
         try {
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
@@ -680,7 +681,7 @@ private fun VideoFeedItem(
                 } else {
                     unreportedWatchMs += (positionMs - lastPositionMs).coerceAtLeast(0L)
                     lastPositionMs = positionMs
-                    if (unreportedWatchMs >= 5000L) {
+                    if (unreportedWatchMs >= 10_000L) {
                         runCatching {
                             repository.recordWatch(video.id, unreportedWatchMs / 1000.0)
                         }
@@ -693,8 +694,10 @@ private fun VideoFeedItem(
         }
     }
 
-    LaunchedEffect(video.id) {
-        if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) refreshPlaybackUrl()
+    LaunchedEffect(video.id, active) {
+        if (active && video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
+            refreshPlaybackUrl()
+        }
     }
     LaunchedEffect(active, video.id, video.mediaType) {
         if (!active || video.mediaType != "image") return@LaunchedEffect
