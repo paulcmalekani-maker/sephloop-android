@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -51,6 +53,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -62,6 +71,7 @@ import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
@@ -86,6 +96,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     var profile by remember { mutableStateOf<Profile?>(null) }
     var userId by remember { mutableStateOf<String?>(null) }
     var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var selectedGalleryVideo by remember { mutableStateOf<Video?>(null) }
     var bio by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
@@ -142,6 +154,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             ?: throw IllegalStateException("Your creator profile could not be found.")
         profile = loaded
         displayName = loaded.displayName.orEmpty()
+        username = loaded.username
         bio = loaded.bio.orEmpty()
         avatarUrl = loaded.avatarUrl.orEmpty()
         coverUrl = loaded.coverUrl.orEmpty()
@@ -598,7 +611,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             rowVideos.forEach { video ->
                                 Box(Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.62f)
-                                    .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)) {
+                                    .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)
+                                    .clickable { selectedGalleryVideo = video }) {
                                     if (!video.thumbnailUrl.isNullOrBlank()) AsyncImage(
                                         video.thumbnailUrl, "Video thumbnail", Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Crop)
@@ -639,6 +653,14 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true)
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it.removePrefix("@").lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(30) },
+                    label = { Text("Username") },
+                    prefix = { Text("@") },
+                    supportingText = { Text("3–30 characters. Letters, numbers and underscores only.") },
+                    singleLine = true
+                )
                 OutlinedTextField(bio, { bio = it }, label = { Text("Bio") }, minLines = 3)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Private account"); Switch(isPrivate, { isPrivate = it })
@@ -657,6 +679,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                 saving = true
                 scope.launch {
                     try {
+                        ProfileRepository().updateUsername(id, username)
                         ProfileRepository().updateProfile(id, displayName.trim().ifBlank { null },
                             bio.trim().ifBlank { null }, avatarUrl.ifBlank { null }, isPrivate)
                         SupabaseClientProvider.client.from("profiles").update({
@@ -665,13 +688,22 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         profile = ProfileRepository().getProfile(id)
                         notice = "Profile updated."
                         editOpen = false
-                    } catch (e: Exception) { error = e.message ?: "Unable to save profile." }
+                    } catch (e: Exception) {
+                        val message = e.message.orEmpty()
+                        error = if (message.contains("duplicate key", true) || message.contains("unique", true))
+                            "That username is already taken. Choose another one."
+                        else message.ifBlank { "Unable to save profile." }
+                    }
                     finally { saving = false }
                 }
             }) { Text(if (saving) "Saving…" else "Save") }
         },
         dismissButton = { TextButton(onClick = { editOpen = false }, enabled = !saving) { Text("Cancel") } }
     )
+
+    selectedGalleryVideo?.let { video ->
+        ProfileGalleryVideoViewer(video = video, onDismiss = { selectedGalleryVideo = null })
+    }
 
     managePlaylist?.let { playlist ->
         AlertDialog(
@@ -960,6 +992,92 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             dismissButton = { TextButton(onClick = { pendingDeletion = null }) { Text("Cancel") } }
         )
     }
+    }
+}
+
+
+@Composable
+private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var loadError by remember(video.id) { mutableStateOf<String?>(null) }
+    var loading by remember(video.id) { mutableStateOf(video.mediaType == "video" && video.playbackUrl.isNullOrBlank()) }
+
+    LaunchedEffect(video.id) {
+        if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
+            try {
+                playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+            } catch (e: Exception) {
+                loadError = e.message ?: "Unable to load this video."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    val player = remember(video.id, playbackUrl) {
+        if (video.mediaType == "video") playbackUrl?.let { url ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(url))
+                repeatMode = Player.REPEAT_MODE_OFF
+                playWhenReady = true
+                prepare()
+            }
+        } else null
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                video.mediaType == "image" -> AsyncImage(
+                    video.thumbnailUrl ?: video.playbackUrl,
+                    contentDescription = video.caption ?: "Post image",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 50.dp),
+                    contentScale = ContentScale.Fit
+                )
+                loading -> CircularProgressIndicator(color = ProfileAccent)
+                player != null -> AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = true
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
+                )
+                else -> Text(loadError ?: "This video is unavailable.", color = Color.White)
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+            ) {
+                Icon(Icons.Outlined.ArrowBack, contentDescription = "Close video", tint = Color.White)
+            }
+            video.caption?.takeIf { it.isNotBlank() }?.let { caption ->
+                Text(
+                    caption,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.55f)).padding(16.dp)
+                )
+            }
+        }
     }
 }
 
