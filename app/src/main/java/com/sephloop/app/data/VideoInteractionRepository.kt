@@ -1,6 +1,6 @@
 package com.sephloop.app.data
-import io.github.jan.supabase.postgrest.postgrest
 
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
@@ -17,7 +17,15 @@ data class VideoComment(
     @SerialName("user_id") val userId: String,
     @SerialName("parent_id") val parentId: String? = null,
     val body: String,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("like_count") val likeCount: Long = 0,
+    @SerialName("is_pinned") val isPinned: Boolean = false,
+    @SerialName("is_deleted") val isDeleted: Boolean = false
+)
+
+@Serializable
+private data class CommentLike(
+    @SerialName("comment_id") val commentId: String
 )
 
 class VideoInteractionRepository {
@@ -114,18 +122,71 @@ class VideoInteractionRepository {
         )
     }
 
-    suspend fun getComments(videoId: String, maxResults: Int = 50): List<VideoComment> =
+    suspend fun getComments(videoId: String, maxResults: Int = 100): List<VideoComment> =
         SupabaseClientProvider.client
             .from("comments")
             .select {
                 filter {
                     eq("video_id", videoId)
-                    eq("is_deleted", false)
                 }
-                order(column = "created_at", order = Order.ASCENDING)
-                limit(maxResults.coerceIn(1, 100).toLong())
+                order(column = "created_at", order = Order.DESCENDING)
+                limit(maxResults.coerceIn(1, 200).toLong())
             }
             .decodeList<VideoComment>()
+
+    suspend fun getLikedCommentIds(videoId: String, userId: String): Set<String> {
+        val commentIds = getComments(videoId).map { it.id }
+        if (commentIds.isEmpty()) return emptySet()
+
+        return SupabaseClientProvider.client
+            .from("comment_likes")
+            .select {
+                filter {
+                    eq("user_id", userId)
+                    isIn("comment_id", commentIds)
+                }
+                limit(200)
+            }
+            .decodeList<CommentLike>()
+            .map { it.commentId }
+            .toSet()
+    }
+
+    suspend fun toggleCommentLike(commentId: String, userId: String): Boolean {
+        val alreadyLiked = SupabaseClientProvider.client
+            .from("comment_likes")
+            .select {
+                filter {
+                    eq("comment_id", commentId)
+                    eq("user_id", userId)
+                }
+                limit(1)
+            }
+            .decodeList<JsonObject>()
+            .isNotEmpty()
+
+        return if (alreadyLiked) {
+            SupabaseClientProvider.client
+                .from("comment_likes")
+                .delete {
+                    filter {
+                        eq("comment_id", commentId)
+                        eq("user_id", userId)
+                    }
+                }
+            false
+        } else {
+            SupabaseClientProvider.client
+                .from("comment_likes")
+                .insert(
+                    buildJsonObject {
+                        put("comment_id", commentId)
+                        put("user_id", userId)
+                    }
+                )
+            true
+        }
+    }
 
     suspend fun addComment(videoId: String, userId: String, content: String, parentId: String? = null) {
         val clean = content.trim()
@@ -139,6 +200,58 @@ class VideoInteractionRepository {
                     put("user_id", userId)
                     if (parentId != null) put("parent_id", parentId)
                     put("body", clean)
+                }
+            )
+    }
+
+    suspend fun editComment(commentId: String, userId: String, content: String) {
+        val clean = content.trim()
+        require(clean.isNotBlank()) { "A comment cannot be empty." }
+        require(clean.length <= 2000) { "Comments must be 2,000 characters or fewer." }
+        SupabaseClientProvider.client
+            .from("comments")
+            .update({ set("body", clean) }) {
+                filter {
+                    eq("id", commentId)
+                    eq("user_id", userId)
+                    eq("is_deleted", false)
+                }
+            }
+    }
+
+    suspend fun deleteComment(commentId: String, userId: String) {
+        SupabaseClientProvider.client
+            .from("comments")
+            .update({ set("is_deleted", true) }) {
+                filter {
+                    eq("id", commentId)
+                    eq("user_id", userId)
+                    eq("is_deleted", false)
+                }
+            }
+    }
+
+    suspend fun setCommentPinned(commentId: String, videoId: String, pinned: Boolean) {
+        SupabaseClientProvider.client
+            .from("comments")
+            .update({ set("is_pinned", pinned) }) {
+                filter {
+                    eq("id", commentId)
+                    eq("video_id", videoId)
+                    eq("is_deleted", false)
+                }
+            }
+    }
+
+    suspend fun reportComment(commentId: String, userId: String, reason: String, details: String? = null) {
+        SupabaseClientProvider.client
+            .from("comment_reports")
+            .insert(
+                buildJsonObject {
+                    put("comment_id", commentId)
+                    put("reporter_id", userId)
+                    put("reason", reason)
+                    if (!details.isNullOrBlank()) put("details", details.trim().take(1000))
                 }
             )
     }
