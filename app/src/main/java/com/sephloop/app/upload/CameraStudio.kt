@@ -449,18 +449,5 @@ private fun beginStudioRecording(
     }
 }
 
-private fun inspectStudioVideo(context: Context, uri: Uri): SelectedVideo {
-    val mime = context.contentResolver.getType(uri)?.lowercase() ?: "video/mp4"
-    val size = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
-    val retriever = MediaMetadataRetriever()
-    val duration = try {
-        retriever.setDataSource(context, uri)
-        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-    } finally {
-        retriever.release()
-    }
-    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    require(duration in 1..600_000) { "Choose a video that is 10 minutes or shorter." }
-    return SelectedVideo(uri, mime, size, duration, name)
-}
+private fun inspectStudioVideo(context: Context, uri: Uri): SelectedVideo =
+    inspectVideo(context, uri)
