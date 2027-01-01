@@ -382,6 +382,7 @@ private fun VideoFeedItem(
     var downloadMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var viewRecorded by remember(video.id) { mutableStateOf(false) }
     var showComments by remember(video.id) { mutableStateOf(false) }
+    var showShareSheet by remember(video.id) { mutableStateOf(false) }
     var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
     var commentsLoading by remember(video.id) { mutableStateOf(false) }
     var commentText by remember(video.id) { mutableStateOf("") }
@@ -762,75 +763,25 @@ private fun VideoFeedItem(
             IconButton(
                 modifier = Modifier.size(42.dp),
                 onClick = {
-                    val userId = currentUserId
-                    if (userId == null) onRequireSignIn()
-                    else scope.launch {
-                        try {
-                            CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
-                            reposted = !reposted
-                        } catch (_: Exception) { }
-                    }
-                }
-            ) {
-                Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else Color.White, modifier = Modifier.size(29.dp))
-            }
-            IconButton(
-                modifier = Modifier.size(42.dp),
-                onClick = {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
                     }
-                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
+                    showShareSheet = true
                 }
             ) {
                 Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(29.dp))
             }
-            IconButton(
-                enabled = !downloadBusy,
-                modifier = Modifier.size(42.dp),
-                onClick = {
-                    if (currentUserId == null) {
-                        onRequireSignIn()
-                        return@IconButton
-                    }
-                    if (downloadBusy) return@IconButton
-                    downloadBusy = true
-                    downloadMessage = null
-                    scope.launch {
-                        try {
-                            val downloadUrl = withContext(Dispatchers.IO) {
-                                VideoDownloadRepository().getDownloadUrl(video.id)
-                            }
-                            val manager = context.getSystemService(DownloadManager::class.java)
-                                ?: throw IllegalStateException("Downloads are unavailable on this device.")
-                            val request = DownloadManager.Request(Uri.parse(downloadUrl))
-                                .setTitle("SephLoop video")
-                                .setDescription("Downloading the watermarked video")
-                                .setMimeType("video/mp4")
-                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                .setAllowedOverMetered(true)
-                                .setAllowedOverRoaming(false)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
-                            } else {
-                                request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
-                            }
-                            manager.enqueue(request)
-                            downloadMessage = "Download started. Check your notifications."
-                        } catch (exception: Exception) {
-                            downloadMessage = exception.message?.takeIf { it.isNotBlank() }
-                                ?: "The watermarked download is not available yet."
-                        } finally {
-                            downloadBusy = false
-                        }
-                    }
-                }
+            Box(
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .background(Color(0xFF292929))
+                    .clickable(enabled = video.soundId != null) {
+                        video.soundId?.let(onUseSound)
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
-                else Icon(Icons.Outlined.Download, "Download", tint = Color.White, modifier = Modifier.size(28.dp))
+                Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = Color.White, modifier = Modifier.size(23.dp))
             }
-            Text("Download", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -1063,6 +1014,109 @@ private fun VideoFeedItem(
             }
         }
     }
+
+    if (showShareSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showShareSheet = false },
+            containerColor = Color.White,
+            contentColor = Color(0xFF161823),
+            dragHandle = {
+                androidx.compose.material3.BottomSheetDefaults.DragHandle(
+                    color = Color(0xFFD8D8D8),
+                    width = 36.dp,
+                    height = 4.dp
+                )
+            }
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = {
+                            showShareSheet = false
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
+                        }) {
+                            Icon(Icons.Outlined.Share, "Share", tint = Color(0xFF161823), modifier = Modifier.size(28.dp))
+                        }
+                        Text("Share", color = Color(0xFF161823), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = {
+                            val userId = currentUserId
+                            if (userId == null) onRequireSignIn()
+                            else scope.launch {
+                                runCatching {
+                                    CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
+                                    reposted = !reposted
+                                }.onFailure { downloadMessage = it.message ?: "Could not repost this video." }
+                                showShareSheet = false
+                            }
+                        }) {
+                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else Color(0xFF161823), modifier = Modifier.size(28.dp))
+                        }
+                        Text(if (reposted) "Reposted" else "Repost", color = Color(0xFF161823), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(enabled = !downloadBusy, onClick = {
+                            if (currentUserId == null) {
+                                showShareSheet = false
+                                onRequireSignIn()
+                                return@IconButton
+                            }
+                            downloadBusy = true
+                            downloadMessage = null
+                            scope.launch {
+                                try {
+                                    val downloadUrl = withContext(Dispatchers.IO) {
+                                        VideoDownloadRepository().getDownloadUrl(video.id)
+                                    }
+                                    val manager = context.getSystemService(DownloadManager::class.java)
+                                        ?: throw IllegalStateException("Downloads are unavailable on this device.")
+                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                                        .setTitle("SephLoop video")
+                                        .setDescription("Downloading the watermarked video")
+                                        .setMimeType("video/mp4")
+                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                        .setAllowedOverMetered(true)
+                                        .setAllowedOverRoaming(false)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
+                                    } else {
+                                        request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
+                                    }
+                                    manager.enqueue(request)
+                                    downloadMessage = "Download started. Check your notifications."
+                                } catch (exception: Exception) {
+                                    downloadMessage = exception.message?.takeIf { it.isNotBlank() }
+                                        ?: "The watermarked download is not available yet."
+                                } finally {
+                                    downloadBusy = false
+                                    showShareSheet = false
+                                }
+                            }
+                        }) {
+                            if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
+                            else Icon(Icons.Outlined.Download, "Download", tint = Color(0xFF161823), modifier = Modifier.size(28.dp))
+                        }
+                        Text("Download", color = Color(0xFF161823), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
 }
 
 
