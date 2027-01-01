@@ -149,6 +149,25 @@ fun AuthScreen(
                     )
                     TextButton(
                         onClick = {
+                            busy = true
+                            error = null
+                            message = null
+                            scope.launch {
+                                try {
+                                    SupabaseClientProvider.client.auth.resendPhone(
+                                        OtpType.Phone.SMS, confirmationPhone
+                                    )
+                                    message = "A new verification code was sent."
+                                } catch (exception: Exception) {
+                                    error = exception.message ?: "Unable to resend the SMS code."
+                                } finally { busy = false }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Resend SMS code") }
+                    TextButton(
+                        onClick = {
                             awaitingPhoneCode = false
                             otpCode = ""
                             password = ""
