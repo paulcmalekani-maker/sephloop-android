@@ -101,6 +101,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -151,8 +152,17 @@ fun VideoFeedScreen(
     var loadMoreError by remember { mutableStateOf<String?>(null) }
     var loadMoreRetryKey by remember { mutableStateOf(0) }
     var refreshKey by remember { mutableStateOf(0) }
+    val context = LocalContext.current
     val networkOnline by NetworkStatus.online.collectAsState()
     val prefetchedPlaybackUrls = remember { mutableStateMapOf<String, String>() }
+    var publicMediaDataSourceFactory by remember { mutableStateOf<DataSource.Factory?>(null) }
+
+    // SimpleCache opens and indexes files. Build it away from the UI thread.
+    LaunchedEffect(context) {
+        publicMediaDataSourceFactory = withContext(Dispatchers.IO) {
+            VideoMediaCache.dataSourceFactory(context)
+        }
+    }
 
     LaunchedEffect(refreshKey, selectedMode, networkOnline) {
         videos = OfflineCache.readFeed(selectedMode)
@@ -300,6 +310,7 @@ fun VideoFeedScreen(
                                 video = videos[page],
                                 active = pagerState.currentPage == page,
                                 prefetchedPlaybackUrl = prefetchedPlaybackUrls[videos[page].id],
+                                publicMediaDataSourceFactory = publicMediaDataSourceFactory,
                                 onCreatorSelected = onCreatorSelected,
                                 onUseSound = onUseSound,
                                 onRequireSignIn = onRequireSignIn
@@ -401,6 +412,7 @@ private fun VideoFeedItem(
     video: Video,
     active: Boolean,
     prefetchedPlaybackUrl: String? = null,
+    publicMediaDataSourceFactory: DataSource.Factory? = null,
     onCreatorSelected: (Profile) -> Unit,
     onUseSound: (String) -> Unit,
     onRequireSignIn: () -> Unit
@@ -441,29 +453,36 @@ private fun VideoFeedItem(
 
     // Only the visible feed item owns a player. Pager neighbours must not
     // create ExoPlayers or start preparing network video streams in advance.
-    val player = remember(video.id, playbackUrl, video.mediaType, active) {
-        if (!active || video.mediaType != "video") null else playbackUrl?.let {
-            val mediaSourceFactory = if (video.visibility == "public") {
-                DefaultMediaSourceFactory(VideoMediaCache.dataSourceFactory(context))
-            } else {
-                // Never persist followers-only or private media in the shared disk cache.
-                DefaultMediaSourceFactory(
-                    DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
-                )
+    val player = remember(
+        video.id, playbackUrl, video.mediaType, video.visibility, active,
+        publicMediaDataSourceFactory
+    ) {
+        val mediaSourceFactory = when {
+            video.visibility == "public" && publicMediaDataSourceFactory != null ->
+                DefaultMediaSourceFactory(publicMediaDataSourceFactory)
+            video.visibility == "public" -> null
+            else -> DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
+            )
+        }
+        if (!active || video.mediaType != "video" || mediaSourceFactory == null) {
+            null
+        } else {
+            playbackUrl?.let {
+                ExoPlayer.Builder(context)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build().apply {
+                        setMediaItem(
+                            MediaItem.Builder()
+                                .setUri(it)
+                                .setCustomCacheKey(video.id)
+                                .build()
+                        )
+                        repeatMode = Player.REPEAT_MODE_ONE
+                        playWhenReady = false
+                        prepare()
+                    }
             }
-            ExoPlayer.Builder(context)
-                .setMediaSourceFactory(mediaSourceFactory)
-                .build().apply {
-                    setMediaItem(
-                        MediaItem.Builder()
-                            .setUri(it)
-                            .setCustomCacheKey(video.id)
-                            .build()
-                    )
-                    repeatMode = Player.REPEAT_MODE_ONE
-                    playWhenReady = false
-                    prepare()
-                }
         }
     }
 
