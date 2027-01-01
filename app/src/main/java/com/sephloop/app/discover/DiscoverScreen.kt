@@ -28,7 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -153,7 +153,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)
                     ) {
-                        items(trendingVideos, key = { it.id }) { video ->
+                        gridItems(trendingVideos, key = { it.id }) { video ->
                             Box(
                                 modifier = Modifier.fillMaxWidth().height(174.dp)
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
