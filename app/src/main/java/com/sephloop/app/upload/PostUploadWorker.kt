@@ -41,8 +41,8 @@ class PostUploadWorker(
         try {
             setForeground(createForegroundInfo())
             val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
-                ?: return@withContext Result.retry()
-            ProfileRepository().getProfile(userId) ?: return@withContext Result.retry()
+                ?: return@withContext retryOrFail()
+            ProfileRepository().getProfile(userId) ?: return@withContext retryOrFail()
 
             val media = inspectPostMedia(applicationContext, uri)
             val repository = VideoUploadRepository()
@@ -70,7 +70,7 @@ class PostUploadWorker(
                 }
             } else {
                 repository.refreshUpload(savedVideoId, media.mimeType)
-                    ?: return@withContext Result.retry()
+                    ?: return@withContext retryOrFail()
             }
 
             var lastReportedPercent = -1
@@ -110,6 +110,9 @@ class PostUploadWorker(
             }
         }
     }
+
+    private fun retryOrFail(): Result =
+        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
 
     private fun createForegroundInfo(progress: Int = 0): ForegroundInfo {
         val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
