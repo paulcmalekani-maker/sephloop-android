@@ -84,6 +84,7 @@ class PostUploadWorker(
                 val percent = ((sent.toDouble() / total.coerceAtLeast(1L)) * 100).toInt().coerceIn(0, 100)
                 if (percent == 100 || percent >= lastReportedPercent + 2) {
                     setProgressAsync(Data.Builder().putInt(KEY_PROGRESS, percent).build())
+                    setForegroundAsync(createForegroundInfo(percent))
                     lastReportedPercent = percent
                 }
             }
@@ -110,14 +111,14 @@ class PostUploadWorker(
         }
     }
 
-    private fun createForegroundInfo(): ForegroundInfo {
+    private fun createForegroundInfo(progress: Int = 0): ForegroundInfo {
         val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle("Uploading your post")
-            .setContentText("SephLoop will keep uploading in the background.")
+            .setContentText(if (progress > 0) "$progress% uploaded" else "SephLoop will keep uploading in the background.")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(100, 0, true)
+            .setProgress(100, progress, progress <= 0)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
