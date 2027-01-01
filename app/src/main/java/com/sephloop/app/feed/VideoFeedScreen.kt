@@ -104,6 +104,7 @@ import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.data.VideoDownloadRepository
+import com.sephloop.app.data.B2DownloadClient
 import com.sephloop.app.profile.CreatorProfileRepository
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URL
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -912,12 +912,12 @@ private fun VideoFeedItem(
                                 try {
                                     val repository = VideoDownloadRepository()
                                     var downloadUrl: String? = null
-                                    for (attempt in 0 until 90) {
+                                    for (attempt in 0 until 60) {
                                         downloadUrl = withContext(Dispatchers.IO) {
                                             repository.getDownloadUrl(video.id)
                                         }
                                         if (downloadUrl != null) break
-                                        delay(3000)
+                                        delay(2000)
                                     }
                                     val readyUrl = downloadUrl
                                         ?: throw IllegalStateException("Your video is taking longer than expected to prepare. Please try again.")
@@ -938,13 +938,16 @@ private fun VideoFeedItem(
                                             val output = resolver.openOutputStream(savedUri, "w")
                                                 ?: throw IllegalStateException("Unable to open the gallery video file.")
                                             output.use { destination ->
-                                                URL(readyUrl).openStream().use { source -> source.copyTo(destination) }
+                                                B2DownloadClient().download(readyUrl, destination)
                                             }
                                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                                 val completed = ContentValues().apply {
                                                     put(MediaStore.Video.Media.IS_PENDING, 0)
                                                 }
-                                                resolver.update(savedUri, completed, null, null)
+                                                val rowsUpdated = resolver.update(savedUri, completed, null, null)
+                                                if (rowsUpdated != 1) {
+                                                    throw IllegalStateException("The video could not be saved to your gallery.")
+                                                }
                                             }
                                         } catch (exception: Exception) {
                                             resolver.delete(savedUri, null, null)
