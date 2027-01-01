@@ -81,6 +81,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -100,6 +101,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.sephloop.app.data.Profile
@@ -111,6 +113,7 @@ import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
+import com.sephloop.app.data.VideoMediaCache
 import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.VideoDownloadRepository
@@ -144,6 +147,7 @@ fun VideoFeedScreen(
     var loadMoreRetryKey by remember { mutableStateOf(0) }
     var refreshKey by remember { mutableStateOf(0) }
     val networkOnline by NetworkStatus.online.collectAsState()
+    val prefetchedPlaybackUrls = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(refreshKey, selectedMode, networkOnline) {
         videos = OfflineCache.readFeed(selectedMode)
@@ -218,6 +222,25 @@ fun VideoFeedScreen(
             }
             else -> {
                 val pagerState = rememberPagerState(pageCount = { videos.size + if (!hasMore && videos.isNotEmpty()) 1 else 0 })
+
+                // Fetch only the next video's short-lived URL. Do not create a
+                // second player or download video bytes until that page is visible.
+                LaunchedEffect(pagerState.currentPage, videos) {
+                    prefetchedPlaybackUrls.clear()
+                    val nextVideo = videos.getOrNull(pagerState.currentPage + 1)
+                    if (nextVideo?.mediaType == "video" &&
+                        nextVideo.playbackUrl.isNullOrBlank()
+                    ) {
+                        try {
+                            val url = withContext(Dispatchers.IO) {
+                                VideoPlaybackRepository().refreshPlaybackUrl(nextVideo.id)
+                            }
+                            prefetchedPlaybackUrls[nextVideo.id] = url
+                        } catch (_: Exception) {
+                            // The next page can request its own URL when it becomes active.
+                        }
+                    }
+                }
                 LaunchedEffect(
                     pagerState.currentPage,
                     videos.size,
@@ -271,6 +294,7 @@ fun VideoFeedScreen(
                             VideoFeedItem(
                                 video = videos[page],
                                 active = pagerState.currentPage == page,
+                                prefetchedPlaybackUrl = prefetchedPlaybackUrls[videos[page].id],
                                 onCreatorSelected = onCreatorSelected,
                                 onUseSound = onUseSound,
                                 onRequireSignIn = onRequireSignIn
@@ -371,6 +395,7 @@ private fun CenterFeedMessage(content: @Composable ColumnScope.() -> Unit) {
 private fun VideoFeedItem(
     video: Video,
     active: Boolean,
+    prefetchedPlaybackUrl: String? = null,
     onCreatorSelected: (Profile) -> Unit,
     onUseSound: (String) -> Unit,
     onRequireSignIn: () -> Unit
@@ -379,7 +404,7 @@ private fun VideoFeedItem(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val repository = remember { VideoInteractionRepository() }
-    var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var playbackUrl by remember(video.id) { mutableStateOf(prefetchedPlaybackUrl ?: video.playbackUrl) }
     var thumbnailUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl) }
     var playbackRefreshInProgress by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
@@ -403,16 +428,31 @@ private fun VideoFeedItem(
         }
     }
 
+    LaunchedEffect(prefetchedPlaybackUrl) {
+        if (playbackUrl.isNullOrBlank() && !prefetchedPlaybackUrl.isNullOrBlank()) {
+            playbackUrl = prefetchedPlaybackUrl
+        }
+    }
+
     // Only the visible feed item owns a player. Pager neighbours must not
     // create ExoPlayers or start preparing network video streams in advance.
     val player = remember(video.id, playbackUrl, video.mediaType, active) {
         if (!active || video.mediaType != "video") null else playbackUrl?.let {
-            ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(it))
-                repeatMode = Player.REPEAT_MODE_ONE
-                playWhenReady = false
-                prepare()
-            }
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(VideoMediaCache.dataSourceFactory(context))
+                )
+                .build().apply {
+                    setMediaItem(
+                        MediaItem.Builder()
+                            .setUri(it)
+                            .setCustomCacheKey(video.id)
+                            .build()
+                    )
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    playWhenReady = false
+                    prepare()
+                }
         }
     }
 
@@ -608,7 +648,7 @@ private fun VideoFeedItem(
                 }
                 lastObservedPositionMs = positionMs
             }
-            delay(1000L)
+            delay(2000L)
         }
     }
 
