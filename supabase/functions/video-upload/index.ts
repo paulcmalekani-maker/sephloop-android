@@ -200,6 +200,7 @@ Deno.serve(async (request) => {
           visibility,
           status: "processing",
           file_size_bytes: fileSize,
+          thumbnail_size_bytes: thumbnailSize,
           mime_type: mime,
           upload_expires_at: expiresAt,
           playback_storage_key: storageKey,
@@ -319,7 +320,7 @@ Deno.serve(async (request) => {
 
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,file_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,file_size_bytes,thumbnail_size_bytes,mime_type,upload_expires_at,upload_completed_at,status")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
@@ -349,7 +350,7 @@ Deno.serve(async (request) => {
       const keys = [
         { key: video.storage_key, kind: "video_source", expectedSize: Number(video.file_size_bytes), mime: String(video.mime_type).toLowerCase() },
         { key: downloadAsset.object_key, kind: "video_download_watermarked", expectedSize: Number(downloadAsset.size_bytes), mime: "video/mp4" },
-        { key: video.thumbnail_storage_key, kind: "video_thumbnail", expectedSize: null, mime: "image/jpeg" },
+        { key: video.thumbnail_storage_key, kind: "video_thumbnail", expectedSize: Number(video.thumbnail_size_bytes), mime: "image/jpeg" },
       ];
       const verified: Array<{ key: string; kind: string; size: number; mime: string; versionId?: string }> = [];
       for (const item of keys) {
