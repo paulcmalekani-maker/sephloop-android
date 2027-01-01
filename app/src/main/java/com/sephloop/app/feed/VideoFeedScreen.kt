@@ -362,6 +362,7 @@ private fun VideoFeedItem(
     val scope = rememberCoroutineScope()
     val repository = remember { VideoInteractionRepository() }
     var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var thumbnailUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl) }
     var playbackRefreshInProgress by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
     var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
@@ -589,6 +590,17 @@ private fun VideoFeedItem(
     LaunchedEffect(video.id) {
         if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) refreshPlaybackUrl()
     }
+    LaunchedEffect(active, video.id, video.mediaType) {
+        if (!active || video.mediaType != "image") return@LaunchedEffect
+        while (isActive) {
+            runCatching {
+                thumbnailUrl = withContext(Dispatchers.IO) {
+                    VideoPlaybackRepository().refreshThumbnailUrl(video.id)
+                }
+            }
+            delay(10 * 60 * 1000L)
+        }
+    }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -667,9 +679,9 @@ private fun VideoFeedItem(
                 },
                 update = { it.player = player }
             )
-        } else if (video.thumbnailUrl != null) {
+        } else if (thumbnailUrl != null) {
             AsyncImage(
-                model = video.thumbnailUrl,
+                model = thumbnailUrl,
                 contentDescription = if (video.mediaType == "image") "Photo post" else "Video thumbnail",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = if (video.mediaType == "image") ContentScale.Fit else ContentScale.Crop
