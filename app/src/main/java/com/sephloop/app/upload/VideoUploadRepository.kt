@@ -1,7 +1,6 @@
 package com.sephloop.app.upload
 
 import com.sephloop.app.data.EdgeFunctionGateway
-import com.sephloop.app.upload.SelectedPostMedia
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
