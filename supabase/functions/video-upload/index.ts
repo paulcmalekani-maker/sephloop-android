@@ -553,7 +553,13 @@ Deno.serve(async (request) => {
         .maybeSingle();
       if (assetError) throw assetError;
       if (!asset || asset.status !== "ready") {
-        return json(409, { error: "download_not_ready", message: "The watermarked download is still being prepared." });
+        return json(200, {
+          video_id: videoId,
+          ready: false,
+          status: asset?.status ?? "pending",
+          message: "Your watermarked video is being prepared.",
+          retry_after_seconds: 3,
+        });
       }
 
       const expectedKey = `videos/${video.user_id}/${video.id}/download-watermarked.mp4`;
@@ -593,6 +599,8 @@ Deno.serve(async (request) => {
       );
       return json(200, {
         video_id: videoId,
+        ready: true,
+        status: "ready",
         download_url: downloadUrl,
         file_name: `SephLoop-${username}.mp4`,
         expires_in: 300,
