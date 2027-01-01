@@ -156,5 +156,57 @@ begin
      or has_table_privilege('authenticated', 'public.notifications', 'insert') then
     raise exception 'Notification rows must not be directly readable by anon or directly inserted by clients.';
   end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'creator_playlists'
+      and policyname = 'Playlists respect creator privacy'
+      and cmd = 'SELECT'
+      and roles @> ARRAY['anon']::name[]
+      and qual like '%is_private%'
+  ) or not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'creator_stories'
+      and policyname = 'Stories respect creator privacy and highlights'
+      and cmd = 'SELECT'
+      and roles @> ARRAY['anon']::name[]
+      and qual like '%is_private%'
+      and qual like '%expires_at%'
+  ) or not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'creator_story_highlights'
+      and policyname = 'Highlights respect creator privacy'
+      and cmd = 'SELECT'
+      and roles @> ARRAY['anon']::name[]
+      and qual like '%is_private%'
+  ) then
+    raise exception 'Guest public creator content policies are missing or do not respect profile privacy.';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'Story media follows profile privacy'
+      and cmd = 'SELECT'
+      and roles @> ARRAY['anon']::name[]
+      and qual like '%storage_key%'
+      and qual like '%expires_at%'
+  ) then
+    raise exception 'Guest story media must be limited to active or highlighted content on public profiles.';
+  end if;
+
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename in ('follows', 'video_likes', 'comments', 'bookmarks')
+      and roles @> ARRAY['anon']::name[]
+      and cmd in ('INSERT', 'UPDATE', 'DELETE')
+  ) then
+    raise exception 'Guest users must not be allowed to create or change social interactions.';
+  end if;
 end;
-$$;
+$;
