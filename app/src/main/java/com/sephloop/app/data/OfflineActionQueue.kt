@@ -72,8 +72,6 @@ object OfflineActionQueue {
                 when (action.type) {
                     "like" -> syncRelation("video_likes", "video_id", action)
                     "bookmark" -> syncRelation("bookmarks", "video_id", action)
-                "comment_like" -> syncRelation("comment_likes", "comment_id", action)
-                "follow" -> syncFollow(action)
                     "comment_like" -> syncRelation("comment_likes", "comment_id", action)
                     "follow" -> syncFollow(action)
                     "comment" -> {
@@ -115,6 +113,8 @@ object OfflineActionQueue {
             when (action.type) {
                 "like" -> syncRelation("video_likes", "video_id", action)
                 "bookmark" -> syncRelation("bookmarks", "video_id", action)
+                "comment_like" -> syncRelation("comment_likes", "comment_id", action)
+                "follow" -> syncFollow(action)
                 "comment" -> {
                     val existing = SupabaseClientProvider.client.from("comments").select {
                         filter { eq("id", action.id) }
