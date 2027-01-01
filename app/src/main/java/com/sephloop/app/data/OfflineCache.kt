@@ -140,6 +140,10 @@ object NetworkStatus {
     private val mutableOnline = MutableStateFlow(true)
     val online: StateFlow<Boolean> = mutableOnline.asStateFlow()
 
+    fun retryPending() {
+        if (mutableOnline.value) syncScope.launch { OfflineActionQueue.syncPending() }
+    }
+
     fun start(context: Context) {
         val manager = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         fun update() {
@@ -147,7 +151,6 @@ object NetworkStatus {
             val capabilities = network?.let(manager::getNetworkCapabilities)
             val onlineNow = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            val wasOnline = mutableOnline.value
             mutableOnline.value = onlineNow
             if (onlineNow) {
                 syncScope.launch { OfflineActionQueue.syncPending() }
