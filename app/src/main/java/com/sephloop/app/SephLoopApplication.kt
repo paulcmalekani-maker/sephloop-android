@@ -24,8 +24,8 @@ class SephLoopApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        com.sephloop.app.data.NetworkStatus.start(applicationContext)
         context = applicationContext
+        com.sephloop.app.data.NetworkStatus.start(applicationContext)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(
