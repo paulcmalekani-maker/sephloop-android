@@ -194,35 +194,34 @@ fun PostMediaReviewScreen(
                         ProfileRepository().getProfile(userId)
                             ?: throw IllegalStateException("Your creator profile could not be loaded.")
                         val repository = VideoUploadRepository()
-                        var ticket = pendingTicket
-                        if (ticket != null) {
-                            val status = repository.getUploadStatus(ticket.videoId)
+                        val uploadTicket = if (pendingTicket != null) {
+                            val existing = pendingTicket!!
+                            val status = repository.getUploadStatus(existing.videoId)
                             if (status.status == "published") {
                                 pendingTicket = null
                                 onPublished()
                                 return@launch
                             }
                             if (status.uploadComplete) {
-                                repository.completeUpload(ticket.videoId)
+                                repository.completeUpload(existing.videoId)
                                 pendingTicket = null
                                 onPublished()
                                 return@launch
                             }
-                            ticket = repository.refreshUpload(ticket.videoId, media.mimeType)
+                            repository.refreshUpload(existing.videoId, media.mimeType)
                                 ?: throw IllegalStateException("The upload can no longer be resumed. Please select the file again.")
                         } else {
-                            ticket = repository.createPost(media, caption, visibility)
-                            pendingTicket = ticket
-                        }
+                            repository.createPost(media, caption, visibility)
+                        }.also { pendingTicket = it }
                         B2PresignedUploadClient().upload(
-                            context = context, uri = media.uri, signedPutUrl = ticket.uploadUrl,
-                            contentType = ticket.contentType, expectedSizeBytes = media.sizeBytes
+                            context = context, uri = media.uri, signedPutUrl = uploadTicket.uploadUrl,
+                            contentType = uploadTicket.contentType, expectedSizeBytes = media.sizeBytes
                         ) { sent, total ->
                             scope.launch(Dispatchers.Main) {
                                 progress = (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                             }
                         }
-                        repository.completeUpload(ticket.videoId)
+                        repository.completeUpload(uploadTicket.videoId)
                         progress = 1f
                         pendingTicket = null
                         onPublished()
