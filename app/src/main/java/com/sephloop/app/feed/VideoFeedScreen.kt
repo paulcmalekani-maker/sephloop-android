@@ -187,7 +187,7 @@ fun VideoFeedScreen(
                 Button(onClick = { refreshKey++ }) { Text("Refresh feed") }
             }
             else -> {
-                val pagerState = rememberPagerState(pageCount = { videos.size })
+                val pagerState = rememberPagerState(pageCount = { videos.size + if (!hasMore && videos.isNotEmpty()) 1 else 0 })
                 LaunchedEffect(
                     pagerState.currentPage,
                     videos.size,
@@ -228,15 +228,24 @@ fun VideoFeedScreen(
                     VerticalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                        key = { page -> videos[page].id }
+                        key = { page -> videos.getOrNull(page)?.id ?: "sephloop-feed-loop-end" }
                     ) { page ->
-                        VideoFeedItem(
-                            video = videos[page],
-                            active = pagerState.currentPage == page,
-                            onCreatorSelected = onCreatorSelected,
-                            onUseSound = onUseSound,
-                            onRequireSignIn = onRequireSignIn
-                        )
+                        if (page >= videos.size) {
+                            LaunchedEffect(pagerState.currentPage, videos.size, hasMore) {
+                                if (pagerState.currentPage == page && !hasMore && videos.isNotEmpty()) {
+                                    pagerState.animateScrollToPage(0)
+                                }
+                            }
+                            Box(Modifier.fillMaxSize().background(Color.Black))
+                        } else {
+                            VideoFeedItem(
+                                video = videos[page],
+                                active = pagerState.currentPage == page,
+                                onCreatorSelected = onCreatorSelected,
+                                onUseSound = onUseSound,
+                                onRequireSignIn = onRequireSignIn
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
