@@ -642,14 +642,15 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                 onClick = {
                                     refreshingVideoSection = true
                                     scope.launch {
+                                        val currentId = userId ?: return@launch
                                         try {
                                             when (selectedTab) {
-                                                CreatorTab.VIDEOS -> withContext(Dispatchers.IO) { creatorRepo.loadVideos(userId) }.also {
+                                                CreatorTab.VIDEOS -> withContext(Dispatchers.IO) { creatorRepo.loadVideos(currentId) }.also {
                                                     videos = it
-                                                    OfflineCache.saveProfileVideos(userId, it)
+                                                    OfflineCache.saveProfileVideos(currentId, it)
                                                 }
-                                                CreatorTab.REPOSTS -> reposts = withContext(Dispatchers.IO) { creatorRepo.loadReposted(userId) }
-                                                CreatorTab.LIKED -> likedVideos = withContext(Dispatchers.IO) { creatorRepo.loadLiked(userId) }
+                                                CreatorTab.REPOSTS -> reposts = withContext(Dispatchers.IO) { creatorRepo.loadReposted(currentId) }
+                                                CreatorTab.LIKED -> likedVideos = withContext(Dispatchers.IO) { creatorRepo.loadLiked(currentId) }
                                                 CreatorTab.SAVED -> savedVideos = withContext(Dispatchers.IO) { creatorRepo.loadSavedVideos() }
                                             }
                                         } catch (_: Exception) {
