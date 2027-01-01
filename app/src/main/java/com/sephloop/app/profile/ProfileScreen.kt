@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -509,7 +510,9 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
 
                 selectedPlaylist?.let { playlist ->
                     TextButton(onClick = { selectedPlaylist = null; playlistVideos = emptyList() }) {
-                        Text("‹ All videos · ${playlist.title}")
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("All videos · ${playlist.title}")
                     }
                     playlistVideos.forEachIndexed { index, item ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
@@ -524,7 +527,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                 playlistVideos = moved
                                 scope.launch { runCatching { creatorRepo.reorderPlaylist(playlist.id, moved.map { it.id }) }
                                     .onFailure { error = it.message ?: "Unable to reorder playlist." } }
-                            }) { Text("↑") }
+                            }) { Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Move up") }
                             TextButton(enabled = index < playlistVideos.lastIndex, onClick = {
                                 val moved = playlistVideos.toMutableList()
                                 val next = moved[index + 1]
@@ -533,7 +536,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                 playlistVideos = moved
                                 scope.launch { runCatching { creatorRepo.reorderPlaylist(playlist.id, moved.map { it.id }) }
                                     .onFailure { error = it.message ?: "Unable to reorder playlist." } }
-                            }) { Text("↓") }
+                            }) { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Move down") }
                             TextButton(onClick = {
                                 scope.launch {
                                     runCatching {
@@ -976,8 +979,8 @@ private fun StoryCircle(title: String, label: String, add: Boolean, image: Strin
             .clip(CircleShape).background(ProfileSurface), contentAlignment = Alignment.Center) {
             if (!image.isNullOrBlank()) AsyncImage(image, label, Modifier.fillMaxSize().clip(CircleShape),
                 contentScale = ContentScale.Crop)
-            else Text(if (add) "+" else "S", color = if (add) ProfileAccent else ProfileText,
-                style = MaterialTheme.typography.titleLarge)
+            else if (add) Icon(Icons.Outlined.Add, contentDescription = label, tint = ProfileAccent, modifier = Modifier.size(25.dp))
+            else Text("S", color = ProfileText, style = MaterialTheme.typography.titleLarge)
         }
         Spacer(Modifier.height(5.dp))
         Text(label, color = ProfileMuted, style = MaterialTheme.typography.labelSmall,
