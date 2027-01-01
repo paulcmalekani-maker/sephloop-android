@@ -108,6 +108,10 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         currentUserId?.let { cachedUserId ->
             notifications = OfflineCache.readNotifications(cachedUserId)
         }
+        if (!networkOnline) {
+            loading = false
+            return
+        }
         try {
             conversations = repository.conversations()
         } catch (_: Exception) {
