@@ -43,7 +43,7 @@ The account registry stores endpoints, regions, bucket names and credential-pref
 - `B2_ACCOUNT_2_KEY_ID`
 - `B2_ACCOUNT_2_APPLICATION_KEY`
 
-The endpoint, region and bucket are stored in the account registry. Credentials must be set independently in Supabase Edge Function secrets and the worker host's secret manager. Never put them in Android or GitHub source.
+The endpoint, region and bucket are stored in the account registry. Credentials must be set independently in Supabase Edge Function secrets and the Render service's secret settings. Never put them in Android or GitHub source.
 
 ## B2 object versions
 
