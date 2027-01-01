@@ -63,10 +63,10 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
-private val ProfileBackground = Color(0xFF000000)
-private val ProfileSurface = Color(0xFF121212)
-private val ProfileText = Color(0xFFF5F5F5)
-private val ProfileMuted = Color(0xFF9A9F9B)
+private val ProfileBackground = Color(0xFFFFFFFF)
+private val ProfileSurface = Color(0xFFF5F5F6)
+private val ProfileText = Color(0xFF161823)
+private val ProfileMuted = Color(0xFF77777F)
 private val ProfileAccent = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
     VIDEOS("Videos"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
@@ -299,7 +299,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Box(Modifier.fillMaxSize().background(
                         androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF342044), Color(0xFF121212), Color(0xFF26313B))
+                            listOf(Color(0xFFEFE6F8), Color(0xFFF5F5F6), Color(0xFFE8EEF3))
                         )), contentAlignment = Alignment.Center) {
                         Text("Add a profile cover", color = ProfileMuted)
                     }
@@ -364,7 +364,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                         context.startActivity(Intent.createChooser(send, "Share profile"))
                     }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(9.dp),
-                        border = BorderStroke(1.dp, Color(0xFF414642))) {
+                        border = BorderStroke(1.dp, Color(0xFFE0E0E4))) {
                         Icon(Icons.Outlined.Share, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Share")
                     }
                     OutlinedButton(onClick = { showQr = true }, shape = RoundedCornerShape(9.dp),
