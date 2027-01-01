@@ -51,7 +51,7 @@ class VideoUploadRepository {
         return VideoUploadTicket(videoId, uploadUrl, video.mimeType, watermarkedUploadUrl, thumbnailUploadUrl, coverUploadUrl)
     }
 
-    suspend fun refreshUpload(videoId: String): VideoUploadTicket? {
+    suspend fun refreshUpload(videoId: String, contentType: String): VideoUploadTicket? {
         val response = gateway.invoke(
             "video-upload",
             buildJsonObject {
@@ -67,7 +67,7 @@ class VideoUploadRepository {
             ?: throw IllegalStateException("The upload service could not restore the download upload.")
         val thumbnailUrl = response["thumbnail_upload_url"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalStateException("The upload service could not restore the thumbnail upload.")
-        return VideoUploadTicket(videoId, uploadUrl, "video/mp4", watermarkedUrl, thumbnailUrl)
+        return VideoUploadTicket(videoId, uploadUrl, contentType, watermarkedUrl, thumbnailUrl)
     }
 
     suspend fun completeUpload(videoId: String) {
