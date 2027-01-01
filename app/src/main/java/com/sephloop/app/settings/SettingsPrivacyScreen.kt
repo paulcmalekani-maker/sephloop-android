@@ -28,9 +28,9 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF000000)
-private val Panel = Color(0xFF151815)
+private val Panel = SephLoopColors.DarkSurface
 private val Ink = Color(0xFFF5F5F5)
-private val Muted = Color(0xFF9A9F9B)
+private val Muted = SephLoopColors.OnMediaMuted
 private val Accent = SephLoopColors.Primary
 
 private enum class SettingsPage(val title: String) {
