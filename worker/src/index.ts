@@ -433,7 +433,7 @@ async function getCreatorUsername(userId: string): Promise<string> {
     `profiles?id=eq.${encodeURIComponent(userId)}&select=username`,
   );
   const username = rows[0]?.username?.trim().replace(/^@/, "");
-  if (!username || !/^[A-Za-z0-9._]{1,30}$/.test(username)) {
+  if (!username || !/^[A-Za-z0-9._-]{1,30}$/.test(username)) {
     throw new Error("The creator profile does not contain a valid public username.");
   }
   return username;
@@ -469,6 +469,7 @@ async function createWatermarkedDownload(
     throw new Error("Unable to initialise the watermarked download record.");
   }
 
+  let uploadAttempted = false;
   try {
     const [assetInfo, fontInfo] = await Promise.all([
       stat(watermarkAssetPath),
@@ -501,6 +502,7 @@ async function createWatermarkedDownload(
       outputPath,
     ]);
 
+    uploadAttempted = true;
     const downloadBytes = await uploadFile(
       storage,
       video.storage_account_id,
@@ -535,6 +537,17 @@ async function createWatermarkedDownload(
     process.stdout.write("Created watermarked download for video " + video.id + " as @" + username + "\n");
   } catch (error) {
     const detail = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
+    if (uploadAttempted) {
+      try {
+        await markStorageObjectsPendingDelete(video.storage_account_id, [objectKey]);
+        const removedBytes = await deleteAllObjectVersions(storage, objectKey);
+        await markStorageObjectsDeleted(video.storage_account_id, [objectKey], removedBytes);
+      } catch (cleanupError) {
+        process.stderr.write(
+          "Unable to clean up failed watermarked download " + objectKey + ": " + String(cleanupError) + "\\n",
+        );
+      }
+    }
     await supabase<void>(
       `video_download_assets?video_id=eq.${encodeURIComponent(video.id)}`,
       {

@@ -64,6 +64,16 @@ Cloudflare Workers Free is not suitable for this FFmpeg process. The 10 ms CPU l
 
 Do not put the Supabase service-role key or B2 application credentials in that public Worker. The Android app continues to call the authenticated Supabase Edge Functions directly.
 
+## Watermarked download exports
+
+- The worker keeps `processed.mp4` as the clean in-app playback file.
+- It separately renders `download-watermarked.mp4` from that clean output, embedding the SephLoop gradient play mark and the creator's current public `@username`.
+- The mark and username move through all four corners in a repeating 20-second cycle, changing corner every five seconds. The watermark is burned into the exported video frames, not added as a player overlay.
+- The export preserves the processed audio stream, re-encodes the video to H.264, and is stored privately in the same B2 account as the source video.
+- Each export is tracked in `public.video_download_assets` and `public.storage_objects` with object kind `video_download_watermarked`; its size is included in B2 usage accounting.
+- The Docker image includes the transparent SephLoop mark asset and DejaVu Sans font required by FFmpeg. Do not remove `worker/assets/sephloop-mark.png` or the font package.
+- If watermark generation fails, the clean playback publication still completes. The separate download record is marked failed and the failure is logged; no unwatermarked file is presented as a download.
+
 ## Reusable sounds
 
 - Each new upload with an audio track gets an Original sound MP3 stored under `sounds/<creator>/<video>/original.mp3` and a row in `public.sounds`.
