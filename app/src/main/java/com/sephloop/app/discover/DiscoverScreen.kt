@@ -10,7 +10,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
@@ -118,19 +118,19 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = darkColorScheme(
             primary = SephLoopColors.Primary,
             onPrimary = Color.White,
-            background = Color.White,
-            onBackground = Color(0xFF161823),
-            surface = Color.White,
-            onSurface = Color(0xFF161823),
-            secondary = SephLoopColors.Primary,
+            background = SephLoopColors.Black,
+            onBackground = Color(0xFFF7F4FA),
+            surface = SephLoopColors.DarkSurface,
+            onSurface = Color(0xFFF7F4FA),
+            secondary = SephLoopColors.Secondary,
             onSecondary = Color.White
         )
     ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Color.White),
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -138,7 +138,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Text("Discover", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF161823), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("Discover", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF7F4FA), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             TextButton(onClick = onOpenLive) {
                 Text("LIVE", color = SephLoopColors.Primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
@@ -147,8 +147,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text("Search creators and videos", color = Color(0xFF85858B)) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Color(0xFF77777F)) },
+            placeholder = { Text("Search creators and videos", color = Color(0xFFAAA3B5)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Color(0xFFB8A9C9)) },
             singleLine = true,
             shape = RoundedCornerShape(9.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -156,8 +156,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 unfocusedTextColor = Color(0xFF161823),
                 focusedBorderColor = Color.Transparent,
                 unfocusedBorderColor = Color.Transparent,
-                focusedContainerColor = Color(0xFFF1F1F2),
-                unfocusedContainerColor = Color(0xFFF1F1F2),
+                focusedContainerColor = SephLoopColors.DarkSurface,
+                unfocusedContainerColor = SephLoopColors.DarkSurface,
                 cursorColor = SephLoopColors.Primary
             )
         )
