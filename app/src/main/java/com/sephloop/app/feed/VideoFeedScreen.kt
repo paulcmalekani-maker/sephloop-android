@@ -16,6 +16,8 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -259,8 +261,8 @@ fun VideoFeedScreen(
                                 )
                             }
                         }
-                        TextButton(onClick = { refreshKey++ }) {
-                            Text("↻", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        IconButton(onClick = { refreshKey++ }) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh feed", tint = Color.White)
                         }
                     }
                     if (loadingMore) {
@@ -647,7 +649,7 @@ private fun VideoFeedItem(
             Text(commentCount.toString(), color = Color.White)
             video.soundId?.let { soundId ->
                 IconButton(onClick = { onUseSound(soundId) }) {
-                    Text("♫", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    Icon(Icons.Outlined.MusicNote, contentDescription = "Use sound", tint = Color.White)
                 }
                 Text("Use sound", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
