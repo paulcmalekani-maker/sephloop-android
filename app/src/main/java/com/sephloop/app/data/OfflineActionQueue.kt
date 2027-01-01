@@ -70,14 +70,26 @@ object OfflineActionQueue {
                     "like" -> syncRelation("video_likes", "video_id", action)
                     "bookmark" -> syncRelation("bookmarks", "video_id", action)
                     "comment" -> {
-                        SupabaseClientProvider.client.from("comments").insert(
-                            buildJsonObject {
-                                put("id", action.id)
-                                put("video_id", action.targetId)
-                                put("user_id", action.userId)
-                                put("body", action.body.orEmpty())
-                                if (action.parentId != null) put("parent_id", action.parentId)
-                                put("created_at", action.createdAt)
+                        val existing = SupabaseClientProvider.client.from("comments").select {
+                            filter { eq("id", action.id) }
+                            limit(1)
+                        }.decodeList<kotlinx.serialization.json.JsonObject>().isNotEmpty()
+                        if (!existing) {
+                            SupabaseClientProvider.client.from("comments").insert(
+                                buildJsonObject {
+                                    put("id", action.id)
+                                    put("video_id", action.targetId)
+                                    put("user_id", action.userId)
+                                    put("body", action.body.orEmpty())
+                                    if (action.parentId != null) put("parent_id", action.parentId)
+                                    put("created_at", action.createdAt)
+                                }
+                            )
+                        }
+                        OfflineCache.saveComments(
+                            action.targetId,
+                            OfflineCache.readComments(action.targetId).map {
+                                if (it.id == action.id) it.copy(pendingSync = false) else it
                             }
                         )
                     }
