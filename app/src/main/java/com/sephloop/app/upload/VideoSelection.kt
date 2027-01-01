@@ -1,6 +1,7 @@
 package com.sephloop.app.upload
 
 import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +58,12 @@ fun VideoSelectionScreen(
     ) { uri ->
         if (uri != null) {
             try {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
                 selected = inspectVideo(context, uri)
                 error = null
             } catch (exception: Exception) {
@@ -151,8 +158,25 @@ private fun inspectVideo(context: Context, uri: Uri): SelectedVideo {
         throw IOException("Choose an MP4, MOV or WebM video.")
     }
 
-    val size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-        ?: throw IOException("Unable to determine the video file size.")
+    val descriptorSize = runCatching {
+        resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    }.getOrDefault(-1L)
+    val queriedSize = resolver.query(
+        uri,
+        arrayOf(android.provider.OpenableColumns.SIZE),
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        val sizeColumn = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+        if (cursor.moveToFirst() && sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
+            cursor.getLong(sizeColumn)
+        } else {
+            -1L
+        }
+    } ?: -1L
+    val size = descriptorSize.takeIf { it > 0L } ?: queriedSize
+    if (size <= 0L) throw IOException("Unable to determine the video file size.")
     if (size !in 1..(500L * 1024 * 1024)) {
         throw IOException("Videos must be smaller than 500 MB.")
     }
