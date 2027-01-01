@@ -1065,6 +1065,8 @@ private fun UploadReviewScreen(
                         throw IllegalStateException(
                             "Your video was uploaded, but it is still being prepared. Tap Check status to try again."
                         )
+                    } catch (exception: kotlinx.coroutines.CancellationException) {
+                        throw exception
                     } catch (exception: Exception) {
                         uploadError = exception.message ?: "The video upload failed. Please try again."
                     } finally {
