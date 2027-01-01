@@ -45,25 +45,6 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-  video-worker:
-    name: Video worker TypeScript build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-      - name: Install worker dependencies
-        working-directory: worker
-        run: npm install
-      - name: Compile worker
-        working-directory: worker
-        run: npm run build
-      - name: Build worker container
-        run: docker build -f worker/Dockerfile worker
-
   deno:
     name: Supabase Edge Function type checks
     runs-on: ubuntu-latest
