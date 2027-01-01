@@ -1,4 +1,5 @@
 package com.sephloop.app.profile
+import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.storage.storage
 
@@ -66,7 +67,7 @@ private val ProfileBackground = Color(0xFF000000)
 private val ProfileSurface = Color(0xFF121212)
 private val ProfileText = Color(0xFFF5F5F5)
 private val ProfileMuted = Color(0xFF9A9F9B)
-private val ProfileAccent = Color(0xFFFE2C55)
+private val ProfileAccent = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
     VIDEOS("Videos"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
 }
