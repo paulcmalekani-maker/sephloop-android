@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1029,7 +1030,7 @@ private fun ConversationRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username,
                     fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium)
-                if (conversation.pinned) Text("  •  Pinned", color = InboxAccent, style = MaterialTheme.typography.labelSmall)
+                if (conversation.pinned) Icon(Icons.Outlined.PushPin, contentDescription = "Pinned", tint = InboxAccent, modifier = Modifier.size(13.dp))
                 if (conversation.muted) Icon(Icons.Outlined.NotificationsOff, contentDescription = "Muted", tint = InboxMuted, modifier = Modifier.size(14.dp))
             }
             Text(
