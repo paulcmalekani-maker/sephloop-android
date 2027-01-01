@@ -90,6 +90,8 @@ fun CommentSectionSheet(
     var likedCommentIds by remember(video.id) { mutableStateOf<Set<String>>(emptySet()) }
     var sortBy by remember(video.id) { mutableStateOf("top") }
     var commentsLoading by remember(video.id) { mutableStateOf(true) }
+    var reloadKey by remember(video.id) { mutableStateOf(0) }
+    var loadError by remember(video.id) { mutableStateOf<String?>(null) }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
     var commentText by remember(video.id) { mutableStateOf("") }
     var replyToComment by remember(video.id) { mutableStateOf<VideoComment?>(null) }
@@ -100,9 +102,9 @@ fun CommentSectionSheet(
     var commentToReport by remember(video.id) { mutableStateOf<VideoComment?>(null) }
     var reportReason by remember(video.id) { mutableStateOf("spam") }
 
-    LaunchedEffect(video.id, sortBy) {
+    LaunchedEffect(video.id, sortBy, reloadKey) {
         commentsLoading = true
-        commentError = null
+        loadError = null
         try {
             val result = withContext(Dispatchers.IO) {
                 val loaded = repository.getComments(video.id, sortBy = sortBy)
@@ -114,7 +116,7 @@ fun CommentSectionSheet(
             comments = result.first
             likedCommentIds = result.second
         } catch (exception: Exception) {
-            commentError = exception.message?.takeIf { it.isNotBlank() }
+            loadError = exception.message?.takeIf { it.isNotBlank() }
                 ?: "Unable to load comments. Check your connection and try again."
         } finally {
             commentsLoading = false
@@ -213,6 +215,18 @@ fun CommentSectionSheet(
                         color = SephLoopColors.OnMediaMuted,
                         modifier = Modifier.padding(vertical = 24.dp)
                     )
+                }
+
+                if (!commentsLoading && comments.isEmpty() && loadError != null) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(loadError ?: "Unable to load comments.", color = SephLoopColors.OnMediaMuted)
+                        TextButton(onClick = { reloadKey++ }) {
+                            Text("Try again", color = SephLoopColors.PrimarySoft)
+                        }
+                    }
                 }
 
                 rootComments.forEach { comment ->
