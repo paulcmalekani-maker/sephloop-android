@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -974,51 +975,44 @@ private fun VideoFeedItem(
                             focusedLabelColor = Color(0xFF777777),
                             unfocusedLabelColor = Color(0xFF777777)
                         ),
-                        label = { Text(if (currentUserId == null) "Sign in to comment" else "Add a comment…") },
+                        placeholder = { Text(if (currentUserId == null) "Sign in to comment" else "Add a comment…") },
+                        trailingIcon = {
+                            IconButton(
+                                enabled = !commentsLoading && currentUserId != null && commentText.isNotBlank(),
+                                onClick = {
+                                    val userId = currentUserId ?: return@IconButton
+                                    commentsLoading = true
+                                    commentError = null
+                                    scope.launch {
+                                        try {
+                                            repository.addComment(video.id, userId, commentText, replyToComment?.id)
+                                            comments = repository.getComments(video.id)
+                                            commentText = ""
+                                            replyToComment = null
+                                            commentCount += 1
+                                        } catch (exception: Exception) {
+                                            commentError = exception.message ?: "Unable to post your comment."
+                                        } finally {
+                                            commentsLoading = false
+                                        }
+                                    }
+                                }
+                            ) {
+                                if (commentsLoading) CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = SephLoopColors.Primary
+                                ) else Icon(
+                                    Icons.Outlined.Send,
+                                    contentDescription = "Post comment",
+                                    tint = if (commentText.isNotBlank() && currentUserId != null) SephLoopColors.Primary else Color(0xFFAAAAAA)
+                                )
+                            }
+                        },
                         enabled = currentUserId != null,
                         minLines = 1,
                         maxLines = 2
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        enabled = !commentsLoading && (currentUserId == null || commentText.isNotBlank()),
-                        onClick = {
-                            val userId = currentUserId
-                            if (userId == null) {
-                                onRequireSignIn()
-                                return@Button
-                            }
-                            commentsLoading = true
-                            commentError = null
-                            scope.launch {
-                                try {
-                                    repository.addComment(video.id, userId, commentText, replyToComment?.id)
-                                    comments = repository.getComments(video.id)
-                                    commentText = ""
-                                    replyToComment = null
-                                    commentCount += 1
-                                } catch (exception: Exception) {
-                                    commentError = exception.message ?: "Unable to post your comment."
-                                } finally {
-                                    commentsLoading = false
-                                }
-                            }
-                        }
-                    ) {
-                        if (commentsLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(if (currentUserId == null) "Sign in" else "Post", color = Color.White)
-                        }
-                    }
                 }
             }
         }
@@ -1041,7 +1035,7 @@ private fun VideoFeedItem(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF161823))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
