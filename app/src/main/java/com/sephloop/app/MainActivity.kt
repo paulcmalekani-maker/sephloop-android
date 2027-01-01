@@ -270,6 +270,9 @@ private fun HomeShell(
                 try {
                     runCatching { PushTokenRepository.unregisterIfConfigured() }
                     SupabaseClientProvider.client.auth.signOut()
+                    settingsOpen = false
+                    destination = AppDestination.PROFILE
+                    selectedCreator = null
                     onSignedOut()
                 } catch (exception: Exception) {
                     signOutError = exception.message ?: "Unable to sign out."
@@ -287,7 +290,12 @@ private fun HomeShell(
                 authOpen = false
                 onSignedIn()
             },
-            onCancel = { authOpen = false }
+            onCancel = {
+                authOpen = false
+                if (!isAuthenticated && destination == AppDestination.CREATE) {
+                    destination = AppDestination.HOME
+                }
+            }
         )
         return
     }
@@ -422,8 +430,10 @@ private fun HomeShell(
                             selected = destination == item,
                             onClick = {
                                 if (item == AppDestination.CREATE && !isAuthenticated) {
+                                    destination = AppDestination.CREATE
                                     requestSignUp()
                                 } else if (item == AppDestination.INBOX && !isAuthenticated) {
+                                    destination = AppDestination.INBOX
                                     requestSignIn()
                                 } else {
                                     destination = item
