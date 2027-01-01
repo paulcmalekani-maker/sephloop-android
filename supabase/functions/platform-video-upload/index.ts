@@ -159,18 +159,24 @@ Deno.serve(async (request) => {
       const storageKey = `videos/${PLATFORM_USER_ID}/${videoId}/source.${extensionFor(mime)}`;
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
       let reservation: { reservation_id: string; storage_account_id: string } | null = null;
+      let diagnosticStage = "inspect_storage_accounts";
       try {
         const { count, error: countError } = await admin.from("storage_accounts")
           .select("id", { count: "exact", head: true })
           .eq("enabled", true).eq("allocation_enabled", true).eq("provider_authorized", true)
           .eq("health_status", "healthy").eq("reconciliation_in_progress", false);
         if (countError) throw new Error("Unable to inspect storage accounts.");
+        console.info("platform_upload_stage", { stage: diagnosticStage, healthy_accounts: count ?? 0 });
         let storage: Awaited<ReturnType<typeof getStorage>> | null = null;
         for (let attempt = 0; attempt < Math.max(1, count ?? 1); attempt++) {
+          diagnosticStage = "reserve_capacity";
           reservation = await reserve(admin, fileSize, videoId, expiresAt);
+          diagnosticStage = "load_storage_configuration";
           try {
             storage = await getStorage(admin, reservation.storage_account_id);
+            diagnosticStage = "check_b2_connectivity";
             await storage.client.send(new ListObjectVersionsCommand({ Bucket: storage.bucket, MaxKeys: 1 }));
+            diagnosticStage = "create_signed_upload_url";
             await admin.from("storage_accounts").update({
               health_status: "healthy", last_health_check_at: new Date().toISOString(), last_health_error: null,
             }).eq("id", reservation.storage_account_id);
@@ -186,10 +192,12 @@ Deno.serve(async (request) => {
           }
         }
         if (!reservation || !storage) throw new Error("No reachable storage account is currently available.");
+        diagnosticStage = "create_signed_upload_url";
         const uploadUrl = await getSignedUrl(
           storage.client, new PutObjectCommand({ Bucket: storage.bucket, Key: storageKey, ContentType: mime }),
           { expiresIn: 600 },
         );
+        diagnosticStage = "create_video_record";
         const { error: insertError } = await admin.from("videos").insert({
           id: videoId, user_id: PLATFORM_USER_ID, caption: caption || null,
           storage_key: storageKey, storage_account_id: reservation.storage_account_id,
@@ -204,8 +212,9 @@ Deno.serve(async (request) => {
         });
       } catch (error) {
         if (reservation) await release(admin, reservation.reservation_id);
-        console.error("Platform upload creation failed", error);
-        return json(503, { error: "storage_unavailable" });
+        const errorName = error instanceof Error ? error.name : "UnknownError";
+        console.error("Platform upload creation failed", { stage: diagnosticStage, error_name: errorName });
+        return json(503, { error: "storage_unavailable", diagnostic_stage: diagnosticStage });
       }
     }
 
