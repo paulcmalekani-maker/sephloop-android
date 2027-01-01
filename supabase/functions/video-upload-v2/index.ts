@@ -549,6 +549,17 @@ Deno.serve(async (request) => {
         .eq("video_id", videoId)
         .maybeSingle();
       if (assetError) throw assetError;
+      if (asset?.status === "failed") {
+        return json(503, {
+          video_id: videoId,
+          ready: false,
+          status: "failed",
+          error: "download_asset_failed",
+          message: "The watermarked download could not be prepared yet. The server will retry it.",
+          retryable: true,
+          retry_after_seconds: 30,
+        });
+      }
       if (!asset || asset.status !== "ready") {
         return json(200, {
           video_id: videoId,
