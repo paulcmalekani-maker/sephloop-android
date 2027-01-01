@@ -75,7 +75,7 @@ private val ProfileText = Color(0xFFF7F4FA)
 private val ProfileMuted = Color(0xFFB8A9C9)
 private val ProfileAccent = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
-    VIDEOS("Videos"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
+    VIDEOS("Posts"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
 }
 
 @Composable
@@ -586,10 +586,10 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                             }, null, tint = ProfileMuted, modifier = Modifier.size(34.dp))
                             Spacer(Modifier.height(8.dp))
                             Text(when (selectedTab) {
-                                CreatorTab.VIDEOS -> "Your published videos will appear here."
-                                CreatorTab.REPOSTS -> "Videos you repost will appear here."
-                                CreatorTab.LIKED -> "Videos you like will appear here."
-                                CreatorTab.SAVED -> "Videos you save will appear here."
+                                CreatorTab.VIDEOS -> "Your published posts will appear here."
+                                CreatorTab.REPOSTS -> "Posts you repost will appear here."
+                                CreatorTab.LIKED -> "Posts you like will appear here."
+                                CreatorTab.SAVED -> "Posts you save will appear here."
                             }, color = ProfileMuted)
                         }
                     }
@@ -612,7 +612,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                        if (video.mediaType == "video") Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                                         Text(video.viewCount.toString(), color = Color.White, style = MaterialTheme.typography.labelSmall)
                                     }
                                     if (selectedTab == CreatorTab.VIDEOS) {
