@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,10 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -85,6 +89,7 @@ fun CameraStudioScreen(
     onDirectUpload: (SelectedPostMedia) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasCameraPermission by remember { mutableStateOf(false) }
     var hasAudioPermission by remember { mutableStateOf(false) }
@@ -118,12 +123,14 @@ fun CameraStudioScreen(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            runCatching { inspectPostMedia(context, uri) }
-                .onSuccess {
-                    error = null
-                    onDirectUpload(it)
-                }
-                .onFailure { error = it.message ?: "Unable to open this file." }
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { inspectPostMedia(context, uri) } }
+                    .onSuccess {
+                        error = null
+                        onDirectUpload(it)
+                    }
+                    .onFailure { error = it.message ?: "Unable to open this file." }
+            }
         }
     }
 
