@@ -101,6 +101,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -441,10 +443,16 @@ private fun VideoFeedItem(
     // create ExoPlayers or start preparing network video streams in advance.
     val player = remember(video.id, playbackUrl, video.mediaType, active) {
         if (!active || video.mediaType != "video") null else playbackUrl?.let {
-            ExoPlayer.Builder(context)
-                .setMediaSourceFactory(
-                    DefaultMediaSourceFactory(VideoMediaCache.dataSourceFactory(context))
+            val mediaSourceFactory = if (video.visibility == "public") {
+                DefaultMediaSourceFactory(VideoMediaCache.dataSourceFactory(context))
+            } else {
+                // Never persist followers-only or private media in the shared disk cache.
+                DefaultMediaSourceFactory(
+                    DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
                 )
+            }
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(mediaSourceFactory)
                 .build().apply {
                     setMediaItem(
                         MediaItem.Builder()
