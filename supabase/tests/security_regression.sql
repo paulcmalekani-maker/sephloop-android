@@ -16,27 +16,41 @@ begin
     raise exception 'Public tables without RLS: %', exposed_without_rls;
   end if;
 
-  if has_function_privilege('anon', 'public.claim_video_processing_job()', 'execute')
-     or has_function_privilege('authenticated', 'public.claim_video_processing_job()', 'execute') then
-    raise exception 'App roles must not claim video processing jobs.';
+
+  if to_regclass('public.video_processing_jobs') is not null
+     or to_regclass('public.video_download_assets') is not null then
+    raise exception 'Retired media-processing and watermarked-download tables must not exist.';
   end if;
 
-  if not has_function_privilege('service_role', 'public.claim_video_processing_job()', 'execute') then
-    raise exception 'Service role must be able to claim video processing jobs.';
+  if to_regprocedure('public.claim_video_processing_job()') is not null
+     or to_regprocedure('public.complete_video_processing_job(uuid,text,text)') is not null
+     or to_regprocedure('public.fail_video_processing_job(uuid,text,boolean)') is not null then
+    raise exception 'Retired FFmpeg processing RPCs must not exist.';
   end if;
 
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'videos' and column_name = 'media_type'
+  ) or not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.videos'::regclass and conname = 'videos_media_type_check'
+  ) then
+    raise exception 'Video and photo post media types must be enforced by the database.';
+  end if;
+
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.storage_objects'::regclass
+      and pg_get_constraintdef(oid) ilike '%video_download_watermarked%'
+  ) then
+    raise exception 'Watermarked download storage objects must not be supported.';
+  end if;
   if has_table_privilege('authenticated', 'public.videos', 'insert')
      or has_table_privilege('authenticated', 'public.videos', 'update')
      or has_table_privilege('authenticated', 'public.videos', 'delete') then
     raise exception 'Video rows and lifecycle fields must be written only by trusted backend services.';
   end if;
 
-  if has_function_privilege('anon', 'public.complete_video_processing_job(uuid,text,text)', 'execute')
-     or has_function_privilege('authenticated', 'public.complete_video_processing_job(uuid,text,text)', 'execute')
-     or has_function_privilege('anon', 'public.fail_video_processing_job(uuid,text,boolean)', 'execute')
-     or has_function_privilege('authenticated', 'public.fail_video_processing_job(uuid,text,boolean)', 'execute') then
-    raise exception 'App roles must not complete or fail video processing jobs.';
-  end if;
 
   if not has_function_privilege('authenticated', 'public.record_video_view(uuid)', 'execute')
      or has_function_privilege('anon', 'public.record_video_view(uuid)', 'execute') then
