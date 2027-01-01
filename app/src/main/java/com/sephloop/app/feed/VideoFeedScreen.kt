@@ -19,12 +19,17 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -92,6 +97,7 @@ import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.profile.CreatorProfileRepository
+import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -103,6 +109,7 @@ import kotlinx.coroutines.withContext
 fun VideoFeedScreen(
     onCreatorSelected: (Profile) -> Unit,
     onUseSound: (String) -> Unit = {},
+    onOpenDiscover: () -> Unit = {},
     onRequireSignIn: () -> Unit
 ) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
@@ -228,43 +235,61 @@ fun VideoFeedScreen(
                             onRequireSignIn = onRequireSignIn
                         )
                     }
+                    Box(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .height(118.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.48f), Color.Transparent)
+                                )
+                            )
+                    )
                     Row(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.24f))
-                            .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                            .padding(start = 8.dp, end = 8.dp, top = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FeedMode.entries.filter { it != FeedMode.PROFILE && it != FeedMode.SAVED }.forEach { mode ->
-                            Column(
-                                modifier = Modifier.clickable {
-                                    if (selectedMode != mode) {
-                                        val signedIn = SupabaseClientProvider.client.auth.currentSessionOrNull() != null
-                                        if (!signedIn && mode != FeedMode.FOR_YOU && mode != FeedMode.TRENDING) {
-                                            onRequireSignIn()
-                                        } else {
-                                            selectedMode = mode
+                        Spacer(Modifier.width(34.dp))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FeedMode.entries.filter { it != FeedMode.PROFILE && it != FeedMode.SAVED }.forEach { mode ->
+                                Column(
+                                    modifier = Modifier.clickable {
+                                        if (selectedMode != mode) {
+                                            val signedIn = SupabaseClientProvider.client.auth.currentSessionOrNull() != null
+                                            if (!signedIn && mode != FeedMode.FOR_YOU && mode != FeedMode.TRENDING) {
+                                                onRequireSignIn()
+                                            } else {
+                                                selectedMode = mode
+                                            }
                                         }
-                                    }
-                                }.padding(horizontal = 5.dp, vertical = 5.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    mode.label,
-                                    color = if (selectedMode == mode) Color.White else Color.White.copy(alpha = 0.72f),
-                                    fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Medium,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Box(
-                                    Modifier.width(if (selectedMode == mode) 22.dp else 0.dp)
-                                        .height(2.dp)
-                                        .background(Color.White, CircleShape)
-                                )
+                                    }.padding(horizontal = 7.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        mode.label,
+                                        color = if (selectedMode == mode) Color.White else Color.White.copy(alpha = 0.72f),
+                                        fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Medium,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Box(
+                                        Modifier.width(if (selectedMode == mode) 22.dp else 0.dp)
+                                            .height(2.dp)
+                                            .background(Color.White, CircleShape)
+                                    )
+                                }
                             }
                         }
-                        IconButton(onClick = { refreshKey++ }) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh feed", tint = Color.White)
+                        IconButton(
+                            onClick = onOpenDiscover,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(Icons.Outlined.Search, contentDescription = "Search videos", tint = Color.White, modifier = Modifier.size(25.dp))
                         }
                     }
                     if (loadingMore) {
@@ -476,10 +501,43 @@ private fun VideoFeedItem(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    var showPausedIndicator by remember(video.id) { mutableStateOf(false) }
+    LaunchedEffect(showPausedIndicator) {
+        if (showPausedIndicator) {
+            delay(850)
+            showPausedIndicator = false
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(SephLoopColors.VideoBackground)) {
         if (player != null) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().pointerInput(player) {
+                    detectTapGestures(
+                        onTap = {
+                            if (player.isPlaying) {
+                                player.pause()
+                                showPausedIndicator = true
+                            } else {
+                                player.play()
+                                showPausedIndicator = false
+                            }
+                        },
+                        onDoubleTap = {
+                            val userId = currentUserId
+                            if (userId == null) {
+                                onRequireSignIn()
+                            } else if (!liked) {
+                                scope.launch {
+                                    runCatching {
+                                        liked = repository.toggleLike(video.id, userId)
+                                        likeCount = (likeCount + 1).coerceAtLeast(0)
+                                    }
+                                }
+                            }
+                        }
+                    )
+                },
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
                         layoutParams = ViewGroup.LayoutParams(
@@ -508,50 +566,63 @@ private fun VideoFeedItem(
             )
         }
 
+        Box(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .height(228.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.34f),
+                            Color.Black.copy(alpha = 0.78f)
+                        )
+                    )
+                )
+        )
         Column(
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)
-                .background(Color.Black.copy(alpha = 0.42f)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.align(Alignment.BottomStart)
+                .fillMaxWidth(0.76f)
+                .padding(start = 16.dp, end = 8.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             video.creator?.let { creator ->
                 Text(
-                    creator.displayName?.takeIf { it.isNotBlank() } ?: "@${creator.username}",
-                    style = MaterialTheme.typography.labelLarge,
+                    "@${creator.username}",
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
             }
             Text(
                 video.caption?.takeIf { it.isNotBlank() } ?: "A new moment on SephLoop",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                maxLines = 3
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                Text(
+                    video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White
+                )
+            }
             Text(
-                "Video • ${video.durationSeconds.toInt()} sec",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.LightGray
+                "${video.viewCount} views · ${video.durationSeconds.toInt()} sec",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.82f)
             )
             if (playbackRefreshInProgress) {
-                Text("Preparing secure playback…", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                Text("Preparing video…", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             playbackError?.let { message ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        message,
-                        modifier = Modifier.weight(1f),
-                        color = Color(0xFFFFB4AB),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    TextButton(
-                        onClick = {
-                            playbackError = null
-                            playbackRefreshAttempted = false
-                            refreshPlaybackUrl()
-                        }
-                    ) {
-                        Text("Retry", color = Color.White)
-                    }
+                    Text(message, modifier = Modifier.weight(1f), color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = {
+                        playbackError = null
+                        playbackRefreshAttempted = false
+                        refreshPlaybackUrl()
+                    }) { Text("Retry", color = Color.White) }
                 }
             }
             downloadMessage?.let { message ->
@@ -561,20 +632,26 @@ private fun VideoFeedItem(
                     style = MaterialTheme.typography.labelSmall
                 )
             }
-            Text(
-                "Views ${video.viewCount}",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White
-            )
+        }
+        if (showPausedIndicator) {
+            Box(
+                modifier = Modifier.align(Alignment.Center).size(64.dp)
+                    .background(Color.Black.copy(alpha = 0.38f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Paused", tint = Color.White, modifier = Modifier.size(42.dp))
+            }
         }
         Column(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = 34.dp),
+            modifier = Modifier.align(Alignment.CenterEnd)
+                .padding(end = 7.dp, top = 66.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             video.creator?.let { creator ->
                 Box(
-                    modifier = Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF242424))
+                    modifier = Modifier.size(46.dp).clip(CircleShape)
+                        .background(Color(0xFF242424))
                         .clickable {
                             onCreatorSelected(Profile(
                                 id = creator.id,
@@ -597,99 +674,120 @@ private fun VideoFeedItem(
                     }
                 }
                 if (currentUserId != creator.id) {
-                    IconButton(
-                        enabled = !followBusy,
-                        onClick = {
-                            val userId = currentUserId
-                            if (userId == null) {
-                                onRequireSignIn()
-                                return@IconButton
-                            }
-                            followBusy = true
-                            scope.launch {
-                                try {
-                                    followingCreator = FollowRepository().toggleFollow(userId, creator.id)
-                                } catch (_: Exception) {
-                                } finally {
-                                    followBusy = false
+                    Box(
+                        modifier = Modifier.offset(y = (-17).dp).size(20.dp)
+                            .clip(CircleShape).background(SephLoopColors.Primary)
+                            .clickable(enabled = !followBusy) {
+                                val userId = currentUserId
+                                if (userId == null) onRequireSignIn()
+                                else {
+                                    followBusy = true
+                                    scope.launch {
+                                        try { followingCreator = FollowRepository().toggleFollow(userId, creator.id) }
+                                        catch (_: Exception) { }
+                                        finally { followBusy = false }
+                                    }
                                 }
-                            }
-                        }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             if (followingCreator) Icons.Outlined.Check else Icons.Outlined.PersonAddAlt1,
-                            contentDescription = if (followingCreator) "Following creator" else "Follow creator",
-                            tint = Color.White
+                            contentDescription = if (followingCreator) "Following" else "Follow",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
             }
-            IconButton(enabled = !actionBusy, onClick = {
-                val userId = currentUserId
-                if (userId == null) {
-                    onRequireSignIn()
-                    return@IconButton
+            IconButton(
+                enabled = !actionBusy,
+                modifier = Modifier.size(42.dp),
+                onClick = {
+                    val userId = currentUserId
+                    if (userId == null) {
+                        onRequireSignIn()
+                        return@IconButton
+                    }
+                    actionBusy = true
+                    scope.launch {
+                        try {
+                            liked = repository.toggleLike(video.id, userId)
+                            likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
+                        } catch (_: Exception) { } finally { actionBusy = false }
+                    }
                 }
-                actionBusy = true
-                scope.launch {
-                    try {
-                        liked = repository.toggleLike(video.id, userId)
-                        likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
-                    } catch (_: Exception) { } finally { actionBusy = false }
-                }
-            }) { Icon(if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, "Like", tint = Color.White) }
-            Text(likeCount.toString(), color = Color.White)
-            IconButton(onClick = {
-                showComments = true
-                commentsLoading = true
-                scope.launch {
-                    try { comments = repository.getComments(video.id) }
-                    catch (exception: Exception) { commentError = exception.message ?: "Unable to load comments." }
-                    finally { commentsLoading = false }
-                }
-            }) { Icon(Icons.Outlined.ChatBubbleOutline, "Comments", tint = Color.White) }
-            Text(commentCount.toString(), color = Color.White)
-            video.soundId?.let { soundId ->
-                IconButton(onClick = { onUseSound(soundId) }) {
-                    Icon(Icons.Outlined.MusicNote, contentDescription = "Use sound", tint = Color.White)
-                }
-                Text("Use sound", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            ) {
+                Icon(
+                    if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (liked) SephLoopColors.Primary else Color.White,
+                    modifier = Modifier.size(31.dp)
+                )
             }
-            IconButton(enabled = !actionBusy, onClick = {
-                val userId = currentUserId
-                if (userId == null) {
-                    onRequireSignIn()
-                    return@IconButton
+            Text(likeCount.toString(), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            IconButton(
+                modifier = Modifier.size(42.dp),
+                onClick = {
+                    showComments = true
+                    commentsLoading = true
+                    scope.launch {
+                        try { comments = repository.getComments(video.id) }
+                        catch (exception: Exception) { commentError = exception.message ?: "Unable to load comments." }
+                        finally { commentsLoading = false }
+                    }
                 }
-                actionBusy = true
-                scope.launch {
-                    try { bookmarked = repository.toggleBookmark(video.id, userId) }
-                    catch (_: Exception) { } finally { actionBusy = false }
+            ) {
+                Icon(Icons.Outlined.ChatBubbleOutline, "Comments", tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+            Text(commentCount.toString(), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            IconButton(
+                enabled = !actionBusy,
+                modifier = Modifier.size(42.dp),
+                onClick = {
+                    val userId = currentUserId
+                    if (userId == null) onRequireSignIn()
+                    else {
+                        actionBusy = true
+                        scope.launch {
+                            try { bookmarked = repository.toggleBookmark(video.id, userId) }
+                            catch (_: Exception) { } finally { actionBusy = false }
+                        }
+                    }
                 }
-            }) { Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Save", tint = Color.White) }
-            IconButton(onClick = {
-                val userId = currentUserId
-                if (userId == null) {
-                    onRequireSignIn()
-                    return@IconButton
+            ) {
+                Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Save", tint = Color.White, modifier = Modifier.size(29.dp))
+            }
+            IconButton(
+                modifier = Modifier.size(42.dp),
+                onClick = {
+                    val userId = currentUserId
+                    if (userId == null) onRequireSignIn()
+                    else scope.launch {
+                        try {
+                            CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
+                            reposted = !reposted
+                        } catch (_: Exception) { }
+                    }
                 }
-                scope.launch {
-                    try {
-                        CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
-                        reposted = !reposted
-                    } catch (_: Exception) { }
+            ) {
+                Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else Color.White, modifier = Modifier.size(29.dp))
+            }
+            IconButton(
+                modifier = Modifier.size(42.dp),
+                onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
                 }
-            }) { Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) Color(0xFFB65CFF) else Color.White) }
-            Text(if (reposted) "Reposted" else "Repost", color = Color.White)
-            IconButton(onClick = {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
-                }
-                runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
-            }) { Icon(Icons.Outlined.Share, "Share", tint = Color.White) }
+            ) {
+                Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(29.dp))
+            }
             IconButton(
                 enabled = !downloadBusy,
+                modifier = Modifier.size(42.dp),
                 onClick = {
                     if (currentUserId == null) {
                         onRequireSignIn()
@@ -712,24 +810,15 @@ private fun VideoFeedItem(
                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                                 .setAllowedOverMetered(true)
                                 .setAllowedOverRoaming(false)
-
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                request.setDestinationInExternalPublicDir(
-                                    Environment.DIRECTORY_MOVIES,
-                                    "SephLoop-${video.id}.mp4"
-                                )
+                                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
                             } else {
-                                request.setDestinationInExternalFilesDir(
-                                    context,
-                                    Environment.DIRECTORY_MOVIES,
-                                    "SephLoop-${video.id}.mp4"
-                                )
+                                request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, "SephLoop-${video.id}.mp4")
                             }
                             manager.enqueue(request)
                             downloadMessage = "Download started. Check your notifications."
                         } catch (exception: Exception) {
-                            downloadMessage = exception.message
-                                ?.takeIf { it.isNotBlank() }
+                            downloadMessage = exception.message?.takeIf { it.isNotBlank() }
                                 ?: "The watermarked download is not available yet."
                         } finally {
                             downloadBusy = false
@@ -737,18 +826,10 @@ private fun VideoFeedItem(
                     }
                 }
             ) {
-                if (downloadBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(Icons.Outlined.Download, "Download", tint = Color.White)
-                }
+                if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
+                else Icon(Icons.Outlined.Download, "Download", tint = Color.White, modifier = Modifier.size(28.dp))
             }
-            Text("Download", color = Color.White, style = MaterialTheme.typography.labelSmall)
-
+            Text("Download", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         }
     }
 
