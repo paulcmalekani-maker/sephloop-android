@@ -106,6 +106,22 @@ object OfflineCache {
             }.orEmpty()
         }.getOrDefault(emptyList())
 
+    fun saveSearchResults(query: String, profiles: List<Profile>) {
+        runCatching {
+            prefs.edit().putString(
+                "search_results_${query.trim().lowercase()}",
+                json.encodeToString(ListSerializer(Profile.serializer()), profiles.take(30))
+            ).apply()
+        }
+    }
+
+    fun readSearchResults(query: String): List<Profile> =
+        runCatching {
+            prefs.getString("search_results_${query.trim().lowercase()}", null)?.let {
+                json.decodeFromString(ListSerializer(Profile.serializer()), it)
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+
     fun saveRecentSearches(searches: List<String>) {
         prefs.edit().putString("recent_searches", json.encodeToString(searches.take(12))).apply()
     }
