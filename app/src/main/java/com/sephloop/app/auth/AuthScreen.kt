@@ -327,7 +327,7 @@ fun AuthScreen(
                                 try {
                                     SupabaseClientProvider.client.auth.verifyPhoneOtp(
                                         type = OtpType.Phone.SMS,
-                                        phone = confirmationPhone,
+                                        phoneNumber = confirmationPhone,
                                         token = otpCode
                                     )
                                     onAuthenticated()
