@@ -14,10 +14,19 @@ import java.net.URL
 /**
  * Downloads a short-lived B2 link without loading the video into memory.
  */
+class DownloadHttpException(val statusCode: Int) :
+    IOException("The video download failed ($statusCode).") {
+    val retryable: Boolean
+        get() = statusCode == 408 || statusCode == 429 || statusCode in 500..599
+}
+
+class PermanentDownloadException(message: String) : IOException(message)
+
 class B2DownloadClient {
     suspend fun download(
         signedUrl: String,
         destination: OutputStream,
+        expectedMimeType: String? = null,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): Long = withContext(Dispatchers.IO) {
         require(signedUrl.startsWith("https://")) {
@@ -42,17 +51,31 @@ class B2DownloadClient {
                 val details = runCatching {
                     connection.errorStream?.bufferedReader()?.use { it.readText().take(1000) }
                 }.getOrNull().orEmpty()
-                throw IOException("The video download failed ($responseCode). $details")
+                val details = runCatching {
+                    connection.errorStream?.bufferedReader()?.use { it.readText().take(1000) }
+                }.getOrNull().orEmpty()
+                throw DownloadHttpException(responseCode).also {
+                    if (details.isNotBlank()) it.addSuppressed(IOException(details))
+                }
             }
 
             val contentType = connection.contentType?.substringBefore(";")?.trim()?.lowercase()
-            if (contentType != null && contentType != "video/mp4" && contentType != "application/octet-stream") {
-                throw IOException("The server returned an unexpected video file type.")
+            val allowedTypes = setOf(
+                "video/mp4", "video/quicktime", "video/webm",
+                "image/jpeg", "image/png", "image/webp", "application/octet-stream"
+            )
+            if (contentType != null && contentType !in allowedTypes) {
+                throw PermanentDownloadException("The server returned an unsupported media file type.")
+            }
+            if (contentType != null && contentType != "application/octet-stream" &&
+                expectedMimeType != null && contentType != expectedMimeType.lowercase()
+            ) {
+                throw PermanentDownloadException("The downloaded file type did not match the post.")
             }
 
             val expectedBytes = connection.contentLengthLong
             if (expectedBytes > MAX_DOWNLOAD_BYTES) {
-                throw IOException("The video is too large to save on this device.")
+                throw PermanentDownloadException("The video is too large to save on this device.")
             }
 
             var downloadedBytes = 0L
@@ -65,7 +88,7 @@ class B2DownloadClient {
                     if (count < 0) break
                     downloadedBytes += count
                     if (downloadedBytes > MAX_DOWNLOAD_BYTES) {
-                        throw IOException("The downloaded video exceeded the allowed size.")
+                        throw PermanentDownloadException("The downloaded video exceeded the allowed size.")
                     }
                     destination.write(buffer, 0, count)
                     if (downloadedBytes - lastReported >= 1024 * 1024 ||
