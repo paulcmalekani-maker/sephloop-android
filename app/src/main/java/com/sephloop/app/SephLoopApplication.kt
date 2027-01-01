@@ -12,11 +12,11 @@ import coil.memory.MemoryCache
 
 class SephLoopApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
         .diskCache {
             DiskCache.Builder()
                 .directory(cacheDir.resolve("sephloop_image_cache"))
-                .maxSizePercent(0.03)
+                .maxSizePercent(0.02)
                 .build()
         }
         .crossfade(180)
