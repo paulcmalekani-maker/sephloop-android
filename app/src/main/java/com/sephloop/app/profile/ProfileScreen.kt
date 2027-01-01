@@ -67,6 +67,7 @@ import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FollowRequest
 import com.sephloop.app.data.OfflineCache
+import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
@@ -93,6 +94,7 @@ private enum class CreatorTab(val label: String) {
 fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val networkOnline by NetworkStatus.online.collectAsState()
     val creatorRepo = remember { CreatorProfileRepository() }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var userId by remember { mutableStateOf<String?>(null) }
@@ -205,7 +207,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         runCatching { creatorRepo.loadSavedVideos() }.onSuccess { savedVideos = it }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(networkOnline) {
         try { loadAll() }
         catch (e: Exception) { error = e.message ?: "Unable to load your profile." }
         finally { loading = false }
