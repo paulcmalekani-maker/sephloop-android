@@ -35,15 +35,25 @@ class VideoFeedRepository {
             if (cursor != null) put("cursor", cursor)
             if (profileId != null) put("profile_id", profileId)
         }
-        val response = EdgeFunctionGateway().invoke("video-feed", payload)
-        val videosJson = response["videos"] as? JsonArray ?: JsonArray(emptyList())
-        val videos = decoder.decodeFromJsonElement<List<Video>>(videosJson)
-        return VideoFeedPage(
-            mode = response["mode"]?.jsonPrimitive?.contentOrNull ?: mode.key,
-            videos = videos,
-            nextCursor = response["next_cursor"]?.jsonPrimitive?.contentOrNull,
-            hasMore = response["has_more"]?.jsonPrimitive?.booleanOrNull ?: false
-        )
+        try {
+            val response = EdgeFunctionGateway().invoke("video-feed", payload)
+            val videosJson = response["videos"] as? JsonArray ?: JsonArray(emptyList())
+            val videos = decoder.decodeFromJsonElement<List<Video>>(videosJson)
+            if (cursor == null && videos.isNotEmpty()) OfflineCache.saveFeed(mode, videos)
+            return VideoFeedPage(
+                mode = response["mode"]?.jsonPrimitive?.contentOrNull ?: mode.key,
+                videos = videos,
+                nextCursor = response["next_cursor"]?.jsonPrimitive?.contentOrNull,
+                hasMore = response["has_more"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+        } catch (error: Exception) {
+            if (cursor != null) throw error
+            val cached = OfflineCache.readFeed(mode)
+            if (cached.isNotEmpty()) {
+                return VideoFeedPage(mode = mode.key, videos = cached, nextCursor = null, hasMore = false)
+            }
+            throw error
+        }
     }
 
     suspend fun getPublicFeed(pageSize: Int = 30, offset: Int = 0): List<Video> {
