@@ -81,3 +81,25 @@ for select to anon, authenticated using (
       )
   )
 );
+
+-- The child rows must be readable only when their parent collection is readable.
+drop policy if exists "Playlist videos follow playlist visibility" on public.creator_playlist_videos;
+create policy "Playlist videos follow playlist visibility" on public.creator_playlist_videos
+for select to anon, authenticated using (
+  exists (
+    select 1
+    from public.creator_playlists p
+    where p.id = creator_playlist_videos.playlist_id
+      and (p.is_public or p.user_id = (select auth.uid()))
+  )
+);
+
+drop policy if exists "Highlight items visible with highlight" on public.creator_story_highlight_items;
+create policy "Highlight items visible with highlight" on public.creator_story_highlight_items
+for select to anon, authenticated using (
+  exists (
+    select 1
+    from public.creator_story_highlights h
+    where h.id = creator_story_highlight_items.highlight_id
+  )
+);
