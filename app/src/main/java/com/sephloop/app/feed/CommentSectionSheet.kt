@@ -126,8 +126,7 @@ fun CommentSectionSheet(
             comments = result.first
             likedCommentIds = result.second
         } catch (exception: Exception) {
-            loadError = exception.message?.takeIf { it.isNotBlank() }
-                ?: "Unable to load comments. Check your connection and try again."
+            loadError = "Comments are unavailable right now. Try again."
         } finally {
             commentsLoading = false
         }
