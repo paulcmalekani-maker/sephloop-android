@@ -5,6 +5,5 @@
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#08000F</item>
         <item name="android:windowSplashScreenAnimationDuration">300</item>
-        <item name="android:postSplashScreenTheme">@style/Theme.SephLoop</item>
     </style>
 </resources>
