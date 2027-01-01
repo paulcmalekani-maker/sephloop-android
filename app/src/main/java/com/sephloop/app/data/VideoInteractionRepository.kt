@@ -6,7 +6,6 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -22,7 +21,7 @@ data class VideoComment(
     @SerialName("like_count") val likeCount: Long = 0,
     @SerialName("is_pinned") val isPinned: Boolean = false,
     @SerialName("is_deleted") val isDeleted: Boolean = false,
-    @Transient val pendingSync: Boolean = false
+    @SerialName("pending_sync") val pendingSync: Boolean = false
 )
 
 @Serializable
