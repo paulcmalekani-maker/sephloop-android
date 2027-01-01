@@ -164,7 +164,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
 
         // The profile header is the anchor. Other sections load independently so
         // one unavailable feature cannot hide the rest of the profile.
-        val loaded = ProfileRepository().getProfile(id)
+        val loaded = runCatching { ProfileRepository().getProfile(id) }.getOrNull()
+            ?: OfflineCache.readProfile(id)
             ?: throw IllegalStateException("Your profile is not available right now.")
         profile = loaded
         OfflineCache.saveProfile(loaded)
