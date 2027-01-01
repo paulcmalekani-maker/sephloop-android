@@ -1122,7 +1122,10 @@ private fun VideoFeedItem(
                                 runCatching {
                                     CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
                                     reposted = !reposted
-                                }.onFailure { downloadMessage = it.message ?: "Could not repost this video." }
+                                }.onFailure {
+                                    downloadStage = "error"
+                                    downloadMessage = it.message ?: "Could not repost this video."
+                                }
                                 showShareSheet = false
                             }
                         }) {
