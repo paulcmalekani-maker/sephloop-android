@@ -28,7 +28,7 @@ The database allocator selects the healthy eligible account with the lowest util
 
 Before selection, it excludes accounts that are disabled, not provider-authorized, unhealthy, being reconciled, or unable to fit the requested reservation within their configured safe limit.
 
-A transaction-scoped advisory lock serializes allocation decisions. Each upload reserves the declared source size plus the maximum selected-cover allowance before the Edge Function returns a presigned URL. Completion verifies the B2 objects and commits the actual byte count. Expired or abandoned reservations are released only after the related pending upload has been cleaned up, or when no corresponding video row exists.
+A transaction-scoped advisory lock serializes allocation decisions. Each upload reserves the declared source size plus the actual selected-cover size before the Edge Function returns a presigned URL. Completion verifies the B2 objects and commits the actual byte count. Expired or abandoned reservations are released only after the related pending upload has been cleaned up, or when no corresponding video row exists.
 
 The primary account can continue in single-account legacy mode without an allocation limit. Before more than one account is eligible, every eligible account must have a configured safe capacity limit and a completed full-version usage reconciliation.
 
