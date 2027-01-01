@@ -48,9 +48,6 @@ class VideoUploadRepository {
         val thumbnailUploadUrl = response["thumbnail_upload_url"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalStateException("The upload service did not return a thumbnail URL.")
         val coverUploadUrl = response["cover_upload_url"]?.jsonPrimitive?.contentOrNull
-        if (video.coverUri != null && coverUploadUrl.isNullOrBlank()) {
-            throw IllegalStateException("The upload service did not return a cover upload URL.")
-        }
         return VideoUploadTicket(videoId, uploadUrl, video.mimeType, watermarkedUploadUrl, thumbnailUploadUrl, coverUploadUrl)
     }
 
