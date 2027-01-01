@@ -30,8 +30,8 @@ private data class CommentLike(
 )
 
 class VideoInteractionRepository {
-    suspend fun isLiked(videoId: String, userId: String): Boolean =
-        runCatching {
+    suspend fun isLiked(videoId: String, userId: String): Boolean {
+        val value = runCatching {
             SupabaseClientProvider.client
                 .from("video_likes")
                 .select {
@@ -43,7 +43,10 @@ class VideoInteractionRepository {
                 }
                 .decodeList<JsonObject>()
                 .isNotEmpty()
-        }.getOrElse { OfflineCache.readInteraction("like", userId, videoId) ?: false }
+        }.getOrElse { return OfflineCache.readInteraction("like", userId, videoId) ?: false }
+        OfflineCache.saveInteraction("like", userId, videoId, value)
+        return value
+    }
 
     suspend fun toggleLike(videoId: String, userId: String): Boolean {
         val current = runCatching { isLiked(videoId, userId) }
@@ -74,8 +77,8 @@ class VideoInteractionRepository {
         return desired
     }
 
-    suspend fun isBookmarked(videoId: String, userId: String): Boolean =
-        runCatching {
+    suspend fun isBookmarked(videoId: String, userId: String): Boolean {
+        val value = runCatching {
             SupabaseClientProvider.client
                 .from("bookmarks")
                 .select {
@@ -87,7 +90,10 @@ class VideoInteractionRepository {
                 }
                 .decodeList<JsonObject>()
                 .isNotEmpty()
-        }.getOrElse { OfflineCache.readInteraction("bookmark", userId, videoId) ?: false }
+        }.getOrElse { return OfflineCache.readInteraction("bookmark", userId, videoId) ?: false }
+        OfflineCache.saveInteraction("bookmark", userId, videoId, value)
+        return value
+    }
 
     suspend fun toggleBookmark(videoId: String, userId: String): Boolean {
         val current = runCatching { isBookmarked(videoId, userId) }
