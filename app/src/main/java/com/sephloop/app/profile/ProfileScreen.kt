@@ -9,7 +9,6 @@ import android.graphics.Color as AndroidColor
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -655,7 +654,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                 OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(
                     value = username,
-                    onValueChange = { username = it.removePrefix("@").lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(30) },
+                    onValueChange = { username = it.removePrefix("@").lowercase().filter { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '_' }.take(30) },
                     label = { Text("Username") },
                     prefix = { Text("@") },
                     supportingText = { Text("3–30 characters. Letters, numbers and underscores only.") },
@@ -679,9 +678,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                 saving = true
                 scope.launch {
                     try {
-                        ProfileRepository().updateUsername(id, username)
                         ProfileRepository().updateProfile(id, displayName.trim().ifBlank { null },
-                            bio.trim().ifBlank { null }, avatarUrl.ifBlank { null }, isPrivate)
+                            bio.trim().ifBlank { null }, avatarUrl.ifBlank { null }, isPrivate, username)
                         SupabaseClientProvider.client.from("profiles").update({
                             set("cover_url", coverUrl.ifBlank { null })
                         }) { filter { eq("id", id) } }
