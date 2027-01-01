@@ -74,7 +74,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,visibility,status,storage_account_id,playback_storage_key,thumbnail_storage_key")
+        .select("id,visibility,status,storage_account_id,storage_key,media_type,playback_storage_key,thumbnail_storage_key")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video || video.visibility !== "public") {
@@ -257,7 +257,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: videoError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,mime_type,upload_completed_at,status")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,mime_type,media_type,upload_completed_at,status")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
@@ -288,7 +288,7 @@ Deno.serve(async (request) => {
         { expiresIn: 3600 },
       );
       const uploadUrl = await signPut(video.storage_key, String(video.mime_type).toLowerCase());
-      const coverUploadUrl = video.thumbnail_storage_key
+      const coverUploadUrl = video.media_type === "video" && video.thumbnail_storage_key && video.thumbnail_storage_key !== video.storage_key
         ? await signPut(video.thumbnail_storage_key, "image/jpeg")
         : null;
 
@@ -363,7 +363,7 @@ Deno.serve(async (request) => {
         versionId: sourceHead.VersionId,
       });
 
-      if (video.thumbnail_storage_key) {
+      if (video.thumbnail_storage_key && video.media_type !== "image" && video.thumbnail_storage_key !== video.storage_key) {
         const coverHead = await storage.client.send(
           new HeadObjectCommand({ Bucket: storage.bucket, Key: video.thumbnail_storage_key }),
         ).catch(() => null);
