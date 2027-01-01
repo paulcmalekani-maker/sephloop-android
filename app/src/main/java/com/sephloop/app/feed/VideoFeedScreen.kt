@@ -1,7 +1,12 @@
 package com.sephloop.app.feed
 import io.github.jan.supabase.auth.auth
 
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.view.ViewGroup
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -81,6 +86,7 @@ import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
+import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.profile.CreatorProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -326,6 +332,8 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
+    var downloadBusy by remember(video.id) { mutableStateOf(false) }
+    var downloadMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var viewRecorded by remember(video.id) { mutableStateOf(false) }
     var showComments by remember(video.id) { mutableStateOf(false) }
     var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
@@ -511,6 +519,13 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                     }
                 }
             }
+            downloadMessage?.let { message ->
+                Text(
+                    message,
+                    color = if (message.startsWith("Download started")) Color(0xFFB7F7C5) else Color(0xFFFFB4AB),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
             Text(
                 "Views ${video.viewCount}",
                 style = MaterialTheme.typography.labelMedium,
@@ -622,6 +637,63 @@ private fun VideoFeedItem(video: Video, active: Boolean, onCreatorSelected: (Pro
                 }
                 runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
             }) { Icon(Icons.Outlined.Share, "Share", tint = Color.White) }
+            IconButton(
+                enabled = currentUserId != null && !downloadBusy,
+                onClick = {
+                    if (downloadBusy) return@IconButton
+                    downloadBusy = true
+                    downloadMessage = null
+                    scope.launch {
+                        try {
+                            val downloadUrl = withContext(Dispatchers.IO) {
+                                VideoDownloadRepository().getDownloadUrl(video.id)
+                            }
+                            val manager = context.getSystemService(DownloadManager::class.java)
+                                ?: throw IllegalStateException("Downloads are unavailable on this device.")
+                            val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                                .setTitle("SephLoop video")
+                                .setDescription("Downloading the watermarked video")
+                                .setMimeType("video/mp4")
+                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                .setAllowedOverMetered(true)
+                                .setAllowedOverRoaming(false)
+
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                request.setDestinationInExternalPublicDir(
+                                    Environment.DIRECTORY_MOVIES,
+                                    "SephLoop-${video.id}.mp4"
+                                )
+                            } else {
+                                request.setDestinationInExternalFilesDir(
+                                    context,
+                                    Environment.DIRECTORY_MOVIES,
+                                    "SephLoop-${video.id}.mp4"
+                                )
+                            }
+                            manager.enqueue(request)
+                            downloadMessage = "Download started. Check your notifications."
+                        } catch (exception: Exception) {
+                            downloadMessage = exception.message
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "The watermarked download is not available yet."
+                        } finally {
+                            downloadBusy = false
+                        }
+                    }
+                }
+            ) {
+                if (downloadBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(Icons.Outlined.Download, "Download", tint = Color.White)
+                }
+            }
+            Text("Download", color = Color.White, style = MaterialTheme.typography.labelSmall)
+
         }
     }
 
