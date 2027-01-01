@@ -457,11 +457,10 @@ private fun VideoFeedItem(
         video.id, playbackUrl, video.mediaType, video.visibility, active,
         publicMediaDataSourceFactory
     ) {
-        val mediaSourceFactory = when {
-            video.visibility == "public" && publicMediaDataSourceFactory != null ->
-                DefaultMediaSourceFactory(publicMediaDataSourceFactory)
-            video.visibility == "public" -> null
-            else -> DefaultMediaSourceFactory(
+        val mediaSourceFactory = if (video.visibility == "public") {
+            publicMediaDataSourceFactory?.let { DefaultMediaSourceFactory(it) }
+        } else {
+            DefaultMediaSourceFactory(
                 DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
             )
         }
