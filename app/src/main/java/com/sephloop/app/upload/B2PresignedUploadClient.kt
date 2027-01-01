@@ -28,10 +28,10 @@ class B2PresignedUploadClient {
         require(signedPutUrl.startsWith("https://")) {
             "The storage upload URL must use HTTPS."
         }
-        require(expectedSizeBytes in 1..(if (contentType == "image/jpeg") 5L * 1024 * 1024 else 500L * 1024 * 1024)) {
+        require(expectedSizeBytes in 1..(if (contentType.startsWith("image/")) 50L * 1024 * 1024 else 500L * 1024 * 1024)) {
             "The upload file exceeds its permitted size."
         }
-        require(contentType in setOf("video/mp4", "video/quicktime", "video/webm", "image/jpeg")) {
+        require(contentType in setOf("video/mp4", "video/quicktime", "video/webm", "image/jpeg", "image/png", "image/webp")) {
             "Unsupported upload content type."
         }
 
@@ -52,7 +52,7 @@ class B2PresignedUploadClient {
 
         try {
             val input = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("Unable to open the selected video.")
+                ?: throw IOException("Unable to open the selected media file.")
             input.use { source ->
                 connection.outputStream.use { destination ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE * 16)
@@ -70,7 +70,7 @@ class B2PresignedUploadClient {
                         }
                     }
                     if (sent != expectedSizeBytes) {
-                        throw IOException("Video size changed while it was being uploaded.")
+                        throw IOException("File size changed while it was being uploaded.")
                     }
                 }
             }
