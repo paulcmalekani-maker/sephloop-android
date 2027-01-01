@@ -196,6 +196,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                             }
                         }
                     }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Or search for creators by username.",
