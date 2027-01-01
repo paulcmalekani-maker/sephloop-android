@@ -800,11 +800,11 @@ private fun VideoFeedItem(
         ModalBottomSheet(
             onDismissRequest = { showComments = false },
             sheetState = commentsSheetState,
-            containerColor = Color(0xFFFFFFFF),
-            contentColor = Color(0xFF161823),
+            containerColor = SephLoopColors.DarkSurface,
+            contentColor = Color(0xFFF7F4FA),
             dragHandle = {
                 androidx.compose.material3.BottomSheetDefaults.DragHandle(
-                    color = Color(0xFFD8D8D8),
+                    color = SephLoopColors.Border,
                     width = 36.dp,
                     height = 4.dp
                 )
@@ -826,7 +826,7 @@ private fun VideoFeedItem(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = Color(0xFF161823)
+                        color = Color(0xFFF7F4FA)
                     )
                     IconButton(onClick = { showComments = false }) {
                         Icon(Icons.Outlined.Close, contentDescription = "Close comments", tint = Color(0xFF161823))
@@ -848,7 +848,7 @@ private fun VideoFeedItem(
                     if (!commentsLoading && comments.isEmpty() && commentError == null) {
                         Text(
                             "Be the first to comment.",
-                            color = Color(0xFF777777),
+                            color = Color(0xFFB8A9C9),
                             modifier = Modifier.padding(vertical = 18.dp)
                         )
                     }
@@ -862,7 +862,7 @@ private fun VideoFeedItem(
                         ) {
                             Box(
                                 modifier = Modifier.size(if (comment.parentId == null) 36.dp else 29.dp)
-                                    .clip(CircleShape).background(Color(0xFFE8E8E8)),
+                                    .clip(CircleShape).background(SephLoopColors.ElevatedSurface),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (!author?.avatarUrl.isNullOrBlank()) {
@@ -875,7 +875,7 @@ private fun VideoFeedItem(
                                 } else {
                                     Text(
                                         (author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
-                                        color = Color(0xFF555555),
+                                        color = Color(0xFFF7F4FA),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -891,20 +891,20 @@ private fun VideoFeedItem(
                                             ?: comment.userId.take(8),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF777777)
+                                        color = Color(0xFFB8A9C9)
                                     )
                                     Spacer(Modifier.width(7.dp))
                                     Text(
                                         comment.createdAt.toCommentAge(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFAAAAAA)
+                                        color = Color(0xFF8E879B)
                                     )
                                 }
                                 Text(
                                     comment.body,
                                     style = if (comment.parentId == null) MaterialTheme.typography.bodyMedium
                                         else MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF161823)
+                                    color = Color(0xFFF7F4FA)
                                 )
                                 TextButton(
                                     onClick = {
@@ -913,7 +913,7 @@ private fun VideoFeedItem(
                                     },
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
                                 ) {
-                                    Text("Reply", color = Color(0xFF777777), style = MaterialTheme.typography.labelSmall)
+                                    Text("Reply", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -930,7 +930,7 @@ private fun VideoFeedItem(
                             Text(
                                 "Replying to " + (commentAuthors[target.userId]?.username?.let { "@$it" } ?: target.userId.take(8)),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF777777)
+                                color = Color(0xFFB8A9C9)
                             )
                             TextButton(onClick = { replyToComment = null }) { Text("Cancel") }
                         }
@@ -942,7 +942,7 @@ private fun VideoFeedItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFE8E8E8)),
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(SephLoopColors.ElevatedSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!commentingProfile?.avatarUrl.isNullOrBlank()) {
@@ -955,7 +955,7 @@ private fun VideoFeedItem(
                         } else {
                             Text(
                                 (commentingProfile?.username?.firstOrNull() ?: 'U').uppercase(),
-                                color = Color(0xFF555555),
+                                color = Color(0xFFF7F4FA),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -968,12 +968,12 @@ private fun VideoFeedItem(
                         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color(0xFF161823),
                             unfocusedTextColor = Color(0xFF161823),
-                            focusedBorderColor = Color(0xFFE5E5E5),
-                            unfocusedBorderColor = Color(0xFFE5E5E5),
-                            focusedContainerColor = Color(0xFFF4F4F4),
-                            unfocusedContainerColor = Color(0xFFF4F4F4),
-                            focusedLabelColor = Color(0xFF777777),
-                            unfocusedLabelColor = Color(0xFF777777)
+                            focusedBorderColor = SephLoopColors.Border,
+                            unfocusedBorderColor = SephLoopColors.Border,
+                            focusedContainerColor = SephLoopColors.ElevatedSurface,
+                            unfocusedContainerColor = SephLoopColors.ElevatedSurface,
+                            focusedLabelColor = SephLoopColors.OnMediaMuted,
+                            unfocusedLabelColor = SephLoopColors.OnMediaMuted
                         ),
                         placeholder = { Text(if (currentUserId == null) "Sign in to comment" else "Add a comment…") },
                         trailingIcon = {
@@ -1022,10 +1022,10 @@ private fun VideoFeedItem(
         ModalBottomSheet(
             onDismissRequest = { showShareSheet = false },
             containerColor = Color.White,
-            contentColor = Color(0xFF161823),
+            contentColor = Color(0xFFF7F4FA),
             dragHandle = {
                 androidx.compose.material3.BottomSheetDefaults.DragHandle(
-                    color = Color(0xFFD8D8D8),
+                    color = SephLoopColors.Border,
                     width = 36.dp,
                     height = 4.dp
                 )
@@ -1035,7 +1035,7 @@ private fun VideoFeedItem(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF161823))
+                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFFF7F4FA))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1052,7 +1052,7 @@ private fun VideoFeedItem(
                         }) {
                             Icon(Icons.Outlined.Share, "Share", tint = Color(0xFF161823), modifier = Modifier.size(28.dp))
                         }
-                        Text("Share", color = Color(0xFF161823), style = MaterialTheme.typography.labelSmall)
+                        Text("Share", color = Color(0xFFF7F4FA), style = MaterialTheme.typography.labelSmall)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(onClick = {
@@ -1068,7 +1068,7 @@ private fun VideoFeedItem(
                         }) {
                             Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else Color(0xFF161823), modifier = Modifier.size(28.dp))
                         }
-                        Text(if (reposted) "Reposted" else "Repost", color = Color(0xFF161823), style = MaterialTheme.typography.labelSmall)
+                        Text(if (reposted) "Reposted" else "Repost", color = Color(0xFFF7F4FA), style = MaterialTheme.typography.labelSmall)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(enabled = !downloadBusy, onClick = {
@@ -1112,7 +1112,7 @@ private fun VideoFeedItem(
                             if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
                             else Icon(Icons.Outlined.Download, "Download", tint = Color(0xFF161823), modifier = Modifier.size(28.dp))
                         }
-                        Text("Download", color = Color(0xFF161823), style = MaterialTheme.typography.labelSmall)
+                        Text("Download", color = Color(0xFFF7F4FA), style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Spacer(Modifier.height(18.dp))
