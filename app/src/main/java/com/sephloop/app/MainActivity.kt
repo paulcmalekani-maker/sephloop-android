@@ -99,9 +99,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFFB65CFF),
+                    primary = Color(0xFFFE2C55),
                     onPrimary = Color.White,
-                    secondary = Color(0xFFFF4D8D),
+                    secondary = Color(0xFF25F4EE),
                     background = Color(0xFF080A09),
                     surface = Color(0xFF111411),
                     onSurface = Color(0xFFF5F5F5),
@@ -405,20 +405,20 @@ private fun HomeShell(
     Scaffold(
         bottomBar = {
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
-                color = Color(0xFF111411),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF252A26)),
-                shadowElevation = 8.dp
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.Black,
+                shadowElevation = 12.dp
             ) {
-                NavigationBar(
-                    containerColor = Color(0xFF111411),
-                    contentColor = Color(0xFFF5F5F5),
-                    tonalElevation = 0.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     AppDestination.entries.forEach { item ->
+                        val selected = destination == item
                         val icon = when (item) {
                             AppDestination.HOME -> Icons.Outlined.Home
                             AppDestination.DISCOVER -> Icons.Outlined.Explore
@@ -426,57 +426,60 @@ private fun HomeShell(
                             AppDestination.INBOX -> Icons.Outlined.Inbox
                             AppDestination.PROFILE -> Icons.Outlined.PersonOutline
                         }
-                        NavigationBarItem(
-                            selected = destination == item,
-                            onClick = {
-                                if (item == AppDestination.CREATE && !isAuthenticated) {
-                                    destination = AppDestination.CREATE
-                                    requestSignUp()
-                                } else if (item == AppDestination.INBOX && !isAuthenticated) {
-                                    destination = AppDestination.INBOX
-                                    requestSignIn()
-                                } else {
-                                    destination = item
-                                }
-                            },
-                            icon = {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clickable {
+                                    if (item == AppDestination.CREATE && !isAuthenticated) {
+                                        destination = AppDestination.CREATE
+                                        requestSignUp()
+                                    } else if (item == AppDestination.INBOX && !isAuthenticated) {
+                                        destination = AppDestination.INBOX
+                                        requestSignIn()
+                                    } else {
+                                        destination = item
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
                                 if (item == AppDestination.CREATE) {
-                                    Surface(
-                                        shape = androidx.compose.foundation.shape.CircleShape,
-                                        color = Color(0xFFB65CFF),
-                                        modifier = Modifier.size(38.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 42.dp, height = 27.dp)
+                                            .background(
+                                                Color.White,
+                                                androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = item.label,
-                                                tint = Color.White
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = item.label,
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(22.dp)
+                                        )
                                     }
                                 } else {
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = item.label,
-                                        tint = if (destination == item) Color(0xFFB65CFF) else Color(0xFF9A9F9B)
+                                        tint = if (selected) Color.White else Color(0xFF9B9B9B),
+                                        modifier = Modifier.size(23.dp)
                                     )
                                 }
-                            },
-                            label = {
                                 Text(
                                     text = item.label,
-                                    color = if (destination == item) Color(0xFFB65CFF) else Color(0xFF9A9F9B),
-                                    style = MaterialTheme.typography.labelSmall
+                                    color = if (selected) Color.White else Color(0xFF9B9B9B),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
-                            },
-                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFFB65CFF),
-                                selectedTextColor = Color(0xFFB65CFF),
-                                unselectedIconColor = Color(0xFF9A9F9B),
-                                unselectedTextColor = Color(0xFF9A9F9B),
-                                indicatorColor = Color(0xFF28202F)
-                            )
-                        )
+                            }
+                        }
                     }
                 }
             }
