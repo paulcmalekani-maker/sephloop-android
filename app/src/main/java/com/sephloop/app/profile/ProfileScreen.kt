@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -77,6 +78,7 @@ import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
@@ -144,6 +146,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     var videoToAddToPlaylist by remember { mutableStateOf<Video?>(null) }
     var deletingVideo by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
+    var refreshingVideoSection by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -634,6 +637,33 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                 CreatorTab.LIKED -> "Posts you like will appear here."
                                 CreatorTab.SAVED -> "Posts you save will appear here."
                             }, color = ProfileMuted)
+                            TextButton(
+                                enabled = !refreshingVideoSection,
+                                onClick = {
+                                    refreshingVideoSection = true
+                                    scope.launch {
+                                        try {
+                                            when (selectedTab) {
+                                                CreatorTab.VIDEOS -> withContext(Dispatchers.IO) { creatorRepo.loadVideos(userId) }.also {
+                                                    videos = it
+                                                    OfflineCache.saveProfileVideos(userId, it)
+                                                }
+                                                CreatorTab.REPOSTS -> reposts = withContext(Dispatchers.IO) { creatorRepo.loadReposted(userId) }
+                                                CreatorTab.LIKED -> likedVideos = withContext(Dispatchers.IO) { creatorRepo.loadLiked(userId) }
+                                                CreatorTab.SAVED -> savedVideos = withContext(Dispatchers.IO) { creatorRepo.loadSavedVideos() }
+                                            }
+                                        } catch (_: Exception) {
+                                            notice = "This section is unavailable right now. Try again."
+                                        } finally {
+                                            refreshingVideoSection = false
+                                        }
+                                    }
+                                }
+                            ) {
+                                if (refreshingVideoSection) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                else Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(" Retry")
+                            }
                         }
                     }
                 } else {
