@@ -4,7 +4,6 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
 } from "npm:@aws-sdk/client-s3@3.850.0";
-import type { HeadObjectCommandOutput } from "npm:@aws-sdk/client-s3@3.850.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.850.0";
 import {
   deleteAllStorageObjectVersions,
