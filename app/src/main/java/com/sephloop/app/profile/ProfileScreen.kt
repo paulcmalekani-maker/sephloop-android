@@ -338,12 +338,6 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                 style = MaterialTheme.typography.headlineLarge
                             )
                         }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).size(27.dp).clip(CircleShape)
-                                .background(ProfileAccent),
-                            contentAlignment = Alignment.Center
-                        ) {
-                        }
                     }
                     Text(
                         displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
