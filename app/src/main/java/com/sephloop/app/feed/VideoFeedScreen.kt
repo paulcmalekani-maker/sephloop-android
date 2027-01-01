@@ -84,6 +84,7 @@ import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.data.VideoFeedPage
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.data.VideoDownloadRepository
@@ -826,6 +827,7 @@ private fun VideoFeedItem(
                     onValueChange = { commentText = it; commentError = null },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     label = { Text(if (currentUserId == null) "Sign in to add a comment" else "Add a comment…") },
+                    enabled = currentUserId != null,
                     minLines = 1,
                     maxLines = 3
                 )
@@ -869,7 +871,7 @@ private fun VideoFeedItem(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Post")
+                            Text(if (currentUserId == null) "Sign in" else "Post")
                         }
                     }
                 }
