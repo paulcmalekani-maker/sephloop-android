@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoComment
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.OfflineActionQueue
+import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,6 +93,7 @@ fun CommentSectionSheet(
 ) {
     val repository = remember { VideoInteractionRepository() }
     val scope = rememberCoroutineScope()
+    val networkOnline by NetworkStatus.online.collectAsState()
     var comments by remember(video.id) { mutableStateOf<List<VideoComment>>(emptyList()) }
     var authors by remember(video.id) { mutableStateOf<Map<String, Profile>>(emptyMap()) }
     var likedCommentIds by remember(video.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -108,7 +111,7 @@ fun CommentSectionSheet(
     var commentToReport by remember(video.id) { mutableStateOf<VideoComment?>(null) }
     var reportReason by remember(video.id) { mutableStateOf("spam") }
 
-    LaunchedEffect(video.id, currentUserId, sortBy, reloadKey) {
+    LaunchedEffect(video.id, currentUserId, sortBy, reloadKey, networkOnline) {
         commentsLoading = true
         loadError = null
         try {
