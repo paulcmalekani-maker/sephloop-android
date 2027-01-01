@@ -176,55 +176,71 @@ class VideoInteractionRepository {
 
     suspend fun getLikedCommentIds(commentIds: List<String>, userId: String): Set<String> {
         if (commentIds.isEmpty()) return emptySet()
-
-        return SupabaseClientProvider.client
-            .from("comment_likes")
-            .select {
-                filter {
-                    eq("user_id", userId)
-                    isIn("comment_id", commentIds)
+        val remote = runCatching {
+            SupabaseClientProvider.client
+                .from("comment_likes")
+                .select {
+                    filter {
+                        eq("user_id", userId)
+                        isIn("comment_id", commentIds)
+                    }
+                    limit(commentIds.size.toLong())
                 }
-                limit(commentIds.size.toLong())
-            }
-            .decodeList<CommentLike>()
-            .map { it.commentId }
-            .toSet()
+                .decodeList<CommentLike>()
+                .map { it.commentId }
+                .toSet()
+        }.getOrElse {
+            return commentIds.filter {
+                OfflineCache.readInteraction("comment_like", userId, it) == true
+            }.toSet()
+        }
+        commentIds.forEach { OfflineCache.saveInteraction("comment_like", userId, it, it in remote) }
+        return remote
     }
 
     suspend fun toggleCommentLike(commentId: String, userId: String): Boolean {
-        val alreadyLiked = SupabaseClientProvider.client
-            .from("comment_likes")
-            .select {
-                filter {
-                    eq("comment_id", commentId)
-                    eq("user_id", userId)
-                }
-                limit(1)
-            }
-            .decodeList<JsonObject>()
-            .isNotEmpty()
-
-        return if (alreadyLiked) {
+        val current = runCatching {
             SupabaseClientProvider.client
                 .from("comment_likes")
-                .delete {
+                .select {
                     filter {
                         eq("comment_id", commentId)
                         eq("user_id", userId)
                     }
+                    limit(1)
                 }
-            false
-        } else {
-            SupabaseClientProvider.client
-                .from("comment_likes")
-                .insert(
+                .decodeList<JsonObject>()
+                .isNotEmpty()
+        }.getOrElse {
+            OfflineCache.readInteraction("comment_like", userId, commentId) ?: false
+        }
+        val desired = !current
+        OfflineCache.saveInteraction("comment_like", userId, commentId, desired)
+        try {
+            if (desired) {
+                SupabaseClientProvider.client.from("comment_likes").insert(
                     buildJsonObject {
                         put("comment_id", commentId)
                         put("user_id", userId)
                     }
                 )
-            true
+            } else {
+                SupabaseClientProvider.client.from("comment_likes").delete {
+                    filter {
+                        eq("comment_id", commentId)
+                        eq("user_id", userId)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            OfflineActionQueue.enqueue(
+                PendingOfflineAction(
+                    type = "comment_like", userId = userId,
+                    targetId = commentId, desired = desired
+                )
+            )
         }
+        return desired
     }
 
     suspend fun addComment(videoId: String, userId: String, content: String, parentId: String? = null) {
