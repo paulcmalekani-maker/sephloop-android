@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -70,6 +71,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -368,6 +370,24 @@ private fun HomeShell(
     onSignedOut: () -> Unit
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    val destinationHistory = remember { mutableStateListOf<AppDestination>() }
+    val navigateTo: (AppDestination) -> Unit = { next ->
+        if (next != destination) {
+            destinationHistory.add(destination)
+            destination = next
+        }
+    }
+    val returnToHome: () -> Unit = {
+        destinationHistory.clear()
+        destination = AppDestination.HOME
+    }
+    val navigateBack: () -> Unit = {
+        if (destinationHistory.isNotEmpty()) {
+            destination = destinationHistory.removeAt(destinationHistory.lastIndex)
+        } else if (destination != AppDestination.HOME) {
+            destination = AppDestination.HOME
+        }
+    }
     val systemUiView = LocalView.current
     val hostWindow = (systemUiView.context as? android.app.Activity)?.window
     SideEffect {
@@ -428,6 +448,7 @@ private fun HomeShell(
                     runCatching { PushTokenRepository.unregisterIfConfigured() }
                     SupabaseClientProvider.client.auth.signOut()
                     settingsOpen = false
+                    destinationHistory.clear()
                     destination = AppDestination.PROFILE
                     selectedCreator = null
                     onSignedOut()
@@ -437,6 +458,26 @@ private fun HomeShell(
                     signingOut = false
                 }
             }
+        }
+    }
+
+    BackHandler(
+        enabled = authOpen || liveOpen || settingsOpen || selectedCreator != null ||
+            destination != AppDestination.HOME || destinationHistory.isNotEmpty()
+    ) {
+        when {
+            authOpen -> {
+                authOpen = false
+                if (!isAuthenticated && destination == AppDestination.CREATE) returnToHome()
+            }
+            liveOpen -> {
+                liveOpen = false
+                pendingLiveId = null
+                onLiveDeepLinkConsumed()
+            }
+            settingsOpen -> settingsOpen = false
+            selectedCreator != null -> selectedCreator = null
+            else -> navigateBack()
         }
     }
 
@@ -450,7 +491,7 @@ private fun HomeShell(
             onCancel = {
                 authOpen = false
                 if (!isAuthenticated && destination == AppDestination.CREATE) {
-                    destination = AppDestination.HOME
+                    returnToHome()
                 }
             }
         )
@@ -500,7 +541,7 @@ private fun HomeShell(
                     showPostReview = false
                     selectedPostMedia = null
                     selectedCaption = ""
-                    destination = AppDestination.HOME
+                    returnToHome()
                 }
             )
         }
@@ -531,7 +572,7 @@ private fun HomeShell(
 
     if (destination == AppDestination.CREATE) {
         CreatePostEntryScreen(
-            onBack = { destination = AppDestination.HOME },
+            onBack = { navigateBack() },
             onRecordVideo = { showCameraStudio = true },
             onMediaSelected = { media ->
                 selectedPostMedia = media
@@ -573,13 +614,13 @@ private fun HomeShell(
                                 .fillMaxSize()
                                 .clickable {
                                     if (item == AppDestination.CREATE && !isAuthenticated) {
-                                        destination = AppDestination.CREATE
+                                        navigateTo(AppDestination.CREATE)
                                         requestSignUp()
                                     } else if (item == AppDestination.INBOX && !isAuthenticated) {
-                                        destination = AppDestination.INBOX
+                                        navigateTo(AppDestination.INBOX)
                                         requestSignIn()
                                     } else {
-                                        destination = item
+                                        navigateTo(item)
                                     }
                                 },
                             contentAlignment = Alignment.Center
@@ -645,7 +686,7 @@ private fun HomeShell(
                 onUseSound = {
                     if (!isAuthenticated) requestSignIn()
                 },
-                onOpenDiscover = { destination = AppDestination.DISCOVER },
+                onOpenDiscover = { navigateTo(AppDestination.DISCOVER) },
                 onOpenLive = { liveOpen = true }
             )
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
