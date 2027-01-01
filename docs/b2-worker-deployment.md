@@ -1,71 +1,65 @@
-# Backblaze B2 and worker deployment
+# Backblaze B2 and video worker
 
-SephLoop stores source uploads and processed media in a **private** Backblaze B2
-bucket. The Android application never receives B2 credentials.
+SephLoop stores private video files in Backblaze B2. The Android app never
+receives B2 keys. It receives short-lived upload and download links from
+Supabase.
 
-## B2 bucket and application key
+## Backblaze setup
 
-1. Create a dedicated private bucket for SephLoop media.
-2. Create an S3-compatible application key restricted to that bucket.
-3. Give the key only the read/write capabilities needed for object upload,
-   download, and verification. Do not use the account master key.
-4. Copy the bucket's S3 endpoint region and application-key values into a
-   trusted secret manager. The endpoint format is
-   `https://s3.<region>.backblazeb2.com`.
-5. Keep the bucket private. Access is granted through short-lived signed URLs.
+1. Use a private bucket for SephLoop videos.
+2. Create an application key limited to that bucket.
+3. Give it the read, write, list and delete access needed by the worker.
+4. Keep the bucket private.
+5. Never put B2 keys in Android code or GitHub.
 
-## Supabase Edge Function secrets
+## One production worker
 
-Set these production secrets in Supabase Dashboard → Edge Functions → Secrets:
+SephLoop uses one production video worker: sephloop-video-worker on Render.
 
-- `B2_ENDPOINT`
-- `B2_REGION`
-- `B2_BUCKET`
-- `B2_KEY_ID`
-- `B2_APPLICATION_KEY`
+The worker is built from worker/Dockerfile. The Render setup is in render.yaml.
+It watches the main branch and deploys new worker code automatically.
 
-The deployed `video-upload` and `video-feed` functions read these values
-server-side. Do not add them to `local.properties`, Android BuildConfig, or Git.
+Do not start a second worker with Docker Compose or on a personal computer while
+the Render worker is running. The old root docker-compose.yml route has been
+removed.
 
-## Persistent worker host
+## Render secrets
 
-The worker is a continuously running process, not a request/response web
-service. Deploy the repository's `worker/Dockerfile` as a persistent Docker
-worker on a host that supports long-running containers and restart-on-failure.
+Open the sephloop-video-worker service in Render and set these values in its
+environment settings:
 
-Required worker environment values:
+- SUPABASE_URL
+- SUPABASE_SERVICE_ROLE_KEY
+- B2_ENDPOINT
+- B2_REGION
+- B2_BUCKET
+- B2_KEY_ID
+- B2_APPLICATION_KEY
 
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `B2_ENDPOINT`
-- `B2_REGION`
-- `B2_BUCKET`
-- `B2_KEY_ID`
-- `B2_APPLICATION_KEY`
+Optional:
 
-Optional: `POLL_INTERVAL_MS` (defaults to 5000).
+- POLL_INTERVAL_MS (default: 5000)
+- WATERMARK_FONT_PATH (only needed if the normal font location is different)
 
-The worker resolves the watermark font automatically: DejaVu Sans Bold in the
-Linux container, or Arial Bold on a direct Windows host. Set the optional
-`WATERMARK_FONT_PATH` only if the font is installed at a different location.
+Never commit these values or send them in chat.
 
-The root `docker-compose.yml` defines a restartable worker service. To run it
-on a Docker host:
+## Check that it is working
 
-1. Copy `worker/.env.example` to `worker/.env`.
-2. Replace every placeholder with real values.
-3. Keep `worker/.env` private; it is ignored by Git.
-4. Run `docker compose up -d --build`.
-5. Inspect logs with `docker compose logs -f sephloop-video-worker`.
+1. In Render, check that sephloop-video-worker is Live.
+2. Open its logs. It should say that the SephLoop video worker has started.
+3. Upload a test video from the app.
+4. In Supabase, check that its processing job moves from pending to
+   processing, then completed.
+5. Check that the video becomes published and has a ready download asset.
 
-Never commit the populated `.env` file or paste private keys into source code.
-The GitHub Actions build compiles the Android app and worker but does not deploy
-a persistent worker or inject production secrets.
+If a job stays pending, the worker is not claiming jobs. Check the Render
+service state, its secrets and its logs before testing another upload.
 
-## Current deployment boundary
+## Security
 
-The Supabase processing schema and authenticated signing functions are already
-deployed. The worker container definition is committed. The production B2
-bucket credentials and worker-host account must be supplied/configured by the
-project owner before real media can be uploaded, transcoded, and played end to
-end. No credentials are stored in this repository.
+The Supabase service-role key and B2 application key belong only in Render's
+secret settings. They must never be placed in the Android app, public Edge
+Functions, GitHub source or the Cloudflare Worker.
+
+Cloudflare's separate sephloop-api Worker is not part of video upload,
+storage, processing or download.
