@@ -162,7 +162,13 @@ fun VideoFeedScreen(
         publicMediaDataSourceFactory = withContext(Dispatchers.IO) {
             runCatching { VideoMediaCache.dataSourceFactory(context) }
                 .getOrElse {
-                    DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
+                    DefaultDataSource.Factory(
+                        context,
+                        DefaultHttpDataSource.Factory()
+                            .setConnectTimeoutMs(15_000)
+                            .setReadTimeoutMs(30_000)
+                            .setAllowCrossProtocolRedirects(false)
+                    )
                 }
         }
     }
@@ -465,7 +471,13 @@ private fun VideoFeedItem(
             publicMediaDataSourceFactory?.let { DefaultMediaSourceFactory(it) }
         } else {
             DefaultMediaSourceFactory(
-                DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory())
+                DefaultDataSource.Factory(
+                        context,
+                        DefaultHttpDataSource.Factory()
+                            .setConnectTimeoutMs(15_000)
+                            .setReadTimeoutMs(30_000)
+                            .setAllowCrossProtocolRedirects(false)
+                    )
             )
         }
         if (!active || video.mediaType != "video" || mediaSourceFactory == null) {
