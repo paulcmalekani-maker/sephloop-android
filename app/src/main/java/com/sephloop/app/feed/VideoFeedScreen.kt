@@ -403,8 +403,10 @@ private fun VideoFeedItem(
         }
     }
 
-    val player = remember(video.id, playbackUrl, video.mediaType) {
-        if (video.mediaType != "video") null else playbackUrl?.let {
+    // Only the visible feed item owns a player. Pager neighbours must not
+    // create ExoPlayers or start preparing network video streams in advance.
+    val player = remember(video.id, playbackUrl, video.mediaType, active) {
+        if (!active || video.mediaType != "video") null else playbackUrl?.let {
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(it))
                 repeatMode = Player.REPEAT_MODE_ONE
