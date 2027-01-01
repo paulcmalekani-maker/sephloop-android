@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                     onPrimary = Color.White,
                     secondary = SephLoopColors.Secondary,
                     background = SephLoopColors.Black,
-                    surface = SephLoopColors.DarkSurface,
+                    surface = SephLoopColors.SurfaceBlue,
                     onSurface = Color(0xFFF5F5F5),
                     onBackground = Color(0xFFF5F5F5)
                 )
