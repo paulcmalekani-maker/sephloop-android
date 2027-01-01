@@ -966,9 +966,13 @@ private fun UploadReviewScreen(
                                     onPublished()
                                     return@launch
                                 }
-                                "failed" -> throw IllegalStateException(
-                                    current.processingError ?: "SephLoop could not prepare this video."
-                                )
+                                "failed" -> {
+                                    repository.deleteVideo(existingTicket.videoId)
+                                    pendingTicket = null
+                                    throw IllegalStateException(
+                                        current.processingError ?: "SephLoop could not prepare this video. Please publish it again."
+                                    )
+                                }
                                 else -> if (current.uploadComplete) {
                                     processing = true
                                     uploadProgress = 1f
@@ -980,9 +984,13 @@ private fun UploadReviewScreen(
                                                 onPublished()
                                                 return@launch
                                             }
-                                            "failed" -> throw IllegalStateException(
-                                                status.processingError ?: "SephLoop could not prepare this video."
-                                            )
+                                            "failed" -> {
+                                                repository.deleteVideo(existingTicket.videoId)
+                                                pendingTicket = null
+                                                throw IllegalStateException(
+                                                    status.processingError ?: "SephLoop could not prepare this video. Please publish it again."
+                                                )
+                                            }
                                         }
                                         kotlinx.coroutines.delay(3000)
                                     }
