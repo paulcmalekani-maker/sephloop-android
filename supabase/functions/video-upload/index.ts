@@ -243,6 +243,76 @@ Deno.serve(async (request) => {
       }
     }
 
+    if (action === "refresh_upload") {
+      const videoId = String(body.video_id ?? "");
+      if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
+      const { data: video, error: videoError } = await supabase
+        .from("videos")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,thumbnail_storage_key,mime_type,upload_completed_at,status")
+        .eq("id", videoId)
+        .eq("user_id", userData.user.id)
+        .maybeSingle();
+      if (videoError || !video) return json(404, { error: "video_not_found" });
+      if (video.status === "published" && video.upload_completed_at) {
+        return json(200, { video_id: videoId, status: "published", already_completed: true });
+      }
+      if (video.status !== "processing" || video.upload_completed_at ||
+          !video.storage_account_id || !video.storage_reservation_id || !video.thumbnail_storage_key) {
+        return json(409, { error: "upload_not_resumable" });
+      }
+      const { data: reservation, error: reservationError } = await admin
+        .from("storage_reservations")
+        .select("status")
+        .eq("id", video.storage_reservation_id)
+        .maybeSingle();
+      if (reservationError || reservation?.status !== "reserved") {
+        return json(410, { error: "upload_reservation_expired" });
+      }
+      const { data: asset, error: assetError } = await admin
+        .from("video_download_assets")
+        .select("object_key,status")
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (assetError || !asset || asset.status !== "pending") {
+        return json(409, { error: "upload_assets_not_resumable" });
+      }
+      const storage = await getStorageConnection(admin, video.storage_account_id);
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const signPut = (key: string, contentType: string) => getSignedUrl(
+        storage.client,
+        new PutObjectCommand({ Bucket: storage.bucket, Key: key, ContentType: contentType }),
+        { expiresIn: 3600 },
+      );
+      const [uploadUrl, watermarkedUploadUrl, thumbnailUploadUrl] = await Promise.all([
+        signPut(video.storage_key, String(video.mime_type).toLowerCase()),
+        signPut(asset.object_key, "video/mp4"),
+        signPut(video.thumbnail_storage_key, "image/jpeg"),
+      ]);
+      const { error: reservationUpdateError } = await admin
+        .from("storage_reservations")
+        .update({ expires_at: expiresAt, updated_at: new Date().toISOString() })
+        .eq("id", video.storage_reservation_id)
+        .eq("status", "reserved");
+      if (reservationUpdateError) throw reservationUpdateError;
+      const { error: videoUpdateError } = await admin
+        .from("videos")
+        .update({ upload_expires_at: expiresAt })
+        .eq("id", videoId)
+        .eq("user_id", userData.user.id)
+        .eq("status", "processing")
+        .is("upload_completed_at", null);
+      if (videoUpdateError) throw videoUpdateError;
+      return json(200, {
+        video_id: videoId,
+        status: "processing",
+        upload_url: uploadUrl,
+        watermarked_upload_url: watermarkedUploadUrl,
+        thumbnail_upload_url: thumbnailUploadUrl,
+        expires_in: 3600,
+        upload_expires_at: expiresAt,
+      });
+    }
+
     if (action === "complete_upload") {
       const videoId = String(body.video_id ?? "");
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
