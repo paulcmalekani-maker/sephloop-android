@@ -118,6 +118,8 @@ import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.data.B2DownloadClient
+import com.sephloop.app.data.DownloadHttpException
+import com.sephloop.app.data.PermanentDownloadException
 import com.sephloop.app.profile.CreatorProfileRepository
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
@@ -484,65 +486,104 @@ private fun VideoFeedItem(
             try {
                 val repository = VideoDownloadRepository()
                 var downloadUrl: String? = null
-                for (attempt in 0 until 120) {
+                var waitBeforeRetryMs = 1_500L
+                for (attempt in 0 until 8) {
                     downloadUrl = withContext(Dispatchers.IO) {
                         repository.getDownloadUrl(video.id)
                     }
                     if (downloadUrl != null) break
-                    delay(3000)
+                    if (attempt < 7) {
+                        delay(waitBeforeRetryMs)
+                        waitBeforeRetryMs = (waitBeforeRetryMs * 2).coerceAtMost(15_000L)
+                    }
                 }
                 val readyUrl = downloadUrl
-                    ?: throw IllegalStateException("The original media download is not ready. Please try again.")
+                    ?: throw IllegalStateException("The original media is still being prepared. Please try again shortly.")
+
                 downloadStage = "saving"
-                withContext(Dispatchers.IO) {
-                    val resolver = context.contentResolver
-                    val isImage = video.mediaType == "image"
-                    val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
-                    val extension = when (mime) {
-                        "image/png" -> "png"
-                        "image/webp" -> "webp"
-                        "image/jpeg" -> "jpg"
-                        "video/quicktime" -> "mov"
-                        "video/webm" -> "webm"
-                        else -> "mp4"
+                val isImage = video.mediaType == "image"
+                val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
+                val extension = when (mime) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    "image/jpeg" -> "jpg"
+                    "video/quicktime" -> "mov"
+                    "video/webm" -> "webm"
+                    else -> "mp4"
+                }
+                val collection = if (isImage) MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+
+                var savedSuccessfully = false
+                var lastDownloadError: Exception? = null
+                for (attempt in 0 until 3) {
+                    val attemptUrl = if (attempt == 0) readyUrl else {
+                        withContext(Dispatchers.IO) {
+                            repository.getDownloadUrl(video.id)
+                        } ?: throw java.io.IOException("A fresh download link is not ready yet.")
                     }
-                    val collection = if (isImage) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                    val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, "SephLoop-" + video.id + "." + extension)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            put(MediaStore.MediaColumns.RELATIVE_PATH, if (isImage) "Pictures/SephLoop" else "Movies/SephLoop")
-                            put(MediaStore.MediaColumns.IS_PENDING, 1)
-                        }
-                    }
-                    val savedUri = resolver.insert(collection, values)
-                        ?: throw IllegalStateException("Unable to create a gallery media entry.")
                     try {
-                        val output = resolver.openOutputStream(savedUri, "w")
-                            ?: throw IllegalStateException("Unable to open the gallery video file.")
-                        output.use { destination ->
-                            B2DownloadClient().download(readyUrl, destination) { downloaded, total ->
-                                if (total > 0L) {
-                                    scope.launch(Dispatchers.Main) {
-                                        downloadProgress = (downloaded.toFloat() / total.toFloat())
-                                            .coerceIn(0f, 1f)
-                                    }
+                        withContext(Dispatchers.IO) {
+                            val resolver = context.contentResolver
+                            val values = ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, "SephLoop-" + video.id + "." + extension)
+                                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    put(MediaStore.MediaColumns.RELATIVE_PATH, if (isImage) "Pictures/SephLoop" else "Movies/SephLoop")
+                                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                                 }
                             }
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            val completed = ContentValues().apply {
-                                put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            val savedUri = resolver.insert(collection, values)
+                                ?: throw IllegalStateException("Unable to create a gallery media entry.")
+                            try {
+                                val output = resolver.openOutputStream(savedUri, "w")
+                                    ?: throw IllegalStateException("Unable to open the gallery media file.")
+                                output.use { destination ->
+                                    B2DownloadClient().download(
+                                        signedUrl = attemptUrl,
+                                        destination = destination,
+                                        expectedMimeType = mime
+                                    ) { downloaded, total ->
+                                        if (total > 0L) {
+                                            scope.launch(Dispatchers.Main) {
+                                                downloadProgress = (downloaded.toFloat() / total.toFloat())
+                                                    .coerceIn(0f, 1f)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    val completed = ContentValues().apply {
+                                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                                    }
+                                    val rowsUpdated = resolver.update(savedUri, completed, null, null)
+                                    if (rowsUpdated != 1) {
+                                        throw IllegalStateException("The media could not be saved to your gallery.")
+                                    }
+                                }
+                            } catch (exception: Exception) {
+                                resolver.delete(savedUri, null, null)
+                                throw exception
                             }
-                            val rowsUpdated = resolver.update(savedUri, completed, null, null)
-                            if (rowsUpdated != 1) {
-                                throw IllegalStateException("The video could not be saved to your gallery.")
-                            }
                         }
+                        savedSuccessfully = true
+                        break
                     } catch (exception: Exception) {
-                        resolver.delete(savedUri, null, null)
-                        throw exception
+                        if (exception is kotlinx.coroutines.CancellationException) throw exception
+                        lastDownloadError = exception
+                        val retryable = when (exception) {
+                            is PermanentDownloadException -> false
+                            is DownloadHttpException -> exception.retryable
+                            is java.io.IOException -> true
+                            else -> false
+                        }
+                        if (!retryable || attempt == 2) throw exception
+                        delay(1_000L * (1L shl attempt))
                     }
+                }
+                if (!savedSuccessfully) {
+                    throw lastDownloadError
+                        ?: java.io.IOException("The media could not be downloaded.")
                 }
                 downloadProgress = 1f
                 downloadStage = "saved"
