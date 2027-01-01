@@ -102,6 +102,10 @@ import com.sephloop.app.upload.SelectedPostMedia
 import com.sephloop.app.upload.asPostMedia
 import com.sephloop.app.upload.CreatePostEntryScreen
 import com.sephloop.app.upload.PostMediaReviewScreen
+import com.sephloop.app.upload.PostUploadWorker
+import androidx.work.WorkManager
+import androidx.work.WorkInfo
+import kotlinx.coroutines.flow.collect
 import com.sephloop.app.upload.CameraStudioScreen
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -584,6 +588,20 @@ private fun HomeShell(
     }
 
     val networkOnline by NetworkStatus.online.collectAsState()
+    var uploadActive by remember { mutableStateOf(false) }
+    var uploadProgress by remember { mutableStateOf(0f) }
+    LaunchedEffect(systemUiView.context) {
+        WorkManager.getInstance(systemUiView.context).getWorkInfosByTagFlow(PostUploadWorker.TAG).collect { infos ->
+            val active = infos.filter {
+                it.state == WorkInfo.State.ENQUEUED ||
+                    it.state == WorkInfo.State.RUNNING ||
+                    it.state == WorkInfo.State.BLOCKED
+            }
+            uploadActive = active.isNotEmpty()
+            uploadProgress = if (active.isEmpty()) 0f else
+                active.map { it.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0) / 100f }.average().toFloat()
+        }
+    }
     Scaffold(
         bottomBar = {
             Surface(
@@ -680,18 +698,36 @@ private fun HomeShell(
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (!networkOnline) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                    color = Color(0xFF17131F),
-                    contentColor = Color.White
-                ) {
-                    Text(
-                        "No network connection",
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                if (!networkOnline) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF17131F),
+                        contentColor = Color.White
+                    ) {
+                        Text(
+                            "No network connection",
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+                if (uploadActive) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF211633),
+                        contentColor = Color.White
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text("Uploading post…", style = MaterialTheme.typography.labelSmall)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { uploadProgress },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                color = com.sephloop.app.ui.SephLoopColors.Primary
+                            )
+                        }
+                    }
                 }
             }
         when (destination) {
