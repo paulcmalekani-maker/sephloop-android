@@ -33,6 +33,11 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -338,7 +343,6 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                 .background(ProfileAccent),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.PersonAddAlt1, contentDescription = "Update profile photo", tint = Color.White, modifier = Modifier.size(15.dp))
                         }
                     }
                     Text(
@@ -548,7 +552,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                     }
                 }
-                Divider(color = Color(0xFF292D2A), modifier = Modifier.padding(top = 10.dp))
+                Divider(color = Color(0xFFEAEAEA), modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
                     CreatorTab.entries.forEach { tab ->
@@ -600,14 +604,23 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Outlined.VideoLibrary, null, tint = ProfileMuted)
                                     }
-                                    Text("▶ ${video.viewCount}", color = Color.White,
-                                        modifier = Modifier.align(Alignment.BottomStart)
+                                    Row(
+                                        Modifier.align(Alignment.BottomStart)
                                             .background(Color.Black.copy(alpha = .6f))
                                             .padding(horizontal = 6.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelSmall)
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                        Text(video.viewCount.toString(), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    }
                                     if (selectedTab == CreatorTab.VIDEOS) {
-                                        TextButton(onClick = { videoToAddToPlaylist = video }, modifier = Modifier.align(Alignment.TopStart)) { Text("+", color = Color.White) }
-                                        TextButton(onClick = { pendingDeletion = video }, modifier = Modifier.align(Alignment.TopEnd)) { Text("⋮", color = Color.White) }
+                                        IconButton(onClick = { videoToAddToPlaylist = video }, modifier = Modifier.align(Alignment.TopStart)) {
+                                            Icon(Icons.Outlined.Add, contentDescription = "Add to playlist", tint = Color.White)
+                                        }
+                                        IconButton(onClick = { pendingDeletion = video }, modifier = Modifier.align(Alignment.TopEnd)) {
+                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Video options", tint = Color.White)
+                                        }
                                     }
                                 }
                             }
