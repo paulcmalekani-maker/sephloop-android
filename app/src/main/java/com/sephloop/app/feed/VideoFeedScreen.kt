@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -1067,7 +1068,7 @@ private fun VideoFeedItem(
                     if (currentUserId != creator.id && (showFollowButton || followingCreator)) {
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp * followScale)
-                                .graphicsLayer { translationZ = 8.dp.toPx() }
+                                .shadow(8.dp, CircleShape)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
                                 .clip(CircleShape)
                                 .then(if (followingCreator) Modifier.background(SephLoopColors.SephWhite) else Modifier.background(SephLoopColors.SephGradient))
