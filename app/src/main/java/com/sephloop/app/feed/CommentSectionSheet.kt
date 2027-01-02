@@ -160,7 +160,7 @@ fun CommentSectionSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = SephLoopColors.DarkSurface,
-        contentColor = SephLoopColors.OnMedia,
+        contentColor = SephLoopColors.SephWhite,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 color = SephLoopColors.Border,
@@ -184,11 +184,11 @@ fun CommentSectionSheet(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = SephLoopColors.OnMedia,
+                    color = SephLoopColors.SephWhite,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close comments", tint = SephLoopColors.OnMedia)
+                    Icon(Icons.Outlined.Close, contentDescription = "Close comments", tint = SephLoopColors.SephWhite)
                 }
             }
 
@@ -221,7 +221,7 @@ fun CommentSectionSheet(
                 if (!commentsLoading && comments.isEmpty() && loadError == null) {
                     Text(
                         "Be the first to comment.",
-                        color = SephLoopColors.OnMediaMuted,
+                        color = SephLoopColors.SephGrey,
                         modifier = Modifier.padding(vertical = 24.dp)
                     )
                 }
@@ -231,7 +231,7 @@ fun CommentSectionSheet(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(loadError ?: "Unable to load comments.", color = SephLoopColors.OnMediaMuted)
+                        Text(loadError ?: "Unable to load comments.", color = SephLoopColors.SephGrey)
                         TextButton(onClick = { reloadKey++ }) {
                             Text("Try again", color = SephLoopColors.PrimarySoft)
                         }
@@ -435,7 +435,7 @@ fun CommentSectionSheet(
                         editingComment = null
                         commentText = ""
                     }) {
-                        Text("Cancel", color = SephLoopColors.OnMediaMuted)
+                        Text("Cancel", color = SephLoopColors.SephGrey)
                     }
                 }
             }
@@ -461,7 +461,7 @@ fun CommentSectionSheet(
                     } else {
                         Text(
                             (currentProfile?.username?.firstOrNull() ?: 'U').uppercase(),
-                            color = SephLoopColors.OnMedia,
+                            color = SephLoopColors.SephWhite,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -477,8 +477,8 @@ fun CommentSectionSheet(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = SephLoopColors.OnMedia,
-                        unfocusedTextColor = SephLoopColors.OnMedia,
+                        focusedTextColor = SephLoopColors.SephWhite,
+                        unfocusedTextColor = SephLoopColors.SephWhite,
                         cursorColor = SephLoopColors.PrimarySoft,
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
@@ -578,14 +578,14 @@ fun CommentSectionSheet(
             title = {
                 Text(
                     if (target.userId == currentUserId) "Delete comment?" else "Remove comment?",
-                    color = SephLoopColors.OnMedia
+                    color = SephLoopColors.SephWhite
                 )
             },
             text = {
                 Text(
                     if (target.userId == currentUserId) "Your comment will be removed from the conversation."
                     else "This comment will be removed from your video.",
-                    color = SephLoopColors.OnMediaMuted
+                    color = SephLoopColors.SephGrey
                 )
             },
             confirmButton = {
@@ -620,7 +620,7 @@ fun CommentSectionSheet(
             },
             dismissButton = {
                 TextButton(onClick = { commentToDelete = null }) {
-                    Text("Cancel", color = SephLoopColors.OnMediaMuted)
+                    Text("Cancel", color = SephLoopColors.SephGrey)
                 }
             }
         )
@@ -630,10 +630,10 @@ fun CommentSectionSheet(
         AlertDialog(
             onDismissRequest = { commentToReport = null },
             containerColor = SephLoopColors.DarkSurface,
-            title = { Text("Report comment", color = SephLoopColors.OnMedia) },
+            title = { Text("Report comment", color = SephLoopColors.SephWhite) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Why are you reporting this comment?", color = SephLoopColors.OnMediaMuted)
+                    Text("Why are you reporting this comment?", color = SephLoopColors.SephGrey)
                     commentReportReasons.forEach { reason ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable { reportReason = reason.value },
@@ -643,7 +643,7 @@ fun CommentSectionSheet(
                                 selected = reportReason == reason.value,
                                 onClick = { reportReason = reason.value }
                             )
-                            Text(reason.label, color = SephLoopColors.OnMedia)
+                            Text(reason.label, color = SephLoopColors.SephWhite)
                         }
                     }
                 }
@@ -676,7 +676,7 @@ fun CommentSectionSheet(
             },
             dismissButton = {
                 TextButton(onClick = { commentToReport = null }) {
-                    Text("Cancel", color = SephLoopColors.OnMediaMuted)
+                    Text("Cancel", color = SephLoopColors.SephGrey)
                 }
             }
         )
@@ -716,14 +716,14 @@ private fun CommentRow(
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
                 Text((author?.username?.firstOrNull() ?: comment.userId.firstOrNull() ?: '?').uppercase(),
-                    color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
+                    color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(author?.username?.let { "@$it" } ?: author?.displayName?.takeIf { it.isNotBlank() } ?: comment.userId.take(8),
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                    color = SephLoopColors.OnMediaMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    color = SephLoopColors.SephGrey, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(7.dp))
                 Text(comment.createdAt.toCommentAge(), style = MaterialTheme.typography.labelSmall, color = SephLoopColors.LightMuted)
                 if (comment.pendingSync) {
@@ -740,21 +740,21 @@ private fun CommentRow(
             }
             Text(if (comment.isDeleted) "This comment was deleted" else comment.body,
                 style = if (isReply) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                color = if (comment.isDeleted) SephLoopColors.LightMuted else SephLoopColors.OnMedia)
+                color = if (comment.isDeleted) SephLoopColors.LightMuted else SephLoopColors.SephWhite)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!comment.isDeleted) {
                     TextButton(onClick = onReply, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                        Text("Reply", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
+                        Text("Reply", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
                     if (isOwnComment) {
                         TextButton(onClick = onEdit, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                            Text("Edit", color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall)
+                            Text("Edit", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Outlined.MoreVert, contentDescription = "Comment options",
-                                tint = SephLoopColors.OnMediaMuted, modifier = Modifier.size(17.dp))
+                                tint = SephLoopColors.SephGrey, modifier = Modifier.size(17.dp))
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             if (canPin) DropdownMenuItem(text = { Text(if (comment.isPinned) "Unpin comment" else "Pin comment") },
@@ -773,10 +773,10 @@ private fun CommentRow(
                 IconButton(onClick = onLike, modifier = Modifier.size(30.dp)) {
                     Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = if (liked) "Unlike comment" else "Like comment",
-                        tint = if (liked) SephLoopColors.Secondary else SephLoopColors.OnMediaMuted,
+                        tint = if (liked) SephLoopColors.Secondary else SephLoopColors.SephGrey,
                         modifier = Modifier.size(19.dp))
                 }
-                if (comment.likeCount > 0) Text(comment.likeCount.toString(), color = SephLoopColors.OnMediaMuted,
+                if (comment.likeCount > 0) Text(comment.likeCount.toString(), color = SephLoopColors.SephGrey,
                     style = MaterialTheme.typography.labelSmall)
             }
         }
