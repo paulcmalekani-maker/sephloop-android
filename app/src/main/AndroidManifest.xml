@@ -36,5 +36,6 @@
         <service android:name=".notifications.SephLoopMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
+        <receiver android:name=".notifications.RetryUploadReceiver" android:enabled="true" android:exported="false" />
     </application>
 </manifest>
