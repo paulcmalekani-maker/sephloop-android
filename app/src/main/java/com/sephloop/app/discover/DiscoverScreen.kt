@@ -32,14 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
-import com.sephloop.app.data.VideoPlaybackRepository
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -177,9 +170,21 @@ fun CreatorProfileScreen(
         }
     }
 
-    val canViewCreatorContent = !creatorIsPrivate ||
-        followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING ||
-        currentUserId == profile.id
+    val canViewCreatorContent = currentUserId == profile.id ||
+        (!loadingFollow && (
+            !creatorIsPrivate ||
+                followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING
+            )) ||
+        (!networkOnline && !creatorIsPrivate)
+
+    LaunchedEffect(canViewCreatorContent, profile.id) {
+        if (!canViewCreatorContent) {
+            // Close an already-open viewer immediately if approval is lost or
+            // the latest profile privacy setting blocks access.
+            selectedVideo = null
+            creatorReposts = emptyList()
+        }
+    }
     val publicTabs = if (canViewCreatorContent) listOf("Videos", "Reposts") else listOf("Videos")
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { publicTabs.size })
     val tabAccent = if (SephLoopColors.isZambezi) Color(0xFFEF7D00) else SephLoopColors.Primary
