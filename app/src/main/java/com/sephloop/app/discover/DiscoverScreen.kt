@@ -583,7 +583,7 @@ fun CreatorProfileScreen(
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
         ) {
             Box(
-                modifier = Modifier.padding(top = 12.dp).size(100.dp)
+                modifier = Modifier.padding(top = 12.dp).size(96.dp)
                     .background(gradient, CircleShape).padding(2.dp)
                     .background(SephLoopColors.BackgroundBrush, CircleShape).padding(2.dp)
                     .clip(CircleShape),
@@ -628,9 +628,9 @@ fun CreatorProfileScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                CreatorPublicStat(followerCount.toLong(), "Followers", mainText, muted)
-                Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
                 CreatorPublicStat(followingCount.toLong(), "Following", mainText, muted)
+                Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
+                CreatorPublicStat(followerCount.toLong(), "Followers", mainText, muted)
                 Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
                 CreatorPublicStat(creatorVideos.sumOf { it.likeCount }, "Likes", mainText, muted)
             }
