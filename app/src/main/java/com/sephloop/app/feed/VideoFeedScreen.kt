@@ -30,6 +30,9 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -108,6 +111,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -516,7 +520,7 @@ private fun VideoFeedItem(
     }
 
     var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
-    var liked by remember(video.id) { mutableStateOf(false) }
+    var liked by remember(video.id) { mutableStateOf(false) }\n    var likePopped by remember(video.id) { mutableStateOf(false) }\n    var savePopped by remember(video.id) { mutableStateOf(false) }
     var followingCreator by remember(video.id) { mutableStateOf(false) }
     var showFollowCheck by remember(video.id) { mutableStateOf(false) }
     var discPlaying by remember(video.id) { mutableStateOf(active) }
@@ -524,7 +528,7 @@ private fun VideoFeedItem(
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var reposted by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
-    var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
+    var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }\n    val likeScale by animateFloatAsState(if (likePopped) 1.18f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "like-pop")\n    val saveScale by animateFloatAsState(if (savePopped) 1.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "save-pop")\n    LaunchedEffect(likePopped) { if (likePopped) { delay(140L); likePopped = false } }\n    LaunchedEffect(savePopped) { if (savePopped) { delay(140L); savePopped = false } }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
     var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
@@ -1045,7 +1049,7 @@ private fun VideoFeedItem(
                         modifier = Modifier.size(37.dp)
                     )
                 }
-                Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
+                Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
@@ -1065,13 +1069,13 @@ private fun VideoFeedItem(
                     else {
                         actionBusy = true
                         scope.launch {
-                            try { bookmarked = repository.toggleBookmark(video.id, userId) }
+                            try { bookmarked = repository.toggleBookmark(video.id, userId); savePopped = true }
                             catch (_: Exception) { } finally { actionBusy = false }
                         }
                     }
                 }
             ) {
-                Icon(Icons.Filled.Bookmark, "Save", tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite, modifier = Modifier.size(32.dp))
+                Icon(Icons.Filled.Bookmark, "Save", tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite, modifier = Modifier.size(32.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale })
             }
             IconButton(
                 modifier = Modifier.size(46.dp),
