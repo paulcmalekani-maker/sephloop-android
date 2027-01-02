@@ -58,6 +58,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
@@ -728,7 +729,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Canvas(Modifier.size(14.dp)) {
+                                            Canvas(Modifier.size(14.dp).shadow(2.dp, CircleShape)) {
                                                 val triangle = Path().apply {
                                                     moveTo(size.width * 0.18f, size.height * 0.10f)
                                                     lineTo(size.width * 0.84f, size.height * 0.50f)
