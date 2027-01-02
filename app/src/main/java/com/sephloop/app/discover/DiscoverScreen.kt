@@ -500,8 +500,8 @@ fun CreatorProfileScreen(
             currentUserId = currentUserId,
             currentProfile = profile,
             onDismiss = { selectedVideo = null },
-            onDeleteVideo = { selectedVideo = null },
-            onAddToPlaylist = { selectedVideo = null }
+            onDeleteVideo = null,
+            onAddToPlaylist = null
         )
     }
 
