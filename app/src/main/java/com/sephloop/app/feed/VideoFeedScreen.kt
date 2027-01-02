@@ -188,6 +188,21 @@ fun VideoFeedScreen(
     var refreshKey by remember { mutableStateOf(0) }
     var postedBannerVisible by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val settingsPrefs = remember(context) {
+        context.getSharedPreferences("sephloop_settings", android.content.Context.MODE_PRIVATE)
+    }
+    var dataSaverEnabled by remember(settingsPrefs) {
+        mutableStateOf(settingsPrefs.getBoolean("data_saver", false))
+    }
+    DisposableEffect(settingsPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key == "data_saver") {
+                dataSaverEnabled = prefs.getBoolean("data_saver", false)
+            }
+        }
+        settingsPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settingsPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val networkOnline by NetworkStatus.online.collectAsState()
     val prefetchedPlaybackUrls = remember { mutableStateMapOf<String, String>() }
     var publicMediaDataSourceFactory by remember { mutableStateOf<DataSource.Factory?>(null) }
@@ -387,6 +402,7 @@ fun VideoFeedScreen(
                                 video = videos[page],
                                 active = pagerState.currentPage == page,
                                 prefetchedPlaybackUrl = prefetchedPlaybackUrls[videos[page].id],
+                                dataSaverEnabled = dataSaverEnabled,
                                 publicMediaDataSourceFactory = publicMediaDataSourceFactory,
                                 onCreatorSelected = onCreatorSelected,
                                 onOpenHashtag = onOpenHashtag,
@@ -535,6 +551,7 @@ private fun VideoFeedItem(
     video: Video,
     active: Boolean,
     prefetchedPlaybackUrl: String? = null,
+    dataSaverEnabled: Boolean = false,
     publicMediaDataSourceFactory: DataSource.Factory? = null,
     onCreatorSelected: (Profile) -> Unit,
     onOpenHashtag: (String) -> Unit,
@@ -545,7 +562,7 @@ private fun VideoFeedItem(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val repository = remember { VideoInteractionRepository() }
-    var playbackUrl by remember(video.id) { mutableStateOf(prefetchedPlaybackUrl ?: video.playbackUrl) }
+    var playbackUrl by remember(video.id) { mutableStateOf(if (dataSaverEnabled) null else prefetchedPlaybackUrl ?: video.playbackUrl) }
     var thumbnailUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl) }
     var playbackRefreshInProgress by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
@@ -558,7 +575,7 @@ private fun VideoFeedItem(
         scope.launch {
             try {
                 playbackUrl = withContext(Dispatchers.IO) {
-                    VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+                    VideoPlaybackRepository().refreshPlaybackUrl(video.id, dataSaverEnabled)
                 }
                 playbackError = null
             } catch (_: Exception) {
@@ -569,8 +586,8 @@ private fun VideoFeedItem(
         }
     }
 
-    LaunchedEffect(prefetchedPlaybackUrl) {
-        if (playbackUrl.isNullOrBlank() && !prefetchedPlaybackUrl.isNullOrBlank()) {
+    LaunchedEffect(prefetchedPlaybackUrl, dataSaverEnabled) {
+        if (!dataSaverEnabled && playbackUrl.isNullOrBlank() && !prefetchedPlaybackUrl.isNullOrBlank()) {
             playbackUrl = prefetchedPlaybackUrl
         }
     }
@@ -865,8 +882,10 @@ private fun VideoFeedItem(
         }
     }
 
-    LaunchedEffect(video.id, active) {
-        if (active && video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
+    LaunchedEffect(video.id, active, dataSaverEnabled) {
+        if (active && video.mediaType == "video") {
+            // Refresh signed URLs when the quality preference changes. The
+            // repository selects 360p for Data Saver and the normal rendition otherwise.
             refreshPlaybackUrl()
         }
     }
