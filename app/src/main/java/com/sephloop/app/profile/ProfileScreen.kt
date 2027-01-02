@@ -738,7 +738,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.95f), Offset(0f, 1.dp.toPx()), 3.dp.toPx())
+                                                    shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.95f), Offset(0f, 1f), 3f)
                                                 )
                                             )
                                         }
