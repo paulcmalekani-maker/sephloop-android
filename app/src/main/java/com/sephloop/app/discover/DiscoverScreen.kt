@@ -2,6 +2,16 @@ package com.sephloop.app.discover
 import io.github.jan.supabase.auth.auth
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
@@ -453,21 +463,24 @@ private fun TrendingVideoPreviewDialog(
 fun CreatorProfileScreen(
     profile: Profile,
     onBack: () -> Unit,
-    onRequireSignIn: () -> Unit
+    onRequireSignIn: () -> Unit,
+    onMessage: () -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
     var followStatus by remember(profile.id) { mutableStateOf(com.sephloop.app.data.FollowStatus.NONE) }
     var creatorIsPrivate by remember(profile.id) { mutableStateOf(profile.isPrivate) }
     var loadingFollow by remember(profile.id) { mutableStateOf(true) }
-    var followError by remember(profile.id) { mutableStateOf<String?>(null) }
     var creatorVideos by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
+    var creatorReposts by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
     var videosLoading by remember(profile.id) { mutableStateOf(true) }
-    var publicPlaylists by remember(profile.id) { mutableStateOf(emptyList<com.sephloop.app.profile.CreatorPlaylist>()) }
-    var publicHighlights by remember(profile.id) { mutableStateOf(emptyList<com.sephloop.app.profile.CreatorHighlight>()) }
     var followerCount by remember(profile.id) { mutableStateOf(0) }
     var followingCount by remember(profile.id) { mutableStateOf(0) }
+    var selectedVideo by remember { mutableStateOf<Video?>(null) }
+    var showQr by remember { mutableStateOf(false) }
+    var followError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(profile.id, networkOnline) {
         creatorVideos = OfflineCache.readProfileVideos(profile.id)
@@ -490,11 +503,12 @@ fun CreatorProfileScreen(
                     creatorVideos = it
                     OfflineCache.saveProfileVideos(profile.id, it)
                 }
-                val profileData = CreatorProfileRepository()
-                runCatching { profileData.loadPlaylists(profile.id, includePrivate = false) }.onSuccess { publicPlaylists = it }
-                runCatching { profileData.loadHighlights(profile.id) }.onSuccess { publicHighlights = it }
-                runCatching { profileData.loadPeople(profile.id, true).size }.onSuccess { followerCount = it }
-                runCatching { profileData.loadPeople(profile.id, false).size }.onSuccess { followingCount = it }
+                runCatching { CreatorProfileRepository().loadReposted(profile.id) }
+                    .onSuccess { creatorReposts = it }
+                runCatching { CreatorProfileRepository().loadPeople(profile.id, true).size }
+                    .onSuccess { followerCount = it }
+                runCatching { CreatorProfileRepository().loadPeople(profile.id, false).size }
+                    .onSuccess { followingCount = it }
             }
             if (userId != null && userId != profile.id) {
                 followStatus = runCatching { FollowRepository().getStatus(userId, profile.id) }
@@ -506,102 +520,129 @@ fun CreatorProfileScreen(
                     }
             }
         } catch (_: Exception) {
-            // Keep the profile and its saved videos visible if a section is unavailable.
+            // Keep cached public profile information visible if a section is unavailable.
         } finally {
             loadingFollow = false
             videosLoading = false
         }
     }
 
+    val canViewCreatorContent = !creatorIsPrivate ||
+        followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING ||
+        currentUserId == profile.id
+    val publicTabs = if (canViewCreatorContent) listOf("Videos", "Reposts") else listOf("Videos")
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { publicTabs.size })
+    val tabAccent = if (SephLoopColors.isZambezi) Color(0xFFEF7D00) else SephLoopColors.Primary
+    val muted = SephLoopColors.SephGrey
+    val mainText = SephLoopColors.SephWhite
+    val card = SephLoopColors.DarkSurface
+    val divider = SephLoopColors.Divider
+    val gradient = if (SephLoopColors.isZambezi) {
+        Brush.horizontalGradient(listOf(Color(0xFF0B8A3E), Color(0xFFF57C00)))
+    } else SephLoopColors.SephGradient
+
+    fun shareProfile() {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, "Check out @${profile.username} on SephLoop.")
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "Share profile"))
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 94.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Discover") }
-            Spacer(Modifier.weight(1f))
-            Text("CREATOR", color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelMedium)
+            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = mainText)
+            }
+            Text(
+                profile.displayName?.takeIf { it.isNotBlank() } ?: profile.username,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                color = mainText,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.width(32.dp))
         }
 
-        if (!profile.coverUrl.isNullOrBlank()) {
-            AsyncImage(model = profile.coverUrl, contentDescription = "Creator cover",
-                modifier = Modifier.fillMaxWidth().height(128.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
-                contentScale = ContentScale.Crop)
-        }
-        androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            color = SephLoopColors.DarkSurface
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(22.dp),
-                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Box(
+                modifier = Modifier.padding(top = 12.dp).size(100.dp)
+                    .background(gradient, CircleShape).padding(2.dp)
+                    .background(SephLoopColors.BackgroundBrush, CircleShape).padding(2.dp)
+                    .clip(CircleShape),
+                contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 val avatar = profile.avatarUrl?.takeIf { it.startsWith("https://") }
                 if (avatar != null) {
                     AsyncImage(
                         model = avatar,
                         contentDescription = "Creator profile photo",
-                        modifier = Modifier.size(104.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape),
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier.size(104.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(SephLoopColors.SephDarkSoft),
+                    Box(
+                        Modifier.fillMaxSize().clip(CircleShape).background(card),
                         contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
                         Text(
-                            (profile.displayName?.takeIf { it.isNotBlank() }
-                                ?: profile.username).take(1).uppercase(),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            (profile.displayName?.takeIf { it.isNotBlank() } ?: profile.username)
+                                .take(1).uppercase(),
+                            color = mainText,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                Text(
-                    profile.displayName?.takeIf { it.isNotBlank() } ?: "@${profile.username}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                )
-                Text("@${profile.username}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(followingCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Following", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(followerCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Followers", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(creatorVideos.sumOf { it.likeCount }.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Likes", style = MaterialTheme.typography.labelSmall)
-                    }
+            }
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text("@${profile.username}", color = mainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (profile.isVerified) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Verified,
+                        contentDescription = "Verified",
+                        tint = Color(0xFF2E9BFF),
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
-                profile.bio?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (creatorIsPrivate) {
-                    Text("Private account · approval required",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall)
-                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                CreatorPublicStat(followerCount.toLong(), "Followers", mainText, muted)
+                Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
+                CreatorPublicStat(followingCount.toLong(), "Following", mainText, muted)
+                Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
+                CreatorPublicStat(creatorVideos.sumOf { it.likeCount }, "Likes", mainText, muted)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
                 if (currentUserId != profile.id) {
+                    val following = followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING
+                    val requested = followStatus == com.sephloop.app.data.FollowStatus.REQUESTED
                     androidx.compose.material3.Button(
-                        enabled = !loadingFollow,
                         onClick = {
                             val userId = currentUserId
                             if (userId == null) {
@@ -617,7 +658,6 @@ fun CreatorProfileScreen(
                                     else com.sephloop.app.data.FollowStatus.FOLLOWING
                             }
                             followStatus = next
-                            loadingFollow = false
                             followError = null
                             OfflineCache.saveInteraction("follow", userId, profile.id, next != com.sephloop.app.data.FollowStatus.NONE)
                             val action = PendingOfflineAction(
@@ -637,122 +677,248 @@ fun CreatorProfileScreen(
                                             com.sephloop.app.data.FollowStatus.NONE ->
                                                 followStatus = FollowRepository().followOrRequest(userId, profile.id)
                                         }
-                                        if (followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING) {
-                                            runCatching { CreatorProfileRepository().loadVideos(profile.id) }
-                                                .onSuccess { creatorVideos = it; OfflineCache.saveProfileVideos(profile.id, it) }
-                                        }
-                                    } catch (_: Exception) {
+                                    } catch (e: Exception) {
+                                        followError = e.message ?: "Unable to update follow status."
                                         OfflineActionQueue.enqueue(action)
                                     }
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        enabled = !loadingFollow,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = if (following || requested) {
+                            ButtonDefaults.buttonColors(containerColor = card, contentColor = mainText)
+                        } else {
+                            ButtonDefaults.buttonColors(containerColor = tabAccent, contentColor = Color.White)
+                        },
+                        contentPadding = PaddingValues(0.dp)
                     ) {
-                        Text(
-                            if (loadingFollow) "Please wait…"
-                            else if (currentUserId == null) "Sign in to follow"
-                            else when (followStatus) {
-                                com.sephloop.app.data.FollowStatus.FOLLOWING -> "Following"
-                                com.sephloop.app.data.FollowStatus.REQUESTED -> "Requested · Cancel"
-                                com.sephloop.app.data.FollowStatus.NONE ->
-                                    if (creatorIsPrivate) "Request to follow" else "Follow creator"
+                        if (!following && !requested) {
+                            Box(Modifier.fillMaxSize().background(gradient), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Text(if (loadingFollow) "Please wait…" else if (creatorIsPrivate) "Request to follow" else "Follow",
+                                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             }
+                        } else {
+                            Text(if (requested) "Requested" else "Following", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (currentUserId == null) onRequireSignIn() else onMessage()
+                        },
+                        modifier = Modifier.size(46.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        border = BorderStroke(1.dp, divider)
+                    ) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Message", tint = mainText, modifier = Modifier.size(22.dp))
+                    }
+                } else {
+                    androidx.compose.material3.Button(
+                        onClick = shareProfile,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = tabAccent),
+                    ) { Text("Share profile", color = Color.White, fontWeight = FontWeight.Bold) }
+                }
+                OutlinedButton(
+                    onClick = ::shareProfile,
+                    modifier = Modifier.size(46.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    border = BorderStroke(1.dp, divider)
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share profile", tint = mainText, modifier = Modifier.size(22.dp))
+                }
+                OutlinedButton(
+                    onClick = { showQr = true },
+                    modifier = Modifier.size(46.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    border = BorderStroke(1.dp, divider)
+                ) {
+                    Icon(Icons.Outlined.QrCode2, contentDescription = "Profile QR code", tint = mainText, modifier = Modifier.size(22.dp))
+                }
+            }
+
+            profile.bio?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp, start = 8.dp, end = 8.dp),
+                    color = mainText,
+                    fontSize = 15.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            profile.profileLink?.takeIf { it.isNotBlank() }?.let { link ->
+                Row(
+                    modifier = Modifier.padding(top = 6.dp).clickable { shareProfile() },
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Profile link", tint = tabAccent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(link, color = tabAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+            followError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp)
+                .height(48.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            publicTabs.forEachIndexed { index, label ->
+                val selected = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxHeight().clickable {
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (index == 0) Icons.Outlined.GridOn else Icons.Outlined.Repeat,
+                        contentDescription = label,
+                        tint = if (selected) tabAccent else muted,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    if (selected) {
+                        Box(
+                            Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                                .width(44.dp).height(2.dp).background(gradient, RoundedCornerShape(2.dp))
                         )
                     }
                 }
             }
         }
+        HorizontalDivider(color = divider, thickness = 1.dp)
 
-        if (!creatorIsPrivate || followStatus == com.sephloop.app.data.FollowStatus.FOLLOWING || currentUserId == profile.id) {
-            if (publicHighlights.isNotEmpty()) {
-                Text("Story highlights", style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    publicHighlights.forEach { item ->
-                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            val cover = item.coverUrl ?: item.stories.firstOrNull()?.mediaUrl
-                            if (cover != null) AsyncImage(cover, item.title,
-                                Modifier.size(60.dp).clip(androidx.compose.foundation.shape.CircleShape),
-                                contentScale = ContentScale.Crop)
-                            Text(item.title, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            beyondViewportPageCount = 1
+        ) { page ->
+            val pageVideos = if (page == 0) creatorVideos else creatorReposts
+            when {
+                videosLoading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    CircularProgressIndicator(color = tabAccent)
                 }
-            }
-            if (publicPlaylists.isNotEmpty()) {
-                Text("Public playlists", style = MaterialTheme.typography.titleMedium)
-                publicPlaylists.forEach { playlist ->
-                    Text("▣  ${playlist.title} · ${playlist.videoCount} videos",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                pageVideos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text(if (page == 0) "No public videos yet." else "No public reposts yet.", color = muted)
                 }
-            }
-        }
-        followError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Posts", style = MaterialTheme.typography.titleLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("${creatorVideos.size} posts", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall)
-        }
-        when {
-            videosLoading -> androidx.compose.foundation.layout.Box(
-                modifier = Modifier.fillMaxWidth().height(150.dp),
-                contentAlignment = androidx.compose.ui.Alignment.Center
-            ) { androidx.compose.material3.CircularProgressIndicator() }
-            creatorVideos.isEmpty() -> androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = SephLoopColors.SephDark,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-            ) {
-                Text("No public posts yet.", modifier = Modifier.padding(20.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            else -> creatorVideos.take(12).forEach { video ->
-                androidx.compose.material3.Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(bottom = 94.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (!video.thumbnailUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = video.thumbnailUrl,
-                                contentDescription = if (video.mediaType == "image") "Creator photo" else "Creator video thumbnail",
-                                modifier = Modifier.width(92.dp).height(124.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            androidx.compose.foundation.layout.Box(
-                                modifier = Modifier.width(92.dp).height(124.dp)
-                                    .background(SephLoopColors.SephDarkSoft,
-                                        androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) { Icon(Icons.Outlined.PlayArrow, contentDescription = "Play video", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp)) }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                    items(pageVideos, key = { it.id }) { video ->
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(0.75f)
+                                .clip(RoundedCornerShape(2.dp))
+                                .clickable { selectedVideo = video }
                         ) {
-                            Text(video.caption?.takeIf { it.isNotBlank() } ?: if (video.mediaType == "image") "Photo" else "Video",
-                                style = MaterialTheme.typography.titleMedium)
-                            Text(if (video.mediaType == "image") "Photo post" else "${video.durationSeconds.toInt()} seconds",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall)
-                            Text("${video.viewCount} views",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelMedium)
+                            if (!video.thumbnailUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = video.thumbnailUrl,
+                                    contentDescription = "Creator video thumbnail",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize().background(card), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    Icon(Icons.Outlined.PlayArrow, contentDescription = "Play", tint = mainText, modifier = Modifier.size(30.dp))
+                                }
+                            }
+                            Row(
+                                Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 6.dp, bottom = 6.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(video.viewCount.toString(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    selectedVideo?.let { video ->
+        TrendingVideoPreviewDialog(
+            video = video,
+            onDismiss = { selectedVideo = null },
+            onCreatorSelected = { selectedVideo = null }
+        )
+    }
+
+    if (showQr) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showQr = false }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = card
+            ) {
+                Column(
+                    Modifier.padding(22.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("SephLoop profile QR", color = mainText, fontWeight = FontWeight.Bold)
+                    val qrBitmap = remember(profile.id) {
+                        runCatching {
+                            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+                                "sephloop://profile/${profile.id}",
+                                com.google.zxing.BarcodeFormat.QR_CODE,
+                                640, 640
+                            )
+                            android.graphics.Bitmap.createBitmap(640, 640, android.graphics.Bitmap.Config.RGB_565).also { bitmap ->
+                                for (x in 0 until 640) for (y in 0 until 640) {
+                                    bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                                }
+                            }
+                        }.getOrNull()
+                    }
+                    if (qrBitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "Profile QR code",
+                            modifier = Modifier.size(220.dp)
+                        )
+                    } else {
+                        Text("QR code unavailable.", color = muted)
+                    }
+                    Text("@${profile.username}", color = mainText)
+                    TextButton(onClick = { showQr = false }) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorPublicStat(
+    count: Long,
+    label: String,
+    mainText: Color,
+    muted: Color
+) {
+    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        Text(
+            when {
+                count < 10_000 -> count.toString()
+                count < 1_000_000 -> "${(count / 100.0).toInt() / 10.0}K"
+                else -> "${(count / 100_000.0).toInt() / 10.0}M"
+            },
+            color = mainText,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(label, color = muted, fontSize = 13.sp)
     }
 }
