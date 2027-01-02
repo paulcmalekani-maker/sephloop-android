@@ -579,14 +579,14 @@ fun InboxScreen(
                             else -> "sent you a LIVE update"
                         }
                         InboxSummaryRow("LIVE activity", liveText, Icons.Outlined.Notifications, SephLoopColors.SephPink,
-                            if (live.readAt == null) 1 else 0, live.createdAt.replace("T", " ").take(16),
+                            if (live.readAt == null) 1 else 0, inboxRelativeTime(live.createdAt),
                             onClick = { onOpenLive(live.streamId) })
                     }
                     items(notifications.filter { when (activityFilter) { "Followers" -> it.kind == "follow"; "Likes" -> it.kind == "like"; "Comments" -> it.kind == "comment"; "Replies" -> it.kind == "reply"; "LIVE" -> false; else -> true } }, key = { "activity-" + it.id }) { item ->
                         val actor = item.actorDisplayName?.takeIf { it.isNotBlank() } ?: item.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (item.kind) { "follow" -> "started following you"; "like" -> "liked your video"; "reply" -> "replied to your comment"; else -> "commented on your video" }
                         InboxSummaryRow(actor, action, if (item.kind == "follow") Icons.Outlined.PersonAddAlt1 else if (item.kind == "like") Icons.Outlined.Favorite else Icons.Outlined.ChatBubbleOutline,
-                            SephLoopColors.SephPink, if (item.readAt == null) 1 else 0, item.createdAt.replace("T", " ").take(16), onClick = {
+                            SephLoopColors.SephPink, if (item.readAt == null) 1 else 0, inboxRelativeTime(item.createdAt), onClick = {
                                 scope.launch { runCatching { notificationRepository.markRead(item.id) }.onSuccess {
                                     notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n }
                                     currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
@@ -599,7 +599,7 @@ fun InboxScreen(
                         val newest = follows.first()
                         InboxSummaryRow("New Followers",
                             (newest.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest.actorUsername?.let { "@$it" } ?: "Someone") + " started following you.",
-                            Icons.Outlined.PersonAddAlt1, Color(0xFF2E9BFF), unreadFollows, newest.createdAt.replace("T", " ").take(16),
+                            Icons.Outlined.PersonAddAlt1, Color(0xFF2E9BFF), unreadFollows, inboxRelativeTime(newest.createdAt),
                             onClick = { section = "Activity"; activityFilter = "Followers" })
                     }
                     if (inboxFilter == "Main" && (activity.isNotEmpty() || liveNotifications.isNotEmpty())) item(key = "activity-row") {
@@ -607,7 +607,7 @@ fun InboxScreen(
                         val actor = newest?.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest?.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (newest?.kind) { "like" -> "liked your video"; "reply" -> "replied to your comment"; "comment" -> "commented on your video"; else -> if (liveNotifications.isNotEmpty()) "sent you a LIVE update" else "interacted with your content" }
                         InboxSummaryRow("Activity", "$actor $action", Icons.Outlined.Notifications, Color(0xFFFF2E88), unreadActivity,
-                            newest?.createdAt?.replace("T", " ")?.take(16).orEmpty(), onClick = { section = "Activity"; activityFilter = "All" })
+                            inboxRelativeTime(newest?.createdAt), onClick = { section = "Activity"; activityFilter = "All" })
                     }
                     if (inboxFilter == "Main" && requests.isNotEmpty()) item(key = "requests-row") {
                         InboxSummaryRow("Message requests", requests.size.toString() + " waiting for your response", Icons.Outlined.MailOutline,
@@ -986,6 +986,20 @@ private fun DirectChatScreen(
     }
 }
 
+private fun inboxRelativeTime(timestamp: String?): String {
+    if (timestamp.isNullOrBlank()) return ""
+    val instant = runCatching { Instant.parse(timestamp) }.getOrNull()
+        ?: return timestamp.substringAfter("T", timestamp).take(5)
+    val seconds = java.time.Duration.between(instant, Instant.now()).seconds.coerceAtLeast(0)
+    return when {
+        seconds < 60 -> "now"
+        seconds < 3600 -> (seconds / 60).toString() + "m"
+        seconds < 86400 -> (seconds / 3600).toString() + "h"
+        seconds < 604800 -> (seconds / 86400).toString() + "d"
+        else -> (seconds / 604800).toString() + "w"
+    }
+}
+
 @Composable
 private fun InboxSummaryRow(
     title: String,
@@ -1050,7 +1064,7 @@ private fun ConversationRow(
                 }
             }
         } else {
-            Text(conversation.latestAt?.replace("T", " ")?.take(10) ?: "",
+            Text(inboxRelativeTime(conversation.latestAt),
                 color = InboxMuted, fontSize = 12.sp, maxLines = 1)
         }
     }
