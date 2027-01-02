@@ -765,15 +765,14 @@ private fun HomeShell(
         bottomBar = {
             val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             if (!keyboardOpen && !(destination == AppDestination.PROFILE && profileVideoViewerOpen)) {
-            val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            Box(modifier = Modifier.fillMaxWidth().height(0.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(76.dp)) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .offset(y = -(navigationInset + 14.dp))
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .height(68.dp)
+                        .padding(bottom = 6.dp)
+                        .height(64.dp)
                         .shadow(18.dp, RoundedCornerShape(34.dp), clip = false),
                     shape = RoundedCornerShape(34.dp),
                     color = when (themeName) {
@@ -823,7 +822,8 @@ private fun HomeShell(
                                 if (item == AppDestination.CREATE) {
                                     Box(
                                         modifier = Modifier
-                                            .size(52.dp)
+                                            .size(54.dp)
+                                            .offset(y = (-5).dp)
                                             .shadow(8.dp, CircleShape, clip = false)
                                             .clip(CircleShape)
                                             .background(SephLoopColors.SephGradient),
@@ -887,7 +887,9 @@ private fun HomeShell(
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().then(
+            if (destination == AppDestination.HOME) Modifier else Modifier.padding(padding)
+        )) {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                 if (!networkOnline) {
                     Surface(
