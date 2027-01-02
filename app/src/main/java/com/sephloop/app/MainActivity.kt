@@ -100,6 +100,7 @@ import com.sephloop.app.auth.PasswordResetScreen
 import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.data.PresenceRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
@@ -128,12 +129,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import androidx.lifecycle.lifecycleScope
 
 private enum class AppDestination(val label: String) {
     HOME("Home"), DISCOVER("Discover"), CREATE("Create"), INBOX("Inbox"), PROFILE("Profile")
 }
 
 class MainActivity : ComponentActivity() {
+    private var presenceHeartbeat: Job? = null
     private var passwordRecoveryRequested by mutableStateOf(false)
     private var authIntentVersion by mutableStateOf(0)
     private var pendingProfileUsername by mutableStateOf<String?>(null)
@@ -186,6 +191,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        presenceHeartbeat?.cancel()
+        presenceHeartbeat = lifecycleScope.launch(Dispatchers.IO) {
+            val presence = PresenceRepository()
+            while (isActive) {
+                runCatching { presence.setOnline(true) }
+                delay(60_000)
+            }
+        }
+    }
+
+    override fun onStop() {
+        presenceHeartbeat?.cancel()
+        presenceHeartbeat = null
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { PresenceRepository().setOnline(false) }
+        }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
