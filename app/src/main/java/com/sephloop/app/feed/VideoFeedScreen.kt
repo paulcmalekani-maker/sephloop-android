@@ -1247,7 +1247,7 @@ private fun VideoFeedItem(
                         Icons.Filled.Favorite,
                         contentDescription = "Like",
                         tint = if (liked) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
-                        modifier = Modifier.size(34.dp).graphicsLayer { scaleX = likeScale; scaleY = likeScale }
+                        modifier = Modifier.size(34.dp).shadow(3.dp, CircleShape).graphicsLayer { scaleX = likeScale; scaleY = likeScale }
                     )
                 }
                 Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
@@ -1287,7 +1287,7 @@ private fun VideoFeedItem(
                         Icons.Filled.Bookmark,
                         contentDescription = "Save",
                         tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
-                        modifier = Modifier.size(30.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale }
+                        modifier = Modifier.size(30.dp).shadow(3.dp, CircleShape).graphicsLayer { scaleX = saveScale; scaleY = saveScale }
                     )
                 }
                 Text(
@@ -1491,7 +1491,7 @@ private fun String.toCommentAge(): String {
 
 @Composable
 private fun FeedCommentIcon() {
-    Canvas(Modifier.size(width = 34.dp, height = 34.dp)) {
+    Canvas(Modifier.size(width = 34.dp, height = 34.dp).shadow(3.dp, CircleShape)) {
         val bubble = Path().apply {
             moveTo(size.width * 0.50f, size.height * 0.04f)
             cubicTo(size.width * 0.20f, size.height * 0.04f, size.width * 0.04f, size.height * 0.20f, size.width * 0.04f, size.height * 0.46f)
@@ -1517,7 +1517,7 @@ private fun FeedCommentIcon() {
 
 @Composable
 private fun FeedShareIcon() {
-    Canvas(Modifier.size(width = 34.dp, height = 34.dp)) {
+    Canvas(Modifier.size(width = 34.dp, height = 34.dp).shadow(3.dp, CircleShape)) {
         val path = Path().apply {
             moveTo(size.width * 0.12f, size.height * 0.82f)
             cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
