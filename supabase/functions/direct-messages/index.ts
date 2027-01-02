@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
       if (followError) throw followError;
       const ids = [...new Set([me, ...(follows ?? []).map((f: { following_id: string }) => f.following_id)])];
       const { data, error } = await client.from("creator_stories")
-        .select("id,user_id,media_url,caption,media_type,created_at,expires_at")
+        .select("id,user_id,media_url,storage_key,caption,media_type,created_at,expires_at")
         .in("user_id", ids).gt("expires_at", new Date().toISOString())
         .order("created_at", { ascending: false }).limit(60);
       if (error) throw error;
@@ -241,11 +241,23 @@ Deno.serve(async (req: Request) => {
         : { data: [], error: null };
       if (viewsError) throw viewsError;
       const viewed = new Set((viewedRows ?? []).map((row: { story_id: string }) => row.story_id));
-      return reply(200, { stories: (data ?? []).map((story: Record<string, unknown>) => ({
-        ...story,
-        is_seen: viewed.has(String(story.id)),
-        creator: byId.get(String(story.user_id)) ?? null
-      })) });
+      const stories = await Promise.all((data ?? []).map(async (story: Record<string, unknown>) => {
+        let mediaUrl = String(story.media_url ?? "");
+        const storageKey = String(story.storage_key ?? "");
+        if (storageKey) {
+          const { data: signed, error: signError } = await client.storage
+            .from("story-media").createSignedUrl(storageKey, 3600);
+          if (signError) throw signError;
+          mediaUrl = signed.signedUrl;
+        }
+        return {
+          ...story,
+          media_url: mediaUrl,
+          is_seen: viewed.has(String(story.id)),
+          creator: byId.get(String(story.user_id)) ?? null
+        };
+      }));
+      return reply(200, { stories });
     }
 
     if (action === "list_conversations") {
