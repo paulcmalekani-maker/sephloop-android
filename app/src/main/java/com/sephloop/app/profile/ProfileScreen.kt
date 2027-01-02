@@ -1395,29 +1395,13 @@ fun SharedProfileVideoViewer(
                     contentScale = ContentScale.Crop
                 )
                 loading -> CircularProgressIndicator(color = ProfileAccent)
-                player != null -> AndroidView(
-                    factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            this.player = player
-                            useController = false
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                            layoutParams = FrameLayout.LayoutParams(
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                                FrameLayout.LayoutParams.MATCH_PARENT
-                            )
-                        }
-                    },
-                    update = { it.player = player },
-                    modifier = Modifier.fillMaxSize()
+                player != null -> com.sephloop.app.video.SharedVideoSurface(
+                    player = player,
+                    modifier = Modifier.fillMaxSize(),
+                    onTap = { playing = !playing }
                 )
                 else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
             }
-
-            Box(
-                Modifier.fillMaxSize().clickable {
-                    if (video.mediaType == "video") playing = !playing
-                }
-            )
 
             IconButton(
                 onClick = onDismiss,
