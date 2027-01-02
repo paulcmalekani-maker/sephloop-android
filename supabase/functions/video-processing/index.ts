@@ -61,17 +61,20 @@ async function createAdminClient() {
 }
 
 async function cleanupFailedOutputs(admin: ReturnType<typeof createClient>, video: any, reservationId: string | null) {
-  if (!reservationId) return;
-  const { data: reservation } = await admin.from("storage_reservations")
+  if (!reservationId || !video?.storage_key) return;
+  const { data: reservation, error: reservationError } = await admin.from("storage_reservations")
     .select("status,storage_account_id")
     .eq("id", reservationId)
     .maybeSingle();
-  if (reservation?.status !== "reserved") return;
-  await releaseStorageReservation(admin, reservationId);
-  if (!video?.storage_key || !reservation.storage_account_id) return;
+  if (reservationError) throw reservationError;
+  if (reservation?.status !== "reserved" || !reservation.storage_account_id) return;
+
+  // Delete every partial output before releasing its capacity reservation.
+  // If B2 deletion fails, keep the reservation so storage is never under-counted.
   const storage = await getStorageConnection(admin, reservation.storage_account_id);
   const keys = outputKeys(video.storage_key);
-  await Promise.all(Object.values(keys).map((key) => deleteAllStorageObjectVersions(storage, key).catch(() => 0)));
+  await Promise.all(Object.values(keys).map((key) => deleteAllStorageObjectVersions(storage, key)));
+  await releaseStorageReservation(admin, reservationId);
 }
 
 async function failClaim(admin: ReturnType<typeof createClient>, job: any, video: any, message: string) {
@@ -84,6 +87,23 @@ async function failClaim(admin: ReturnType<typeof createClient>, job: any, video
 }
 
 async function claimJob(admin: ReturnType<typeof createClient>) {
+  // Clean up jobs whose final worker attempt died without reporting a failure.
+  const staleBefore = new Date(Date.now() - 20 * 60_000).toISOString();
+  const { data: staleJobs, error: staleError } = await admin.from("video_processing_jobs")
+    .select("id,video_id,output_reservation_id")
+    .eq("status", "processing")
+    .gte("attempts", 5)
+    .lt("claimed_at", staleBefore);
+  if (staleError) throw staleError;
+  for (const staleJob of staleJobs ?? []) {
+    const { data: staleVideo, error: staleVideoError } = await admin.from("videos")
+      .select("id,storage_key,storage_account_id")
+      .eq("id", staleJob.video_id)
+      .maybeSingle();
+    if (staleVideoError) throw staleVideoError;
+    await failClaim(admin, staleJob, staleVideo, "The processing worker stopped before completing the final attempt.");
+  }
+
   const { data, error } = await admin.rpc("claim_video_processing_job");
   if (error) throw error;
   const job = Array.isArray(data) ? data[0] : data;
@@ -95,8 +115,12 @@ async function claimJob(admin: ReturnType<typeof createClient>) {
     .maybeSingle();
   if (videoError) throw videoError;
   if (!video || video.status !== "processing" || !video.upload_completed_at || video.media_type !== "video") {
+    if (video?.storage_key) {
+      await cleanupFailedOutputs(admin, video, job.output_reservation_id ?? null);
+    }
     await admin.from("video_processing_jobs").update({
-      status: "failed", claimed_at: null, last_error: "The source post is no longer eligible for processing.",
+      status: "failed", claimed_at: null, output_reservation_id: null,
+      last_error: "The source post is no longer eligible for processing.",
       updated_at: new Date().toISOString(),
     }).eq("id", job.id);
     return null;
@@ -122,7 +146,10 @@ async function claimJob(admin: ReturnType<typeof createClient>) {
       if (!reservation || !["reserved", "committed"].includes(reservation.status)) reservationId = null;
     }
     if (!reservationId) {
-      const requestedBytes = Math.ceil(Number(video.file_size_bytes || 0) * 2.5 + 10 * 1024 * 1024);
+      // Budget for three playback renditions, the branded download and
+      // a thumbnail, with headroom for variable source codecs and bitrates.
+      // Finalization can atomically top this up if a real output is larger.
+      const requestedBytes = Math.ceil(Number(video.file_size_bytes || 0) * 5 + 32 * 1024 * 1024);
       const { data: reserved, error: reserveError } = await admin.rpc("reserve_b2_storage_for_account", {
         p_storage_account_id: video.storage_account_id,
         p_requested_bytes: requestedBytes,
