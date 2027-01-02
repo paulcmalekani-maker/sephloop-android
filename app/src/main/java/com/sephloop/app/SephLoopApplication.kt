@@ -36,6 +36,13 @@ class SephLoopApplication : Application(), ImageLoaderFactory {
                 NotificationChannel("sephloop_uploads", "Post uploads", NotificationManager.IMPORTANCE_LOW)
                     .apply { description = "Shows upload progress while your post is publishing" }
             )
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    com.sephloop.app.notifications.UploadNotifications.CHANNEL_ID,
+                    "Post publishing results",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = "Confirms when your post is published or needs attention" }
+            )
         }
     }
     companion object {
