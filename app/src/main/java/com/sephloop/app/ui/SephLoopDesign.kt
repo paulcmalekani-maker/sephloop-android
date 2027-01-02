@@ -1,29 +1,39 @@
 package com.sephloop.app.ui
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/** Shared premium dark visual identity for SephLoop. */
+/** The single locked SephLoop colour palette. */
 object SephLoopColors {
-    val Primary = Color(0xFF9D2BFF)
-    val PrimaryPressed = Color(0xFF7B16D6)
-    val PrimarySoft = Color(0xFFC78AFF)
-    val Secondary = Color(0xFFFF2E88)
-    val Pink = Color(0xFFFF2E88)
-    val Purple = Color(0xFF8A00FF)
-    val DeepBlue = Color(0xFF10152B)
+    val SephPurple = Color(0xFF9B2CFC)
+    val SephPink = Color(0xFFFE2E86)
+    val SephDark = Color(0xFF000000)
+    val SephDarkSoft = Color(0xFF121218)
+    val SephWhite = Color(0xFFFFFFFF)
+    val SephGrey = Color(0xFF8A8A93)
+    val SephGradient = Brush.horizontalGradient(
+        colors = listOf(SephPink, SephPurple)
+    )
 
-    val VideoBackground = Color(0xFF050308)
-    val Black = Color(0xFF050308)
-    val DarkSurface = Color(0xFF11101B)
-    val ElevatedSurface = Color(0xFF1B1930)
-    val SurfaceBlue = Color(0xFF151A32)
-    val Border = Color(0xFF302641)
-
-    val OnMedia = Color(0xFFFFFFFF)
-    val OnMediaMuted = Color(0xFFB8A9C9)
-    val LightBackground = Color(0xFF050308)
-    val LightForeground = Color(0xFFF7F4FA)
-    val LightMuted = Color(0xFFAAA3B5)
-    val LightBorder = Color(0xFF302641)
-    val LightInput = Color(0xFF171426)
+    // Compatibility aliases keep existing screens on the same locked palette.
+    val Primary = SephPurple
+    val PrimaryPressed = SephPurple
+    val PrimarySoft = SephPink
+    val Secondary = SephPink
+    val Pink = SephPink
+    val Purple = SephPurple
+    val DeepBlue = SephDarkSoft
+    val VideoBackground = SephDark
+    val Black = SephDark
+    val DarkSurface = SephDarkSoft
+    val ElevatedSurface = SephDarkSoft
+    val SurfaceBlue = SephDarkSoft
+    val Border = SephGrey
+    val OnMedia = SephWhite
+    val OnMediaMuted = SephGrey
+    val LightBackground = SephWhite
+    val LightForeground = SephDark
+    val LightMuted = SephGrey
+    val LightBorder = SephGrey
+    val LightInput = SephDarkSoft
 }
