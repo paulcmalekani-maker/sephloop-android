@@ -977,7 +977,7 @@ private fun VideoFeedItem(
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = 10.dp, bottom = 78.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             video.creator?.let { creator ->
                 Box(
