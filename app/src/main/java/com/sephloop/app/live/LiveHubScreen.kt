@@ -118,7 +118,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             streams = result["streams"]?.jsonArray?.mapNotNull { runCatching { parseStream(it.jsonObject) }.getOrNull() }.orEmpty()
             error = null
         } catch (e: Exception) {
-            error = e.message ?: "Unable to load LIVE streams."
+            error = "LIVE streams are temporarily unavailable. Please try again."
         } finally {
             loading = false
         }
@@ -141,7 +141,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             connection = LiveConnection(stream, result.string("server_url"), result.string("participant_token"), result.string("role"))
             error = null
         } catch (e: Exception) {
-            error = e.message ?: "Could not start LIVE. Check your LiveKit configuration."
+            error = "Could not start LIVE. Please try again."
         } finally {
             busy = false
         }
@@ -158,7 +158,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             connection = LiveConnection(updated, result.string("server_url"), result.string("participant_token"), result.string("role"))
             error = null
         } catch (e: Exception) {
-            error = e.message ?: "Could not join this LIVE stream."
+            error = "Could not join this LIVE. Please try again."
         } finally {
             busy = false
         }
@@ -192,7 +192,9 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                 }
             }.isSuccess
             val joinError = if (replayOpened && !endedReplayUrl.isNullOrBlank()) null
-                else (e.message ?: "Could not open this LIVE stream.")
+                else if (e.message?.contains("live_stream_private") == true) "This LIVE is private. Request access from the host."
+                else if (e.message?.contains("live_stream_followers_only") == true) "Follow this creator to watch their LIVE."
+                else "Could not open this LIVE stream. Please try again."
             refreshStreams()
             error = joinError
         } finally {
@@ -211,7 +213,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
             guestRequestSent = true
             error = "Access request sent. Wait for the host to approve you, then try joining again."
         } catch (e: Exception) {
-            error = e.message ?: "Could not request access to this private LIVE."
+            error = "Could not request access. Please try again."
         } finally {
             busy = false
         }
@@ -268,7 +270,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                         connection = null
                         refreshStreams()
                     } else {
-                        error = leaveResult.exceptionOrNull()?.message ?: "Could not leave this LIVE stream."
+                        error = "Could not leave this LIVE stream. Please try again."
                     }
                 }
             }
@@ -326,8 +328,8 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (initialStreamId != null && (guestRequestSent ||
-            error?.contains("live_stream_private") == true ||
-            error?.contains("live_stream_followers_only") == true)) {
+            error?.contains("This LIVE is private") == true ||
+            error?.contains("Follow this creator") == true)) {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("LIVE access", style = MaterialTheme.typography.titleMedium)
