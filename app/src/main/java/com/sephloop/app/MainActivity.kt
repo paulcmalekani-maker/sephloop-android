@@ -731,7 +731,7 @@ private fun HomeShell(
                     shape = RoundedCornerShape(34.dp),
                     color = when (themeName) {
                         SephLoopColors.WHITE -> Color(0xE0FFFFFF)
-                        SephLoopColors.PEARL -> Color(0xB8FFFFFF)
+                        SephLoopColors.PEARL -> Color(0xB8FFF5FB)
                         SephLoopColors.ZAMBEZI -> Color(0xE6FFFFFF)
                         else -> Color(0xD1121218)
                     },
