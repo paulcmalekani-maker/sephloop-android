@@ -29,9 +29,8 @@ object SephLoopColors {
     val isDark: Boolean get() = activeTheme == DARK
     val isZambezi: Boolean get() = activeTheme == ZAMBEZI
 
-    private val pearl = activeTheme == PEARL
-    private val zambezi = activeTheme == ZAMBEZI
-    private val white = activeTheme == WHITE || pearl || zambezi
+    private val pearl: Boolean get() = activeTheme == PEARL
+    private val zambezi: Boolean get() = activeTheme == ZAMBEZI
 
     val SephPurple: Color get() = when {
         zambezi -> Color(0xFF198A00)
