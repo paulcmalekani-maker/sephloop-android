@@ -94,6 +94,7 @@ fun InboxScreen(
     var stories by remember { mutableStateOf<List<InboxStory>>(emptyList()) }
     var notifications by remember { mutableStateOf<List<SocialNotification>>(emptyList()) }
     var liveNotifications by remember { mutableStateOf<List<LiveActivityNotification>>(emptyList()) }
+    var onlineUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -182,6 +183,11 @@ fun InboxScreen(
         } catch (_: Exception) {
             // LIVE activity is an independent section.
         }
+        runCatching {
+            onlineUserIds = PresenceRepository().onlineUserIds(
+                conversations.map { it.otherProfile.id } + stories.map { it.userId }
+            )
+        }
         loading = false
     }
 
@@ -201,6 +207,16 @@ fun InboxScreen(
         myProfile = currentUserId?.let { id -> runCatching { ProfileRepository().getProfile(id) }.getOrNull() }
         moderatorAccess = runCatching { repository.canModerate() }.getOrDefault(false)
         reload()
+    }
+    LaunchedEffect(networkOnline, currentUserId) {
+        while (networkOnline && currentUserId != null) {
+            runCatching {
+                onlineUserIds = PresenceRepository().onlineUserIds(
+                    conversations.map { it.otherProfile.id } + stories.map { it.userId }
+                )
+            }
+            kotlinx.coroutines.delay(30_000)
+        }
     }
     LaunchedEffect(initialMessageProfile?.id, currentUserId, networkOnline) {
         val target = initialMessageProfile ?: return@LaunchedEffect
@@ -497,7 +513,12 @@ fun InboxScreen(
                 IconButton(onClick = { showNewMessage = true }, modifier = Modifier.align(Alignment.CenterStart).size(40.dp)) {
                     Icon(Icons.Outlined.PersonAddAlt1, "Find people or start a message", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
                 }
-                Text("Inbox", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Inbox", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
+                    if (currentUserId != null && networkOnline) {
+                        Box(Modifier.size(8.dp).background(Color(0xFF20C76A), CircleShape))
+                    }
+                }
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showSearch = !showSearch; search = "" }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.Search, "Search inbox", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
@@ -574,6 +595,11 @@ fun InboxScreen(
                                     ).padding(if (hasUnseen) 3.dp else 2.dp)
                                 ) {
                                     Avatar(person.avatarUrl, person.username, 56)
+                                    if (person.id in onlineUserIds) {
+                                        Box(Modifier.align(Alignment.BottomEnd).size(12.dp)
+                                            .background(Color(0xFF20C76A), CircleShape)
+                                            .border(2.dp, SephLoopColors.Black, CircleShape))
+                                    }
                                 }
                                 Text(person.displayName?.takeIf { it.isNotBlank() } ?: person.username, color = SephLoopColors.SephWhite,
                                     style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -674,7 +700,8 @@ fun InboxScreen(
                             if (inboxFilter == "Main") "Start a conversation with a creator you follow or send a message request." else "There is nothing here right now.")
                     }
                     items(shownChats, key = { "chat-" + it.id }) { conversation ->
-                        ConversationRow(conversation, currentUserId ?: "", onClick = { scope.launch { openConversation(conversation) } })
+                        ConversationRow(conversation, currentUserId ?: "", isOnline = conversation.otherProfile.id in onlineUserIds,
+                            onClick = { scope.launch { openConversation(conversation) } })
                     }
                     error?.let { message -> item(key = "error") { Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
                 }
@@ -1094,13 +1121,21 @@ private fun InboxSummaryRow(
 private fun ConversationRow(
     conversation: DmConversation,
     currentUserId: String,
+    isOnline: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().height(72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 52)
+        Box(Modifier.size(52.dp)) {
+            Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 52)
+            if (isOnline) {
+                Box(Modifier.align(Alignment.BottomEnd).size(12.dp)
+                    .background(Color(0xFF20C76A), CircleShape)
+                    .border(2.dp, SephLoopColors.Black, CircleShape))
+            }
+        }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username,
