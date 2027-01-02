@@ -8,7 +8,7 @@ A short-video and photo social app built with Kotlin, Jetpack Compose, Supabase 
 - Authentication and data: Supabase Auth, PostgreSQL and row-level security.
 - Backend: Supabase Edge Functions.
 - Original media storage: private Backblaze B2 through its S3-compatible API.
-- This build has no FFmpeg worker, Render worker configuration, media transcoding or watermark generation.
+- FFmpeg processing is handled by the separate `sephloop-ffmpeg-worker` repository. Supabase now has the processing queue, retry, completion and branded-download functions. The Railway worker is not yet connected, so live processing is not enabled yet.
 
 ## Publishing: original media posts
 
@@ -17,13 +17,13 @@ Each post contains exactly one original media file:
 - One video: MP4, MOV or WebM; maximum 500 MB and 10 minutes.
 - One photo: JPEG, PNG or WebP; maximum 50 MB.
 - An optional caption and audience visibility (public, followers or private).
-- No trimming, timeline editing, filters, resizing, re-encoding, sound mixing, watermarking or multi-photo posts.
+- The Android app uploads the original media unchanged. Server-side FFmpeg creates playback versions and a separate branded download; it does not alter the stored original.
 
 The Android app uploads the selected file directly to private B2 using a short-lived signed URL. The video-upload-v2 Edge Function verifies the stored object and publishes the post immediately after verification. The original file is used for video playback and downloads; photo posts use the original image for display and download.
 
 Posts remain in the existing public.videos table so likes, comments, views, bookmarks, sharing, visibility policies and creator galleries continue to use the existing social model. The media_type column distinguishes video and image. Photos and videos appear in the main feed and the creator's Posts gallery.
 
-No media processing job is created. The old processing queue and watermarked-download asset table have been removed from the hosted database. The old video-upload and platform-video-upload-native routes return HTTP 410; the current client uses video-upload-v2.
+The current client uses `video-upload-v2`. Verified video uploads create a processing job. The worker generates playback renditions, a thumbnail when needed, and a separate branded download. Supabase tracks processing status and retries. The old video-upload and platform-video-upload-native routes return HTTP 410. The Railway worker still needs its deployment and secrets before jobs can run.
 
 Existing published videos keep their previous playback asset references for compatibility. New posts do not create processed playback copies. Downloads use the original source file.
 
@@ -77,7 +77,7 @@ Creator profile galleries show published posts. A post is visible only when its 
 
 ## Build
 
-The GitHub Actions workflow remains manual-only (workflow_dispatch). It builds the Android debug APK and type-checks the active Supabase Edge Functions. There is no worker TypeScript or Docker build job.
+The GitHub Actions workflow remains manual-only (workflow_dispatch). It builds the Android debug APK and type-checks the active Supabase Edge Functions. The separate worker repository runs its JavaScript syntax check during its Docker build.
 
 For a local Android debug build, use JDK 17, Gradle 8.13 and Android SDK 36:
 
@@ -87,7 +87,7 @@ The Android build has not yet been run against the latest changes. Run the manua
 
 ## Deployment note
 
-The FFmpeg worker source, Render deployment file and worker build job have been removed from this repository. The processing queue and watermark-download table have also been removed from Supabase. If a previously created Render worker service still exists in the Render dashboard, pause or delete that external service separately; removing repository configuration does not stop an already deployed service.
+The FFmpeg worker source and Dockerfile live in the separate `sephloop-ffmpeg-worker` repository. The Supabase processing migrations and Edge Functions are installed. The worker has not yet been deployed or connected to Railway, and no live end-to-end processing test has been completed.
 
 ## Current implementation status
 
@@ -99,13 +99,13 @@ The FFmpeg worker source, Render deployment file and worker build job have been 
 - [x] Original-photo display and downloads.
 - [x] Feed and creator-gallery support for both media types.
 - [x] Existing likes, comments, views, bookmarks, sharing and audience visibility.
-- [x] FFmpeg processing queue and watermark-download table removed.
+- [x] FFmpeg processing queue and branded-download asset tracking installed in Supabase.
 - [x] Legacy worker-dependent upload routes retired.
-- [x] Render worker configuration and worker build job removed from the repository.
+- [x] Separate FFmpeg worker repository created with Docker deployment and build-time syntax checks.
 - [x] Manual-only GitHub Actions workflow retained.
 - [ ] Build and test the Android app on a real device.
 - [ ] Run end-to-end photo and video upload, feed, profile, interaction and download tests with authenticated accounts.
-- [ ] Pause/delete any previously deployed Render worker service in the Render dashboard.
+- [ ] Connect the FFmpeg worker repository to Railway and configure the matching worker secrets.
 - [ ] Complete release signing, moderation and production hardening.
 
 ## Inbox and direct messages
