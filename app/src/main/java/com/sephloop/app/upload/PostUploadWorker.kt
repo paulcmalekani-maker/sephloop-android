@@ -1,15 +1,7 @@
 package com.sephloop.app.upload
 
 import android.content.Context
-import android.content.Intent
-import android.app.PendingIntent
 import android.net.Uri
-import android.app.Notification
-import android.app.NotificationManager
-import android.content.pm.ServiceInfo
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.work.ForegroundInfo
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -19,13 +11,13 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.sephloop.app.MainActivity
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private class ProcessingFailedException(message: String) : Exception(message)
@@ -45,7 +37,7 @@ class PostUploadWorker(
         val ticketKey = "ticket_$workKey"
 
         try {
-            setForeground(createForegroundInfo())
+            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_PREPARING).putInt(KEY_PROGRESS, 0).build())
             val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
                 ?: return@withContext retryOrFail()
             ProfileRepository().getProfile(userId) ?: return@withContext retryOrFail()
@@ -57,31 +49,25 @@ class PostUploadWorker(
             if (savedVideoId != null) {
                 val status = repository.getUploadStatus(savedVideoId)
                 if (status.status == "published") {
-                    showPostStatus(savedVideoId, "Your video is ready!", "Your video has finished processing and is now available on SephLoop.")
-                    prefs.edit().remove(ticketKey).apply()
-                    applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-                    setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
-                    return@withContext Result.success()
+                                        prefs.edit().remove(ticketKey).apply()
+                                        setProgress(Data.Builder().putString(KEY_STAGE, STAGE_COMPLETE).putInt(KEY_PROGRESS, 100).build())
+                    return@withContext Result.success(Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build())
                 }
                 if (status.status == "failed") {
                     prefs.edit().remove(ticketKey).apply()
-                    applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-                    return@withContext Result.failure()
+                                        return@withContext Result.failure()
                 }
                 if (status.uploadComplete) {
                     repository.completeUpload(savedVideoId)
-                    showPostStatus(savedVideoId, "Your video is being prepared", "The upload is complete. SephLoop is preparing your video and branded download.")
-                    if (waitForProcessing(repository, savedVideoId)) {
-                        showPostStatus(savedVideoId, "Your video is ready!", "Your video has finished processing and is now available on SephLoop.")
-                        prefs.edit().remove(ticketKey).apply()
-                        applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-                        setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
-                        return@withContext Result.success()
+            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_PREPARING).putInt(KEY_PROGRESS, 100).build())
+                                        if (waitForProcessing(repository, savedVideoId)) {
+                                                prefs.edit().remove(ticketKey).apply()
+                                                setProgress(Data.Builder().putString(KEY_STAGE, STAGE_COMPLETE).putInt(KEY_PROGRESS, 100).build())
+                        return@withContext Result.success(Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build())
                     }
                     if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                         prefs.edit().remove(ticketKey).apply()
-                        applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-                        return@withContext Result.failure()
+                                                return@withContext Result.failure()
                     }
                     return@withContext Result.retry()
                 }
@@ -96,6 +82,7 @@ class PostUploadWorker(
                     ?: return@withContext retryOrFail()
             }
 
+            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_UPLOADING).putInt(KEY_PROGRESS, 0).build())
             var lastReportedPercent = -1
             B2PresignedUploadClient().upload(
                 context = applicationContext,
@@ -105,24 +92,20 @@ class PostUploadWorker(
                 expectedSizeBytes = media.sizeBytes
             ) { sent, total ->
                 val percent = ((sent.toDouble() / total.coerceAtLeast(1L)) * 100).toInt().coerceIn(0, 100)
-                if (percent == 100 || percent >= lastReportedPercent + 2) {
-                    setProgressAsync(Data.Builder().putInt(KEY_PROGRESS, percent).build())
-                    setForegroundAsync(createForegroundInfo(percent))
+                if (percent != lastReportedPercent) {
+                    setProgressAsync(Data.Builder().putString(KEY_STAGE, STAGE_UPLOADING).putInt(KEY_PROGRESS, percent).build())
                     lastReportedPercent = percent
                 }
             }
             repository.completeUpload(ticket.videoId)
-            showPostStatus(ticket.videoId, "Your video is being prepared", "The upload is complete. SephLoop is preparing your video and branded download.")
-            if (waitForProcessing(repository, ticket.videoId)) {
-                showPostStatus(ticket.videoId, "Your video is ready!", "Your video has finished processing and is now available on SephLoop.")
-                prefs.edit().remove(ticketKey).apply()
-                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-                setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
-                Result.success()
+            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_PREPARING).putInt(KEY_PROGRESS, 100).build())
+                        if (waitForProcessing(repository, ticket.videoId)) {
+                                prefs.edit().remove(ticketKey).apply()
+                                setProgress(Data.Builder().putString(KEY_STAGE, STAGE_COMPLETE).putInt(KEY_PROGRESS, 100).build())
+                Result.success(Data.Builder().putString(KEY_VIDEO_ID, ticket.videoId).build())
             } else if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
-                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-                Result.failure()
+                                Result.failure()
             } else {
                 Result.retry()
             }
@@ -135,43 +118,14 @@ class PostUploadWorker(
                 exception is IllegalArgumentException
             if (permanentFailure || runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
-                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let {
-                    (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID)
-                }
-                Result.failure()
+                                Result.failure()
             } else {
                 Result.retry()
             }
         }
     }
 
-    private fun showPostStatus(videoId: String, title: String, message: String) {
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            data = Uri.parse("sephloop://video/$videoId")
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            videoId.hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(applicationContext, "sephloop_messages")
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setOngoing(false)
-            .build()
-        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(videoId.hashCode(), notification)
-    }
-
     private suspend fun waitForProcessing(repository: VideoUploadRepository, videoId: String): Boolean {
-        setForeground(createForegroundInfo(100, preparing = true))
         repeat(12) { attempt ->
             val status = repository.getUploadStatus(videoId)
             when (status.status) {
@@ -188,30 +142,15 @@ class PostUploadWorker(
     private fun retryOrFail(): Result =
         if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
 
-    private fun createForegroundInfo(progress: Int = 0, preparing: Boolean = false): ForegroundInfo {
-        val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle(if (preparing) "Preparing your video" else "Uploading your post")
-            .setContentText(
-                if (preparing) "Creating playback versions and your branded download."
-                else if (progress > 0) "$progress% uploaded"
-                else "SephLoop will keep uploading in the background."
-            )
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setProgress(if (preparing) 0 else 100, if (preparing) 0 else progress, preparing || progress <= 0)
-            .build()
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification)
-        }
-    }
-
     companion object {
-        private const val UPLOAD_NOTIFICATION_ID = 7401
         const val TAG = "sephloop_post_upload"
         const val KEY_PROGRESS = "progress"
+        const val KEY_STAGE = "stage"
+        const val KEY_VIDEO_ID = "video_id"
+        const val STAGE_PREPARING = "preparing"
+        const val STAGE_UPLOADING = "uploading"
+        const val STAGE_COMPLETE = "complete"
+        private const val KEY_ACTIVE_WORK_ID = "active_work_id"
         private const val KEY_URI = "media_uri"
         private const val KEY_CAPTION = "caption"
         private const val KEY_VISIBILITY = "visibility"
@@ -238,6 +177,43 @@ class PostUploadWorker(
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .addTag(TAG)
                 .build()
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_ACTIVE_WORK_ID, workId.toString()).apply()
+            WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork("post_upload_$workId", ExistingWorkPolicy.KEEP, request)
+            return workId
+        }
+
+        fun activeWorkId(context: Context): String? =
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_ACTIVE_WORK_ID, null)
+
+        fun clearActiveWork(context: Context, workId: String) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getString(KEY_ACTIVE_WORK_ID, null) == workId) prefs.edit().remove(KEY_ACTIVE_WORK_ID).apply()
+        }
+
+        fun retry(context: Context, originalInput: Data): UUID {
+            val workId = UUID.randomUUID()
+            val input = Data.Builder()
+                .putString(KEY_URI, originalInput.getString(KEY_URI))
+                .putString(KEY_CAPTION, originalInput.getString(KEY_CAPTION).orEmpty())
+                .putString(KEY_VISIBILITY, originalInput.getString(KEY_VISIBILITY) ?: "public")
+                .putString(KEY_WORK_KEY, workId.toString())
+                .build()
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val request = OneTimeWorkRequestBuilder<PostUploadWorker>()
+                .setId(workId)
+                .setInputData(input)
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .addTag(TAG)
+                .build()
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_ACTIVE_WORK_ID, workId.toString()).apply()
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork("post_upload_$workId", ExistingWorkPolicy.KEEP, request)
             return workId
