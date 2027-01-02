@@ -358,7 +358,7 @@ fun ProfileScreen(
                     onDragStart = { tabIsDragging = true; tabSwipeProgress = 0f },
                     onHorizontalDrag = { _, dragAmount ->
                         horizontalDistance += dragAmount
-                        tabSwipeProgress = (horizontalDistance / size.width.coerceAtLeast(1).toFloat()).coerceIn(-1f, 1f)
+                        tabSwipeProgress = (horizontalDistance * CreatorTab.entries.size / size.width.coerceAtLeast(1).toFloat()).coerceIn(-1f, 1f)
                     },
                     onDragEnd = {
                         if (abs(horizontalDistance) > 55f) {
