@@ -1460,6 +1460,7 @@ fun SharedProfileVideoViewer(
                         }
                     }
                 )
+            }
 
             IconButton(
                 onClick = onDismiss,
