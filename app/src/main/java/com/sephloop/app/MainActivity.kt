@@ -10,7 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsControllerCompat\nimport androidx.core.view.WindowCompat
 import com.sephloop.app.notifications.PushTokenRepository
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
