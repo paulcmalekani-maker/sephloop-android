@@ -137,13 +137,13 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = SephLoopColors.Primary,
-            onPrimary = Color.White,
+            onPrimary = SephLoopColors.SephWhite,
             background = SephLoopColors.Black,
-            onBackground = Color(0xFFF7F4FA),
+            onBackground = SephLoopColors.SephWhite,
             surface = SephLoopColors.DarkSurface,
-            onSurface = Color(0xFFF7F4FA),
+            onSurface = SephLoopColors.SephWhite,
             secondary = SephLoopColors.Secondary,
-            onSecondary = Color.White
+            onSecondary = SephLoopColors.SephWhite
         )
     ) {
     Column(
@@ -155,7 +155,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Text("Discover", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF7F4FA), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("Discover", style = MaterialTheme.typography.headlineSmall, color = SephLoopColors.SephWhite, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             TextButton(onClick = onOpenLive) {
                 Text("LIVE", color = SephLoopColors.Primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
@@ -164,13 +164,13 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text("Search creators and videos", color = Color(0xFFAAA3B5)) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Color(0xFFB8A9C9)) },
+            placeholder = { Text("Search creators and videos", color = SephLoopColors.SephGrey) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = SephLoopColors.SephGrey) },
             singleLine = true,
             shape = RoundedCornerShape(9.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color(0xFF161823),
-                unfocusedTextColor = Color(0xFF161823),
+                focusedTextColor = SephLoopColors.SephDark,
+                unfocusedTextColor = SephLoopColors.SephDark,
                 focusedBorderColor = Color.Transparent,
                 unfocusedBorderColor = Color.Transparent,
                 focusedContainerColor = SephLoopColors.DarkSurface,
@@ -183,10 +183,10 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             error != null && query.isNotBlank() && results.isEmpty() -> {
                 if (recentSearches.isNotEmpty()) {
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        Text("Recent searches", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Recent searches", color = SephLoopColors.SephWhite, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         recentSearches.forEach { term ->
                             TextButton(onClick = { query = term }) {
-                                Text(term, color = Color(0xFFB8A9C9))
+                                Text(term, color = SephLoopColors.SephGrey)
                             }
                         }
                     }
@@ -195,17 +195,17 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             query.isBlank() -> {
                 if (recentSearches.isNotEmpty()) {
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        Text("Recent searches", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Recent searches", color = SephLoopColors.SephWhite, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(recentSearches) { term ->
                                 TextButton(onClick = { query = term }) {
-                                    Text(term, color = Color(0xFFB8A9C9))
+                                    Text(term, color = SephLoopColors.SephGrey)
                                 }
                             }
                         }
                     }
                 }
-                Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = Color(0xFF161823), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = SephLoopColors.SephDark, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 when {
                     trendingLoading -> CircularProgressIndicator()
                     trendingError != null -> Text(
@@ -235,14 +235,14 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                                         contentDescription = "Trending video",
                                         modifier = Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Crop,
-                                        placeholder = androidx.compose.ui.graphics.ColorPainter(Color(0xFF202020))
+                                        placeholder = androidx.compose.ui.graphics.ColorPainter(SephLoopColors.SephDarkSoft)
                                     )
                                 } else {
                                     Box(
-                                        Modifier.fillMaxSize().background(Color(0xFF202020)),
+                                        Modifier.fillMaxSize().background(SephLoopColors.SephDarkSoft),
                                         contentAlignment = androidx.compose.ui.Alignment.Center
                                     ) {
-                                        Icon(Icons.Outlined.PlayArrow, contentDescription = "Play trending video", tint = Color.White, modifier = Modifier.size(34.dp))
+                                        Icon(Icons.Outlined.PlayArrow, contentDescription = "Play trending video", tint = SephLoopColors.SephWhite, modifier = Modifier.size(34.dp))
                                     }
                                 }
                                 Box(
@@ -250,7 +250,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                                         .fillMaxWidth().height(54.dp)
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                                listOf(Color.Transparent, SephLoopColors.SephDark.copy(alpha = 0.72f))
                                             )
                                         )
                                 )
@@ -259,10 +259,10 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(14.dp))
                                     Text(
                                         video.viewCount.toString(),
-                                        color = Color.White,
+                                        color = SephLoopColors.SephWhite,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
                                     )
@@ -517,7 +517,7 @@ fun CreatorProfileScreen(
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            color = Color(0xFF121212)
+            color = SephLoopColors.SephDark
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(22.dp),
@@ -537,7 +537,7 @@ fun CreatorProfileScreen(
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier.size(104.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(Color(0xFF30213D)),
+                            .background(SephLoopColors.SephDarkSoft),
                         contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
                         Text(
@@ -685,7 +685,7 @@ fun CreatorProfileScreen(
             ) { androidx.compose.material3.CircularProgressIndicator() }
             creatorVideos.isEmpty() -> androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF121212),
+                color = SephLoopColors.SephDark,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             ) {
                 Text("No public posts yet.", modifier = Modifier.padding(20.dp),
@@ -711,7 +711,7 @@ fun CreatorProfileScreen(
                         } else {
                             androidx.compose.foundation.layout.Box(
                                 modifier = Modifier.width(92.dp).height(124.dp)
-                                    .background(Color(0xFF252B27),
+                                    .background(SephLoopColors.SephDarkSoft,
                                         androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) { Icon(Icons.Outlined.PlayArrow, contentDescription = "Play video", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp)) }
