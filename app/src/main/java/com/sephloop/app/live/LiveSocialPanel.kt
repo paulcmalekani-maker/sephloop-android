@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -57,6 +58,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import coil.compose.AsyncImage
 import com.sephloop.app.data.ProfileRepository
+import com.sephloop.app.ui.SephLoopColors
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -250,8 +252,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 reverseLayout = false,
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                items(comments.takeLast(6), key = { it.id }) { comment ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(comments.takeLast(6), key = { _, item -> item.id }) { index, comment ->
+                    Row(modifier = Modifier.graphicsLayer { alpha = 0.55f + index * 0.09f }, verticalAlignment = Alignment.CenterVertically) {
                         if (!comment.avatarUrl.isNullOrBlank()) {
                             AsyncImage(model = comment.avatarUrl, contentDescription = null, modifier = Modifier.size(28.dp).clip(CircleShape))
                         } else {
@@ -262,7 +264,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                         Spacer(Modifier.width(7.dp))
                         Text(comment.displayName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Spacer(Modifier.width(5.dp))
-                        Text(comment.body, color = Color.White, fontSize = 13.sp, maxLines = 2)
+                        Text(comment.body, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2)
                     }
                 }
             }
@@ -546,11 +548,20 @@ private fun BoxScope.FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> 
     }
     Text(
         text = event.emoji,
-        color = when (event.id % 4) {
-            0 -> Color(0xFFFF2E88)
-            1 -> Color(0xFFFF526F)
-            2 -> Color(0xFFB66CFF)
-            else -> Color.White
+        color = if (SephLoopColors.isZambezi) {
+            when (event.id % 4) {
+                0 -> Color(0xFFDE2010)
+                1 -> Color(0xFF198A00)
+                2 -> Color(0xFFF57C00)
+                else -> Color.White
+            }
+        } else {
+            when (event.id % 4) {
+                0 -> Color(0xFFFF2E88)
+                1 -> Color(0xFFFF526F)
+                2 -> Color(0xFFB66CFF)
+                else -> Color.White
+            }
         },
         fontSize = (22 + (event.id % 3) * 4).sp,
         modifier = Modifier
