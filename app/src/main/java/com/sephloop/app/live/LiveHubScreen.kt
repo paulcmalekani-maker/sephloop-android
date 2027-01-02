@@ -577,6 +577,8 @@ private fun LiveRoomScreen(
             canRequestGuest = connection.role == "viewer",
             onShare = onShare,
             onEndLive = { showEndConfirm = true },
+            micEnabled = micEnabled,
+            cameraEnabled = cameraEnabled,
             onToggleMic = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } },
             onToggleCamera = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }
         )
