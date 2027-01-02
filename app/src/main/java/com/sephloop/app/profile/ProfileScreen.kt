@@ -173,6 +173,8 @@ fun ProfileScreen(
     var incomingRequests by remember { mutableStateOf<List<Pair<Profile, FollowRequest>>>(emptyList()) }
     var respondingTo by remember { mutableStateOf<String?>(null) }
     var selectedTab by rememberSaveable { mutableStateOf(CreatorTab.VIDEOS) }
+    var tabSwipeProgress by remember { mutableFloatStateOf(0f) }
+    var tabIsDragging by remember { mutableStateOf(false) }
     val profileTabScrollStates = mapOf(
         CreatorTab.VIDEOS to rememberScrollState(),
         CreatorTab.REPOSTS to rememberScrollState(),
@@ -353,7 +355,11 @@ fun ProfileScreen(
             .pointerInput(selectedTab) {
                 var horizontalDistance = 0f
                 detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, dragAmount -> horizontalDistance += dragAmount },
+                    onDragStart = { tabIsDragging = true; tabSwipeProgress = 0f },
+                    onHorizontalDrag = { _, dragAmount ->
+                        horizontalDistance += dragAmount
+                        tabSwipeProgress = (horizontalDistance / size.width.coerceAtLeast(1).toFloat()).coerceIn(-1f, 1f)
+                    },
                     onDragEnd = {
                         if (abs(horizontalDistance) > 55f) {
                             val direction = if (horizontalDistance < 0f) 1 else -1
@@ -361,8 +367,14 @@ fun ProfileScreen(
                             selectedPlaylist = null
                         }
                         horizontalDistance = 0f
+                        tabSwipeProgress = 0f
+                        tabIsDragging = false
                     },
-                    onDragCancel = { horizontalDistance = 0f }
+                    onDragCancel = {
+                        horizontalDistance = 0f
+                        tabSwipeProgress = 0f
+                        tabIsDragging = false
+                    }
                 )
             }
     ) {
@@ -691,11 +703,14 @@ fun ProfileScreen(
                     Modifier.fillMaxWidth().height(58.dp)
                 ) {
                     val tabWidth = maxWidth / CreatorTab.entries.size
-                    val indicatorOffset by animateDpAsState(
+                    val animatedIndicatorOffset by animateDpAsState(
                         targetValue = tabWidth * selectedTab.ordinal + (tabWidth - 44.dp) / 2,
                         animationSpec = tween(200),
                         label = "profile-tab-indicator"
                     )
+                    val indicatorOffset = if (tabIsDragging) {
+                        tabWidth * (selectedTab.ordinal - tabSwipeProgress) + (tabWidth - 44.dp) / 2
+                    } else animatedIndicatorOffset
                     val indicatorColor by animateColorAsState(
                         targetValue = profileTabAccent(selectedTab),
                         animationSpec = tween(200),
