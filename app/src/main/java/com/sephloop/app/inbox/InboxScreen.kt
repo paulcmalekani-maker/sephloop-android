@@ -511,10 +511,9 @@ fun InboxScreen(
                             Column(Modifier.width(72.dp).clickable { if (story != null) storySelected = story else onCreatorSelected(person) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(
                                     Modifier.size(64.dp).border(
-                                        androidx.compose.foundation.BorderStroke(
-                                            if (story != null) 2.5.dp else 1.dp,
-                                            if (story != null) SephLoopColors.SephGradient else InboxMuted
-                                        ), CircleShape
+                                        if (story != null) androidx.compose.foundation.BorderStroke(2.5.dp, SephLoopColors.SephGradient)
+                                        else androidx.compose.foundation.BorderStroke(1.dp, InboxMuted),
+                                        CircleShape
                                     ).padding(if (story != null) 3.dp else 2.dp)
                                 ) {
                                     Avatar(person.avatarUrl, person.username, 56)
@@ -532,7 +531,7 @@ fun InboxScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         items(listOf("Main", "Requests", "Unread"), key = { it }) { filter ->
                             val chosen = inboxFilter == filter
-                            Surface(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).clickable { inboxFilter = filter },
+                            Surface(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).clickable { inboxFilter = filter; section = "Messages" },
                                 shape = RoundedCornerShape(17.dp), color = if (chosen) when (SephLoopColors.currentTheme()) { SephLoopColors.PEARL -> Color.White.copy(alpha = 0.76f); SephLoopColors.ZAMBEZI -> Color(0xFFE6F3E2); else -> Color(0xFFEFE6FF) } else InboxCard,
                                 border = if (chosen) null else androidx.compose.foundation.BorderStroke(0.5.dp, SephLoopColors.Divider)) {
                                 Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
