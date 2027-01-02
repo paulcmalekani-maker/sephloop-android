@@ -140,18 +140,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = SephLoopColors.Primary,
-            onPrimary = SephLoopColors.SephWhite,
-            background = SephLoopColors.Black,
-            onBackground = SephLoopColors.SephWhite,
-            surface = SephLoopColors.DarkSurface,
-            onSurface = SephLoopColors.SephWhite,
-            secondary = SephLoopColors.Secondary,
-            onSecondary = SephLoopColors.SephWhite
-        )
-    ) {
+    MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
     Column(
         modifier = Modifier.fillMaxSize().background(SephLoopColors.Black),
         verticalArrangement = Arrangement.spacedBy(10.dp)
