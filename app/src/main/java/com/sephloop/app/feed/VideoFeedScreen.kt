@@ -213,15 +213,15 @@ fun VideoFeedScreen(
         onRefresh = { refreshKey++ },
         modifier = Modifier.fillMaxSize()
     ) {
-    Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Column(modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
         when {
             videos.isEmpty() && loading -> CenterFeedMessage {
-                CircularProgressIndicator(color = Color.White)
+                CircularProgressIndicator(color = SephLoopColors.SephWhite)
             }
             videos.isEmpty() && error != null -> CenterFeedMessage {
                 IconButton(onClick = { refreshKey++ }) {
                     Icon(Icons.Outlined.Refresh, contentDescription = "Retry loading feed",
-                        tint = Color.White, modifier = Modifier.size(34.dp))
+                        tint = SephLoopColors.SephWhite, modifier = Modifier.size(34.dp))
                 }
             }
             videos.isEmpty() -> CenterFeedMessage {
@@ -239,9 +239,9 @@ fun VideoFeedScreen(
                         else -> "Your For You feed is getting ready"
                     },
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = SephLoopColors.SephWhite
                 )
-                Text(emptyMessage, color = Color.LightGray)
+                Text(emptyMessage, color = SephLoopColors.SephGrey)
                 Button(onClick = { refreshKey++ }) { Text("Refresh feed") }
             }
             else -> {
@@ -316,7 +316,7 @@ fun VideoFeedScreen(
                                     pagerState.animateScrollToPage(0)
                                 }
                             }
-                            Box(Modifier.fillMaxSize().background(Color.Black))
+                            Box(Modifier.fillMaxSize().background(SephLoopColors.SephDark))
                         } else {
                             VideoFeedItem(
                                 video = videos[page],
@@ -331,21 +331,21 @@ fun VideoFeedScreen(
                     }
                     Box(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                            .height(118.dp)
+                            .height(132.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.48f), Color.Transparent)
+                                    listOf(SephLoopColors.SephDark.copy(alpha = 0.48f), Color.Transparent)
                                 )
                             )
                     )
                     Row(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                            .padding(start = 8.dp, end = 8.dp, top = 9.dp),
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = onOpenLive, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Outlined.LiveTv, contentDescription = "Open LIVE", tint = Color.White, modifier = Modifier.size(25.dp))
+                            Icon(Icons.Outlined.LiveTv, contentDescription = "Open LIVE", tint = SephLoopColors.SephWhite, modifier = Modifier.size(25.dp))
                         }
                         Row(
                             modifier = Modifier.weight(1f),
@@ -363,20 +363,20 @@ fun VideoFeedScreen(
                                                 selectedMode = mode
                                             }
                                         }
-                                    }.padding(horizontal = 7.dp, vertical = 6.dp),
+                                    }.padding(horizontal = 9.dp, vertical = 7.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
                                         mode.label,
-                                        color = if (selectedMode == mode) Color.White else Color.White.copy(alpha = 0.72f),
+                                        color = if (selectedMode == mode) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
                                         fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Medium,
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Box(
                                         Modifier.width(if (selectedMode == mode) 22.dp else 0.dp)
                                             .height(2.dp)
-                                            .background(Color.White, CircleShape)
+                                            .background(SephLoopColors.SephWhite, CircleShape)
                                     )
                                 }
                             }
@@ -385,21 +385,21 @@ fun VideoFeedScreen(
                             onClick = onOpenDiscover,
                             modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Outlined.Search, contentDescription = "Search videos", tint = Color.White, modifier = Modifier.size(25.dp))
+                            Icon(Icons.Outlined.Search, contentDescription = "Search videos", tint = SephLoopColors.SephWhite, modifier = Modifier.size(25.dp))
                         }
                     }
                     if (loadingMore) {
                         Text(
                             "Loading more videos…",
                             modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                            color = Color.White
+                            color = SephLoopColors.SephWhite
                         )
                     }
                     loadMoreError?.let { message ->
                         TextButton(
                             onClick = { loadMoreRetryKey++ },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
-                        ) { Text("$message · Retry", color = Color.White) }
+                        ) { Text("$message · Retry", color = SephLoopColors.SephWhite) }
                     }
                 }
             }
@@ -838,13 +838,13 @@ private fun VideoFeedItem(
                 model = thumbnailUrl,
                 contentDescription = if (video.mediaType == "image") "Photo post" else "Video thumbnail",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = if (video.mediaType == "image") ContentScale.Fit else ContentScale.Crop
+                contentScale = ContentScale.Crop
             )
         } else {
             Text(
                 if (video.mediaType == "image") "Photo preview is unavailable." else "Video preview will appear when the secure playback URL is available.",
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
-                color = Color.White
+                color = SephLoopColors.SephWhite
             )
         }
 
@@ -855,117 +855,89 @@ private fun VideoFeedItem(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.34f),
-                            Color.Black.copy(alpha = 0.78f)
+                            SephLoopColors.SephDark.copy(alpha = 0.34f),
+                            SephLoopColors.SephDark.copy(alpha = 0.78f)
                         )
                     )
                 )
         )
+        var captionExpanded by remember(video.id) { mutableStateOf(false) }
+        val captionText = video.caption?.trim().orEmpty()
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
-                .fillMaxWidth(0.72f)
-                .padding(start = 12.dp, end = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .fillMaxWidth(0.70f)
+                .padding(start = 12.dp, end = 8.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             video.creator?.let { creator ->
                 Text(
                     "@${creator.username}",
+                    modifier = Modifier.clickable {
+                        onCreatorSelected(Profile(id = creator.id, username = creator.username, displayName = creator.displayName, avatarUrl = creator.avatarUrl))
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = SephLoopColors.SephWhite
                 )
             }
-            Text(
-                video.caption?.takeIf { it.isNotBlank() } ?: "A new moment on SephLoop",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
-                maxLines = 2
-            )
+            if (captionText.isNotBlank()) {
+                Text(
+                    captionText + if (!captionExpanded && captionText.length > 90) " …more" else "",
+                    modifier = Modifier.clickable { captionExpanded = !captionExpanded },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SephLoopColors.SephWhite,
+                    maxLines = if (captionExpanded) Int.MAX_VALUE else 2
+                )
+            }
             if (video.mediaType == "video") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                    Text(
-                        video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White
-                    )
+                Row(
+                    modifier = Modifier.clickable { onUseSound(video.soundId ?: "") },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(15.dp))
+                    Text(video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound - SephLoop", style = MaterialTheme.typography.labelMedium, color = SephLoopColors.SephWhite, maxLines = 1)
                 }
             }
             Text(
-                if (video.mediaType == "image") "${video.viewCount} views · Photo" else "${video.viewCount} views · ${video.durationSeconds.toInt()} sec",
+                if (video.mediaType == "image") "${formatFeedCount(video.viewCount.toLong())} views · Photo" else "${formatFeedCount(video.viewCount.toLong())} views · ${video.durationSeconds.toInt()} sec",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.82f)
+                color = SephLoopColors.SephGrey
             )
-            if (video.mediaType == "video" && playbackRefreshInProgress) {
-                Text("Preparing video…", color = Color.White, style = MaterialTheme.typography.labelSmall)
-            }
+            if (video.mediaType == "video" && playbackRefreshInProgress) Text("Preparing video…", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
             if (video.mediaType == "video") playbackError?.let { message ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(message, modifier = Modifier.weight(1f), color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = {
-                        playbackError = null
-                        playbackRefreshAttempted = false
-                        refreshPlaybackUrl()
-                    }) { Text("Retry", color = Color.White) }
+                    Text(message, modifier = Modifier.weight(1f), color = SephLoopColors.SephPink, style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = { playbackError = null; playbackRefreshAttempted = false; refreshPlaybackUrl() }) { Text("Retry", color = SephLoopColors.SephWhite) }
                 }
             }
             downloadStage?.let { stage ->
                 Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.68f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .background(SephLoopColors.SephDarkSoft.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        if (stage == "saved") {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF8EF0AD))
-                        } else if (stage == "error") {
-                            Icon(Icons.Outlined.Close, contentDescription = null, tint = Color(0xFFFFB4AB))
-                        } else {
-                            CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
-                        }
-                        Text(
-                            when (stage) {
-                                "preparing" -> "Preparing original media"
-                                "saving" -> "Saving to your gallery"
-                                "saved" -> "Original media saved"
-                                else -> "Download couldn't be completed"
-                            },
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        if (stage == "saved") Icon(Icons.Outlined.Check, contentDescription = null, tint = SephLoopColors.SephWhite)
+                        else if (stage == "error") Icon(Icons.Outlined.Close, contentDescription = null, tint = SephLoopColors.SephPink)
+                        else CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.SephPurple, strokeWidth = 2.dp)
+                        Text(when (stage) { "preparing" -> "Preparing original media"; "saving" -> "Saving to your gallery"; "saved" -> "Original media saved"; else -> "Download couldn't be completed" }, color = SephLoopColors.SephWhite, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                     }
-                    if (stage == "preparing") {
-                        Text("Preparing your original file…", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
-                        androidx.compose.material3.LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = SephLoopColors.Primary,
-                            trackColor = Color.White.copy(alpha = 0.18f)
-                        )
-                    } else if (stage == "saving") {
-                        Text("Your original file is being saved.", color = Color(0xFFB8A9C9), style = MaterialTheme.typography.labelSmall)
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { downloadProgress },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = SephLoopColors.Primary,
-                            trackColor = Color.White.copy(alpha = 0.18f)
-                        )
+                    if (stage == "preparing" || stage == "saving") {
+                        Text(if (stage == "preparing") "Preparing your original file…" else "Your original file is being saved.", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
+                        androidx.compose.material3.LinearProgressIndicator(progress = { if (stage == "saving") downloadProgress else 0.35f }, modifier = Modifier.fillMaxWidth(), color = SephLoopColors.SephPurple, trackColor = SephLoopColors.SephGrey.copy(alpha = 0.25f))
                     }
-                    downloadMessage?.takeIf { stage == "error" }?.let {
-                        Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
-                    }
+                    downloadMessage?.takeIf { stage == "error" }?.let { Text(it, color = SephLoopColors.SephPink, style = MaterialTheme.typography.labelSmall) }
                 }
             }
         }
         if (showPausedIndicator) {
             Box(
                 modifier = Modifier.align(Alignment.Center).size(64.dp)
-                    .background(Color.Black.copy(alpha = 0.38f), CircleShape),
+                    .background(SephLoopColors.SephDark.copy(alpha = 0.38f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.PlayArrow, contentDescription = "Paused", tint = Color.White, modifier = Modifier.size(42.dp))
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Paused", tint = SephLoopColors.SephWhite, modifier = Modifier.size(42.dp))
             }
         }
         Column(
@@ -984,7 +956,7 @@ private fun VideoFeedItem(
                         )
                         .padding(2.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF242424))
+                        .background(SephLoopColors.SephDarkSoft)
                         .clickable {
                             onCreatorSelected(Profile(
                                 id = creator.id,
@@ -1003,7 +975,7 @@ private fun VideoFeedItem(
                             contentScale = ContentScale.Crop
                         )
                     } else {
-                        Text(creator.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(creator.username.take(1).uppercase(), color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
                     }
                     if (currentUserId != creator.id) {
                         Box(
@@ -1027,7 +999,7 @@ private fun VideoFeedItem(
                             Icon(
                                 if (followingCreator) Icons.Outlined.Check else Icons.Filled.Add,
                                 contentDescription = if (followingCreator) "Following" else "Follow",
-                                tint = Color.White,
+                                tint = SephLoopColors.SephWhite,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -1140,7 +1112,7 @@ private fun VideoFeedItem(
     if (showShareSheet) {
         ModalBottomSheet(
             onDismissRequest = { showShareSheet = false },
-            containerColor = Color.White,
+            containerColor = SephLoopColors.SephWhite,
             contentColor = SephLoopColors.SephDark,
             dragHandle = {
                 androidx.compose.material3.BottomSheetDefaults.DragHandle(
@@ -1169,7 +1141,7 @@ private fun VideoFeedItem(
                             }
                             runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
                         }) {
-                            Icon(Icons.Outlined.Share, "Share", tint = Color(0xFF161823), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Share, "Share", tint = SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
                         }
                         Text("Share", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
@@ -1188,7 +1160,7 @@ private fun VideoFeedItem(
                                 showShareSheet = false
                             }
                         }) {
-                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else Color(0xFF161823), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
                         }
                         Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
@@ -1211,7 +1183,7 @@ private fun VideoFeedItem(
                             }
                         }) {
                             if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
-                            else Icon(Icons.Outlined.Download, "Download", tint = Color(0xFF161823), modifier = Modifier.size(28.dp))
+                            else Icon(Icons.Outlined.Download, "Download", tint = SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
                         }
                         Text("Download", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
