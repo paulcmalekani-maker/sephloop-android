@@ -170,6 +170,8 @@ fun ProfileScreen(
     var selectedTab by remember { mutableStateOf(CreatorTab.VIDEOS) }
     var editOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
+    var showProfileStories by remember { mutableStateOf(false) }
+    var showProfilePlaylists by remember { mutableStateOf(false) }
     var showAnalytics by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
     var peopleDialog by remember { mutableStateOf<String?>(null) }
@@ -394,6 +396,12 @@ fun ProfileScreen(
                         DropdownMenuItem(text = { Text("My QR code") }, onClick = {
                             optionsOpen = false; showQr = true
                         }, leadingIcon = { Icon(Icons.Outlined.QrCode2, null) })
+                        DropdownMenuItem(text = { Text("Stories and highlights") }, onClick = {
+                            optionsOpen = false; showProfileStories = !showProfileStories
+                        })
+                        DropdownMenuItem(text = { Text("Playlists") }, onClick = {
+                            optionsOpen = false; showProfilePlaylists = !showProfilePlaylists
+                        })
                         DropdownMenuItem(text = { Text("Sign out") }, onClick = {
                             optionsOpen = false; onSignOut()
                         })
@@ -522,8 +530,8 @@ fun ProfileScreen(
                     ) { Icon(Icons.Outlined.QrCode2, "QR code", modifier = Modifier.size(20.dp)) }
                 }
 
-                // Story rings and highlight circles.
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                // Story and highlight tools remain available from the profile menu.
+                if (showProfileStories) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     StoryCircle("+", "Add story", true) { storyPicker.launch(arrayOf("image/*", "video/mp4", "video/webm")) }
@@ -586,8 +594,8 @@ fun ProfileScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = ProfileAccent)
 
-                // Creator playlists appear above the content grid.
-                if (playlists.isNotEmpty() || videos.isNotEmpty()) {
+                // Creator playlists remain accessible from the profile options menu.
+                if (showProfilePlaylists && (playlists.isNotEmpty() || videos.isNotEmpty())) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Playlists", color = ProfileText, fontWeight = FontWeight.Bold)
