@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ArrowBack
@@ -81,6 +82,7 @@ import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.feed.CommentSectionSheet
 import com.sephloop.app.data.VideoPlaybackRepository
