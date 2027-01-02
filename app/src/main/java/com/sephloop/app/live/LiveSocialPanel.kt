@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -72,10 +75,12 @@ private data class LiveGuestRequest(val id: String, val guestId: String, val sta
 private data class LiveHeartEvent(val id: Int, val emoji: String)
 
 @Composable
-fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
+fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
     val canModerate = isHost || isModerator
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
+    val clipboardManager = LocalClipboardManager.current
+    var heartPressed by remember(streamId) { mutableStateOf(false) }
     var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
     var guestRequests by remember(streamId) { mutableStateOf<List<LiveGuestRequest>>(emptyList()) }
     var bannedUsers by remember(streamId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -257,7 +262,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             )
         }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -289,8 +294,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     }
                 }
             }
-            TextButton(onClick = { addHeart("♥"); scope.launch { sendReaction("❤️") } }) {
-                Text("♥", color = Color.White, fontSize = 28.sp)
+            TextButton(onClick = { addHeart("♥"); heartPressed = true; scope.launch { sendReaction("❤️"); delay(350); heartPressed = false } }) {
+                Text("♥", color = if (heartPressed) Color(0xFFFF2E88) else Color.White, fontSize = 28.sp)
             }
             TextButton(onClick = {
                 scope.launch {
@@ -477,6 +482,11 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                             }
                         }
                     } else {
+                        TextButton(onClick = onShare) { Text("Share LIVE") }
+                        TextButton(onClick = {
+                            clipboardManager.setText(AnnotatedString("sephloop://live/$streamId"))
+                            notice = "LIVE link copied."
+                        }) { Text("Copy link") }
                         TextButton(onClick = {
                             scope.launch {
                                 runCatching {
