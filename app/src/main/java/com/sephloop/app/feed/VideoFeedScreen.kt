@@ -907,7 +907,7 @@ private fun VideoFeedItem(
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth(0.70f)
-                .padding(start = 12.dp, end = 8.dp, bottom = 100.dp),
+                .padding(start = 12.dp, end = 8.dp, bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             video.creator?.let { creator ->
@@ -1067,6 +1067,7 @@ private fun VideoFeedItem(
                     if (currentUserId != creator.id && (showFollowButton || followingCreator)) {
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp * followScale)
+                                .graphicsLayer { translationZ = 8.dp.toPx() }
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
                                 .clip(CircleShape)
                                 .then(if (followingCreator) Modifier.background(SephLoopColors.SephWhite) else Modifier.background(SephLoopColors.SephGradient))
@@ -1185,17 +1186,39 @@ private fun VideoFeedItem(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
+                    enabled = !downloadBusy,
                     modifier = Modifier.size(46.dp),
-                    onClick = { showShareSheet = true }
+                    onClick = {
+                        if (currentUserId == null) {
+                            onRequireSignIn()
+                        } else if (
+                            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.WRITE_EXTERNAL_STORAGE
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        } else {
+                            startVideoDownload()
+                        }
+                    }
                 ) {
-                    FeedShareIcon()
+                    if (downloadBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(23.dp),
+                            color = SephLoopColors.SephWhite,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Outlined.Download,
+                            contentDescription = "Download video",
+                            tint = SephLoopColors.SephWhite,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
                 }
-                Text(
-                    formatFeedCount(video.shareCount),
-                    color = SephLoopColors.SephWhite,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)),
-                    fontWeight = FontWeight.Bold
-                )
             }
             if (video.mediaType == "video") {
                 val discTransition = rememberInfiniteTransition(label = "sound-disc")
