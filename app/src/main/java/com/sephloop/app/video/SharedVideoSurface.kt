@@ -1,6 +1,5 @@
 package com.sephloop.app.video
 
-import android.content.Context
 import android.view.ViewGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ fun rememberSharedVideoPlayer(
     active: Boolean,
     shouldPlay: Boolean,
     mediaSourceFactory: MediaSource.Factory? = null,
+    cacheKey: String? = null,
     onPlayerError: (PlaybackException) -> Unit = {}
 ): ExoPlayer? {
     val context = LocalContext.current
@@ -59,7 +59,7 @@ fun rememberSharedVideoPlayer(
                 .setMediaSourceFactory(sourceFactory)
                 .build()
                 .apply {
-                    setMediaItem(MediaItem.fromUri(mediaUri))
+                    val item = MediaItem.Builder().setUri(mediaUri).apply {\n                        if (!cacheKey.isNullOrBlank()) setCustomCacheKey(cacheKey)\n                    }.build()\n                    setMediaItem(item)
                     repeatMode = Player.REPEAT_MODE_ONE
                     playWhenReady = shouldPlay
                     prepare()
@@ -79,7 +79,7 @@ fun rememberSharedVideoPlayer(
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
     }
-    DisposableEffect(lifecycleOwner, player) {
+    DisposableEffect(lifecycleOwner, player, shouldPlay) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> if (shouldPlay) player?.play()
