@@ -53,9 +53,8 @@ class VideoGallerySaver {
                 withContext(Dispatchers.IO) { repository.getDownloadUrl(video.id) }
                     ?: throw IOException("A fresh branded download link is not ready yet.")
             }
-            var savedUri: Uri? = null
             try {
-                savedUri = withContext(Dispatchers.IO) {
+                val savedUri = withContext(Dispatchers.IO) {
                     val resolver = context.contentResolver
                     val values = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, "SephLoop-${video.id}.$extension")
