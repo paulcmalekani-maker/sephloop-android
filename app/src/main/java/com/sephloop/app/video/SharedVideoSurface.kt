@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +43,7 @@ fun rememberSharedVideoPlayer(
 ): ExoPlayer? {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnPlayerError by rememberUpdatedState(onPlayerError)
     val player = remember(playerKey, mediaUri, active, mediaSourceFactory, cacheKey) {
         if (!active || mediaUri.isNullOrBlank()) {
             null
@@ -72,10 +74,10 @@ fun rememberSharedVideoPlayer(
     DisposableEffect(player) {
         onDispose { player?.release() }
     }
-    DisposableEffect(player, onPlayerError) {
+    DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                onPlayerError(error)
+                currentOnPlayerError(error)
             }
         }
         player?.addListener(listener)
