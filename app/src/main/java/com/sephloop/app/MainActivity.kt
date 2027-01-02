@@ -521,6 +521,11 @@ private fun HomeShell(
             postedVideoId = uploadedVideoId
             showPostedSuccessBanner = false
             postedSuccessBannerShownForId = uploadedVideoId
+            settingsOpen = false
+            liveOpen = false
+            soundLibraryOpen = false
+            selectedCreator = null
+            selectedHashtag = null
             destinationHistory.clear()
             destination = AppDestination.HOME
             homeRefreshVersion++
