@@ -538,7 +538,7 @@ fun CreatorProfileScreen(
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            color = SephLoopColors.SephDark
+            color = SephLoopColors.DarkSurface
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(22.dp),
