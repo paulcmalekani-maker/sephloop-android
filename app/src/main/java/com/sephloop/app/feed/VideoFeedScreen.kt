@@ -559,10 +559,10 @@ private fun VideoFeedItem(
     var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
     var discPlaying by remember(video.id) { mutableStateOf(active) }
 
-    fun refreshPlaybackUrl() {
+    fun refreshPlaybackUrl(fromPlayerError: Boolean = false) {
         if (playbackRefreshInProgress) return
         playbackRefreshInProgress = true
-        playbackRefreshAttempted = true
+        if (fromPlayerError) playbackRefreshAttempted = true
         scope.launch {
             try {
                 playbackUrl = withContext(Dispatchers.IO) {
@@ -609,7 +609,7 @@ private fun VideoFeedItem(
         cacheKey = "${video.id}:${if (dataSaverEnabled) "data-saver" else "normal"}",
         onPlayerError = {
             if (!playbackRefreshAttempted) {
-                refreshPlaybackUrl()
+                refreshPlaybackUrl(fromPlayerError = true)
             } else {
                 playbackError = "This video could not be played."
             }
