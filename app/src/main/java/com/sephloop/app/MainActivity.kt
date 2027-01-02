@@ -984,7 +984,7 @@ private fun UploadStatusBanner(
         modifier = modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(14.dp))
             .clickable(enabled = failed, onClick = onRetry),
         shape = RoundedCornerShape(14.dp),
-        color = SephLoopColors.SephDarkSoft,
+        color = SephLoopColors.SephDarkSoft.copy(alpha = 0.92f),
         contentColor = SephLoopColors.SephWhite
     ) {
         Column(
