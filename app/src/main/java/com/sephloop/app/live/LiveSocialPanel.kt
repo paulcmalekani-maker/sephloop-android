@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -37,6 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import coil.compose.AsyncImage
 import com.sephloop.app.data.ProfileRepository
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +56,7 @@ import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.awaitCancellation
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -63,6 +69,7 @@ import kotlinx.serialization.json.put
 
 private data class LiveChatComment(val id: String, val userId: String, val body: String, val displayName: String = "", val avatarUrl: String? = null)
 private data class LiveGuestRequest(val id: String, val guestId: String, val status: String, val isMuted: Boolean)
+private data class LiveHeartEvent(val id: Int, val emoji: String)
 
 @Composable
 fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
@@ -80,7 +87,13 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     var delaySeconds by remember(streamId) { mutableStateOf(0) }
     var moderatorUserId by remember(streamId) { mutableStateOf("") }
     var busy by remember(streamId) { mutableStateOf(false) }
-    var floatingHearts by remember(streamId) { mutableStateOf(0) }
+    var heartSequence by remember(streamId) { mutableStateOf(0) }
+    val hearts = remember(streamId) { mutableStateListOf<LiveHeartEvent>() }
+    fun addHeart(emoji: String) {
+        heartSequence += 1
+        hearts.add(LiveHeartEvent(heartSequence, emoji))
+        if (hearts.size > 10) hearts.removeAt(0)
+    }
 
     suspend fun refreshComments() {
         val result = gateway.invoke("live-social", buildJsonObject {
@@ -192,9 +205,9 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             }
         } else null
         val reactionJob = launch {
-            newReactions.collect { floatingHearts = (floatingHearts + 1).coerceAtMost(6) }
+            newReactions.collect { addHeart("♥") }
         }
-        val giftJob = launch { newGifts.collect { floatingHearts = (floatingHearts + 1).coerceAtMost(6) } }
+        val giftJob = launch { newGifts.collect { addHeart("✦") } }
         try {
             supabase.realtime.connect()
             channel.subscribe(blockUntilSubscribed = true)
@@ -237,9 +250,11 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 }
             }
         }
-        if (floatingHearts > 0) {
-            Text("♥  ♥  ♥", color = Color(0xFFFF2E88), fontSize = 22.sp,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 22.dp, bottom = 170.dp).shadow(4.dp))
+        hearts.forEach { heart ->
+            FloatingLiveHeart(
+                event = heart,
+                onFinished = { hearts.remove(heart) }
+            )
         }
         Row(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
@@ -274,7 +289,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     }
                 }
             }
-            TextButton(onClick = { floatingHearts = (floatingHearts + 1).coerceAtMost(6); scope.launch { sendReaction("❤️") } }) {
+            TextButton(onClick = { addHeart("♥"); scope.launch { sendReaction("❤️") } }) {
                 Text("♥", color = Color.White, fontSize = 28.sp)
             }
             TextButton(onClick = {
@@ -496,4 +511,35 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             }
         }
     }
+@Composable
+private fun FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> Unit) {
+    val progress = remember(event.id) { Animatable(0f) }
+    LaunchedEffect(event.id) {
+        progress.animateTo(1f, animationSpec = tween(durationMillis = 1450))
+        onFinished()
+    }
+    Text(
+        text = event.emoji,
+        color = when (event.id % 4) {
+            0 -> Color(0xFFFF2E88)
+            1 -> Color(0xFFFF526F)
+            2 -> Color(0xFFB66CFF)
+            else -> Color.White
+        },
+        fontSize = (22 + (event.id % 3) * 4).sp,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 24.dp, bottom = 150.dp)
+            .offset(x = (-(event.id % 3) * 20).dp)
+            .graphicsLayer {
+                alpha = 1f - progress.value
+                translationY = -progress.value * 260f
+                translationX = sin(progress.value * 6.28f) * 16f
+                scaleX = 0.85f + progress.value * 0.25f
+                scaleY = 0.85f + progress.value * 0.25f
+            }
+            .shadow(5.dp)
+    )
+}
+
 }
