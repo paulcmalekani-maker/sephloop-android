@@ -9,8 +9,6 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.storage.storage
 
 import android.content.Intent
-import android.app.DownloadManager
-import android.os.Environment
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
