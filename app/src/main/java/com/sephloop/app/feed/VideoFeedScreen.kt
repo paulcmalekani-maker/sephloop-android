@@ -887,6 +887,15 @@ private fun VideoFeedItem(
         )
         var captionExpanded by remember(video.id) { mutableStateOf(false) }
         val captionText = video.caption?.trim().orEmpty()
+        val soundScrollState = rememberScrollState()
+        LaunchedEffect(video.id, soundScrollState.maxValue) {
+            while (soundScrollState.maxValue > 0) {
+                delay(1200L)
+                soundScrollState.animateScrollTo(soundScrollState.maxValue, tween(9000, easing = LinearEasing))
+                delay(500L)
+                soundScrollState.scrollTo(0)
+            }
+        }
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth(0.70f)
@@ -915,7 +924,7 @@ private fun VideoFeedItem(
             }
             if (video.mediaType == "video") {
                 Row(
-                    modifier = Modifier.clickable { onUseSound(video.soundId ?: "") },
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(soundScrollState).clickable { onUseSound(video.soundId ?: "") },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -956,13 +965,12 @@ private fun VideoFeedItem(
             }
         }
         if (showPausedIndicator) {
-            Box(
-                modifier = Modifier.align(Alignment.Center).size(64.dp)
-                    .background(SephLoopColors.SephDark.copy(alpha = 0.38f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.PlayArrow, contentDescription = "Paused", tint = SephLoopColors.SephWhite, modifier = Modifier.size(42.dp))
-            }
+            Icon(
+                Icons.Outlined.PlayArrow,
+                contentDescription = "Paused",
+                tint = SephLoopColors.SephWhite.copy(alpha = 0.78f),
+                modifier = Modifier.align(Alignment.Center).size(60.dp)
+            )
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
