@@ -27,6 +27,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.Bookmark
+import kotlin.math.abs
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Download
@@ -111,6 +118,15 @@ private val ProfileMuted get() = SephLoopColors.SephGrey
 private val ProfileAccent get() = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
     VIDEOS("Posts"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
+}
+private fun profileTabAccent(tab: CreatorTab): Color {
+    if (!SephLoopColors.isZambezi) return ProfileAccent
+    return when (tab) {
+        CreatorTab.VIDEOS -> Color(0xFFEF7D00)
+        CreatorTab.REPOSTS -> Color(0xFF198A00)
+        CreatorTab.LIKED -> Color(0xFFDE2010)
+        CreatorTab.SAVED -> Color(0xFF111111)
+    }
 }
 
 @Composable
@@ -320,6 +336,21 @@ fun ProfileScreen(
     Column(
         modifier = Modifier.fillMaxSize().background(ProfileBackground)
             .verticalScroll(rememberScrollState()).padding(bottom = 94.dp)
+            .pointerInput(selectedTab) {
+                var horizontalDistance = 0f
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, dragAmount -> horizontalDistance += dragAmount },
+                    onDragEnd = {
+                        if (abs(horizontalDistance) > 55f) {
+                            val direction = if (horizontalDistance < 0f) 1 else -1
+                            selectedTab = CreatorTab.entries[(selectedTab.ordinal + direction).coerceIn(0, CreatorTab.entries.lastIndex)]
+                            selectedPlaylist = null
+                        }
+                        horizontalDistance = 0f
+                    },
+                    onDragCancel = { horizontalDistance = 0f }
+                )
+            }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -637,25 +668,49 @@ fun ProfileScreen(
                     }
                 }
                 Divider(color = SephLoopColors.Border, modifier = Modifier.padding(top = 10.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.SpaceEvenly) {
-                    CreatorTab.entries.forEach { tab ->
-                        Column(Modifier.clickable { selectedTab = tab; selectedPlaylist = null }.padding(horizontal = 15.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.fillMaxWidth().height(58.dp)
+                ) {
+                    val tabWidth = maxWidth / CreatorTab.entries.size
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = tabWidth * selectedTab.ordinal + (tabWidth - 44.dp) / 2,
+                        animationSpec = tween(200),
+                        label = "profile-tab-indicator"
+                    )
+                    val indicatorColor by animateColorAsState(
+                        targetValue = profileTabAccent(selectedTab),
+                        animationSpec = tween(200),
+                        label = "profile-tab-colour"
+                    )
+                    Row(Modifier.fillMaxSize()) {
+                        CreatorTab.entries.forEach { tab ->
                             val icon = when (tab) {
                                 CreatorTab.VIDEOS -> Icons.Outlined.GridOn
                                 CreatorTab.REPOSTS -> Icons.Outlined.Repeat
-                                CreatorTab.LIKED -> Icons.Outlined.FavoriteBorder
-                                CreatorTab.SAVED -> Icons.Outlined.BookmarkBorder
+                                CreatorTab.LIKED -> if (selectedTab == tab) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+                                CreatorTab.SAVED -> if (selectedTab == tab) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
                             }
-                            Icon(icon, tab.label, tint = if (selectedTab == tab) ProfileAccent else ProfileMuted)
-                            Text(tab.label, color = if (selectedTab == tab) ProfileText else ProfileMuted,
-                                style = MaterialTheme.typography.labelSmall)
-                            Spacer(Modifier.height(5.dp))
-                            Box(Modifier.width(46.dp).height(2.dp)
-                                .background(if (selectedTab == tab) ProfileAccent else Color.Transparent))
+                            val iconTint by animateColorAsState(
+                                targetValue = if (selectedTab == tab) profileTabAccent(tab) else ProfileMuted,
+                                animationSpec = tween(200),
+                                label = "profile-tab-icon"
+                            )
+                            Box(
+                                Modifier.weight(1f).fillMaxHeight().clickable {
+                                    selectedTab = tab
+                                    selectedPlaylist = null
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(icon, tab.label, tint = iconTint, modifier = Modifier.size(24.dp))
+                            }
                         }
                     }
+                    Box(
+                        Modifier.offset(x = indicatorOffset, y = 54.dp)
+                            .width(44.dp).height(2.dp)
+                            .background(indicatorColor, RoundedCornerShape(2.dp))
+                    )
                 }
                 Divider(color = SephLoopColors.Border)
 
