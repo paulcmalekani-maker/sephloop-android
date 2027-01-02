@@ -35,7 +35,7 @@ class PostUploadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val uriText = inputData.getString(KEY_URI) ?: return@withContext terminalFailure()
+        val uriText = inputData.getString(KEY_URI) ?: return@withContext Result.failure()
         val uri = Uri.parse(uriText)
         val caption = inputData.getString(KEY_CAPTION).orEmpty()
         val visibility = inputData.getString(KEY_VISIBILITY) ?: "public"
