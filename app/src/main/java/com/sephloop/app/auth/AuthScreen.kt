@@ -69,40 +69,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sephloop.app.R
 import com.sephloop.app.data.SupabaseClientProvider
+import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.launch
 
-private val AuthBgTop = Color(0xFF07030D)
-private val AuthBgMiddle = Color(0xFF0A0514)
-private val AuthBgBottom = Color(0xFF050208)
-private val AuthCardTop = Color(0xFF1B0F2E)
-private val AuthCardMiddle = Color(0xFF12081F)
-private val AuthCardBottom = Color(0xFF0D0618)
-private val AuthField = Color(0xFF160A26)
-private val AuthPurple = Color(0xFF7C3AED)
-private val AuthViolet = Color(0xFF9333EA)
-private val AuthGlow = Color(0xFFA855F7)
-private val AuthMagenta = Color(0xFFC026D3)
-private val AuthPink = Color(0xFFEC4899)
-private val AuthSoftPink = Color(0xFFF472B6)
-private val AuthLavender = Color(0xFFC084FC)
-private val AuthEmailHint = Color(0xFFA78BFA)
-private val AuthWhite = Color(0xFFFFFFFF)
-private val AuthMuted = Color(0xFFCFC4DE)
-private val AuthPasswordHint = Color(0xFF9A8AB0)
-private val AuthDullBorder = Color(0xFF5B4A72)
+private val AuthBgTop get() = SephLoopColors.Black
+private val AuthBgMiddle get() = SephLoopColors.Black
+private val AuthBgBottom get() = SephLoopColors.Black
+private val AuthCardTop get() = SephLoopColors.DarkSurface
+private val AuthCardMiddle get() = SephLoopColors.DarkSurface
+private val AuthCardBottom get() = SephLoopColors.DarkSurface
+private val AuthField get() = SephLoopColors.DarkSurface
+private val AuthPurple get() = SephLoopColors.SephPurple
+private val AuthViolet get() = SephLoopColors.SephPink
+private val AuthGlow get() = SephLoopColors.SephPurple
+private val AuthMagenta get() = SephLoopColors.SephPink
+private val AuthPink get() = SephLoopColors.SephPink
+private val AuthSoftPink get() = SephLoopColors.SephPink
+private val AuthLavender get() = SephLoopColors.SephPurple
+private val AuthEmailHint get() = SephLoopColors.SephPurple
+private val AuthWhite get() = SephLoopColors.SephWhite
+private val AuthMuted get() = SephLoopColors.SephGrey
+private val AuthPasswordHint get() = SephLoopColors.SephGrey
+private val AuthDullBorder get() = SephLoopColors.Divider
 
-private val AuthButtonBrush = Brush.horizontalGradient(
-    listOf(AuthPurple, AuthViolet, AuthMagenta, AuthPink)
+private val AuthButtonBrush get() = SephLoopColors.SephGradient
+private val AuthWordBrush get() = Brush.horizontalGradient(
+    listOf(AuthWhite, SephLoopColors.SephPurple, SephLoopColors.SephPink)
 )
-private val AuthWordBrush = Brush.horizontalGradient(
-    listOf(AuthWhite, Color(0xFFF3E8FF), Color(0xFFE9D5FF),
-        Color(0xFFD8B4FE), Color(0xFFE879F9), Color(0xFFC084FC))
-)
-private val AuthCardBorder = Brush.sweepGradient(
-    listOf(Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFFD946EF),
-        Color(0xFF7C3AED), Color(0xFF9333EA), Color(0xFFA855F7))
-)
+private val AuthCardBorder get() = SephLoopColors.SephGradient
 
 /**
  * Authentication actions and Supabase calls are intentionally unchanged.
