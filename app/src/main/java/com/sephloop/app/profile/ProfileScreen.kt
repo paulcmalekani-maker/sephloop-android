@@ -85,8 +85,8 @@ import kotlin.time.Duration.Companion.seconds
 
 private val ProfileBackground = SephLoopColors.Black
 private val ProfileSurface = SephLoopColors.DarkSurface
-private val ProfileText = Color(0xFFF7F4FA)
-private val ProfileMuted = Color(0xFFB8A9C9)
+private val ProfileText = SephLoopColors.SephWhite
+private val ProfileMuted = SephLoopColors.SephGrey
 private val ProfileAccent = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
     VIDEOS("Posts"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
@@ -284,13 +284,13 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = ProfileAccent,
-            onPrimary = Color.White,
+            onPrimary = SephLoopColors.SephWhite,
             background = ProfileBackground,
             onBackground = ProfileText,
             surface = ProfileSurface,
             onSurface = ProfileText,
             secondary = SephLoopColors.Secondary,
-            onSecondary = Color.White
+            onSecondary = SephLoopColors.SephWhite
         )
     ) {
     Column(
@@ -350,7 +350,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                 CircularProgressIndicator(color = ProfileAccent)
             }
             error != null && profile == null -> Column(Modifier.padding(24.dp)) {
-                Text(error.orEmpty(), color = Color(0xFFFF8A80))
+                Text(error.orEmpty(), color = SephLoopColors.SephPink)
                 TextButton(onClick = {
                     loading = true
                     scope.launch {
@@ -510,9 +510,9 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                     }
                 }
 
-                if (notice != null) Text(notice.orEmpty(), color = Color(0xFFB9E8C7),
+                if (notice != null) Text(notice.orEmpty(), color = SephLoopColors.SephWhite,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-                if (error != null) Text(error.orEmpty(), color = Color(0xFFFF8A80),
+                if (error != null) Text(error.orEmpty(), color = SephLoopColors.SephPink,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = ProfileAccent)
 
@@ -682,20 +682,20 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                     }
                                     Row(
                                         Modifier.align(Alignment.BottomStart)
-                                            .background(Color.Black.copy(alpha = .6f))
+                                            .background(SephLoopColors.SephDark.copy(alpha = .6f))
                                             .padding(horizontal = 6.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        if (video.mediaType == "video") Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                        Text(video.viewCount.toString(), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                        if (video.mediaType == "video") Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(12.dp))
+                                        Text(video.viewCount.toString(), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
                                     }
                                     if (selectedTab == CreatorTab.VIDEOS) {
                                         IconButton(onClick = { videoToAddToPlaylist = video }, modifier = Modifier.align(Alignment.TopStart)) {
-                                            Icon(Icons.Outlined.Add, contentDescription = "Add to playlist", tint = Color.White)
+                                            Icon(Icons.Outlined.Add, contentDescription = "Add to playlist", tint = SephLoopColors.SephWhite)
                                         }
                                         IconButton(onClick = { pendingDeletion = video }, modifier = Modifier.align(Alignment.TopEnd)) {
-                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Video options", tint = Color.White)
+                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Video options", tint = SephLoopColors.SephWhite)
                                         }
                                     }
                                 }
@@ -1094,7 +1094,7 @@ private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black),
+            Modifier.fillMaxSize().background(SephLoopColors.SephDark),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -1120,21 +1120,21 @@ private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
                     update = { it.player = player },
                     modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
                 )
-                else -> Text(loadError ?: "This video is unavailable.", color = Color.White)
+                else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.SephWhite)
             }
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .background(SephLoopColors.SephDark.copy(alpha = 0.55f), CircleShape)
             ) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Close video", tint = Color.White)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = "Close video", tint = SephLoopColors.SephWhite)
             }
             video.caption?.takeIf { it.isNotBlank() }?.let { caption ->
                 Text(
                     caption,
-                    color = Color.White,
+                    color = SephLoopColors.SephWhite,
                     modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.55f)).padding(16.dp)
+                        .background(SephLoopColors.SephDark.copy(alpha = 0.55f)).padding(16.dp)
                 )
             }
         }
@@ -1143,7 +1143,7 @@ private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
 
 @Composable
 private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    if (label != "Following") Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFEAEAEA))); Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    if (label != "Following") Box(Modifier.width(1.dp).height(36.dp).background(SephLoopColors.SephGrey)); Column(modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = ProfileText, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleLarge)
