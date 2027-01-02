@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Repeat
@@ -625,7 +626,7 @@ fun ProfileScreen(
                             }
                         }
                     }
-                } else {
+                } else if (showProfilePlaylists) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { showPlaylistDialog = true }) {
