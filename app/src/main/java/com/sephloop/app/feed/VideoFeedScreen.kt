@@ -579,7 +579,6 @@ private fun VideoFeedItem(
                     VideoPlaybackRepository().refreshPlaybackUrl(video.id, dataSaverEnabled)
                 }
                 playbackError = null
-                playbackRefreshAttempted = false
                 appliedDataSaver = dataSaverEnabled
             } catch (_: Exception) {
                 playbackError = "Secure playback is unavailable. Try refreshing the feed."
