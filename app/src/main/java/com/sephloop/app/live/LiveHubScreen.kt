@@ -624,6 +624,11 @@ internal fun LiveReplayControls(streamId: String, isHost: Boolean) {
     LaunchedEffect(streamId) { refresh() }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (status) {
+            "recording" -> Text("Recording LIVE", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            "processing" -> Text("Preparing replay", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            "ready" -> Text("Replay ready", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
         if (isHost && (status == "none" || status == "failed" || status == "unavailable")) {
             TextButton(onClick = {
                 scope.launch {
