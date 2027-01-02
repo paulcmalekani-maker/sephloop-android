@@ -405,17 +405,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         return
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = InboxAccent,
-            onPrimary = SephLoopColors.SephWhite,
-            background = InboxBg,
-            onBackground = SephLoopColors.SephWhite,
-            surface = InboxCard,
-            onSurface = SephLoopColors.SephWhite,
-            secondary = SephLoopColors.Secondary
-        )
-    ) {
+    MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
     Column(Modifier.fillMaxSize().background(InboxBg).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(
             Modifier.fillMaxWidth(),
