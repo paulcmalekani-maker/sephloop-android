@@ -104,11 +104,11 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
-private val ProfileBackground = SephLoopColors.Black
-private val ProfileSurface = SephLoopColors.DarkSurface
-private val ProfileText = SephLoopColors.SephWhite
-private val ProfileMuted = SephLoopColors.SephGrey
-private val ProfileAccent = SephLoopColors.Primary
+private val ProfileBackground get() = SephLoopColors.Black
+private val ProfileSurface get() = SephLoopColors.DarkSurface
+private val ProfileText get() = SephLoopColors.SephWhite
+private val ProfileMuted get() = SephLoopColors.SephGrey
+private val ProfileAccent get() = SephLoopColors.Primary
 private enum class CreatorTab(val label: String) {
     VIDEOS("Posts"), REPOSTS("Reposts"), LIKED("Liked"), SAVED("Saved")
 }
