@@ -471,6 +471,7 @@ private fun HomeShell(
         }
     }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
+    var pendingMessageProfile by remember { mutableStateOf<Profile?>(null) }
     var selectedHashtag by remember { mutableStateOf<String?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
     var selectedVisibility by remember { mutableStateOf("public") }
@@ -647,7 +648,7 @@ private fun HomeShell(
     }
 
     selectedCreator?.let { creator ->
-        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn, onMessage = { navigateTo(AppDestination.INBOX) })
+        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn, onMessage = { pendingMessageProfile = creator; selectedCreator = null; navigateTo(AppDestination.INBOX) })
         return
     }
 
@@ -886,7 +887,9 @@ private fun HomeShell(
                         pendingLiveId = streamId
                         liveOpen = true
                     },
-                    onUnreadCountChanged = { inboxUnreadCount = it }
+                    onUnreadCountChanged = { inboxUnreadCount = it },
+                    initialMessageProfile = pendingMessageProfile,
+                    onInitialMessageHandled = { pendingMessageProfile = null }
                 )
             } else {
                 GuestFeatureScreen(
