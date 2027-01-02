@@ -125,6 +125,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.outlined.Refresh
 import com.sephloop.app.upload.CameraStudioScreen
+import com.sephloop.app.upload.SoundLibraryScreen
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
@@ -509,6 +510,8 @@ private fun HomeShell(
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
     var pendingMessageProfile by remember { mutableStateOf<Profile?>(null) }
     var selectedHashtag by remember { mutableStateOf<String?>(null) }
+    var soundLibraryOpen by remember { mutableStateOf(false) }
+    var soundInitialId by remember { mutableStateOf<String?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
     var selectedVisibility by remember { mutableStateOf("public") }
     var selectedPostMedia by remember { mutableStateOf<SelectedPostMedia?>(null) }
@@ -625,7 +628,7 @@ private fun HomeShell(
     }
 
     BackHandler(
-        enabled = authOpen || liveOpen || settingsOpen || selectedCreator != null || selectedHashtag != null ||
+        enabled = authOpen || liveOpen || settingsOpen || soundLibraryOpen || selectedCreator != null || selectedHashtag != null ||
             destination != AppDestination.HOME || destinationHistory.isNotEmpty()
     ) {
         when {
@@ -639,6 +642,7 @@ private fun HomeShell(
                 onLiveDeepLinkConsumed()
             }
             settingsOpen -> settingsOpen = false
+            soundLibraryOpen -> soundLibraryOpen = false
             selectedCreator != null -> selectedCreator = null
             selectedHashtag != null -> selectedHashtag = null
             destination == AppDestination.CREATE && showPostReview -> showPostReview = false
@@ -686,13 +690,38 @@ private fun HomeShell(
         return
     }
 
+    if (soundLibraryOpen) {
+        SoundLibraryScreen(
+            initialSoundId = soundInitialId,
+            onBack = { soundLibraryOpen = false },
+            onSoundSelected = { sound ->
+                soundInitialId = sound.id
+                soundLibraryOpen = false
+            }
+        )
+        return
+    }
+
     selectedHashtag?.let { tag ->
         HashtagHubScreen(initialTag = tag, onBack = { selectedHashtag = null })
         return
     }
 
     selectedCreator?.let { creator ->
-        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn, onMessage = { pendingMessageProfile = creator; selectedCreator = null; navigateTo(AppDestination.INBOX) })
+        CreatorProfileScreen(
+            profile = creator,
+            onBack = { selectedCreator = null },
+            onRequireSignIn = requestSignIn,
+            onMessage = { pendingMessageProfile = creator; selectedCreator = null; navigateTo(AppDestination.INBOX) },
+            onOpenHashtag = { tag -> selectedHashtag = tag },
+            onUseSound = { soundId ->
+                if (!isAuthenticated) requestSignIn()
+                else {
+                    soundInitialId = soundId
+                    soundLibraryOpen = true
+                }
+            }
+        )
         return
     }
 
@@ -912,8 +941,12 @@ private fun HomeShell(
                 onCreatorSelected = { selectedCreator = it },
                 onOpenHashtag = { tag -> selectedHashtag = tag },
                 onRequireSignIn = requestSignIn,
-                onUseSound = {
+                onUseSound = { soundId ->
                     if (!isAuthenticated) requestSignIn()
+                    else {
+                        soundInitialId = soundId
+                        soundLibraryOpen = true
+                    }
                 },
                 onOpenDiscover = { navigateTo(AppDestination.FRIENDS) },
                 onOpenLive = { liveOpen = true },
@@ -953,7 +986,15 @@ private fun HomeShell(
                         onOpenSettings = { settingsOpen = true },
                         onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it },
                         onOpenInbox = { navigateTo(AppDestination.INBOX) },
-                        unreadCount = inboxUnreadCount
+                        unreadCount = inboxUnreadCount,
+                        onOpenHashtag = { tag -> selectedHashtag = tag },
+                        onUseSound = { soundId ->
+                            if (!isAuthenticated) requestSignIn()
+                            else {
+                                soundInitialId = soundId
+                                soundLibraryOpen = true
+                            }
+                        }
                     )
                 }
             } else {
