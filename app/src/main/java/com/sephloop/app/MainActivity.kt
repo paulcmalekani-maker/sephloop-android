@@ -974,7 +974,9 @@ private fun HomeShell(
             UploadStatusBanner(
                 stage = stage,
                 progress = uploadProgress,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 86.dp),
                 onRetry = {
                     val failedWorkId = failedUploadWorkId
                     if (stage == "failed" && failedWorkId != null) {
