@@ -783,7 +783,7 @@ private fun HomeShell(
                                         Icon(
                                             imageVector = icon,
                                             contentDescription = "Create",
-                                            tint = SephLoopColors.SephWhite,
+                                            tint = SephLoopColors.OnMedia,
                                             modifier = Modifier.size(26.dp)
                                         )
                                     }
@@ -880,7 +880,8 @@ private fun HomeShell(
                     onSignOut = requestSignOut,
                     onCreatorSelected = { selectedCreator = it },
                     onOpenSettings = { settingsOpen = true },
-                    onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it }
+                    onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it },
+                    onOpenInbox = { navigateTo(AppDestination.INBOX) }
                 )
             } else {
                 GuestProfileScreen(
