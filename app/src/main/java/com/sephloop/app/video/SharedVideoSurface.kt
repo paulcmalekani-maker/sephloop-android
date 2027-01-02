@@ -1,20 +1,103 @@
 package com.sephloop.app.video
 
+import android.content.Context
 import android.view.ViewGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.compose.foundation.gestures.detectTapGestures
 
 /**
- * The single video rendering and tap-gesture surface used by feed and profile viewers.
- * Player creation, secure URL handling and feature actions remain owned by their screen
- * until those flows are migrated into the shared viewer controller.
+ * Shared player engine for the feed and profile video viewers.
+ * Screens supply the URL, active state and (when needed) their cache-aware
+ * media source factory. This composable owns player creation, playback state,
+ * lifecycle pausing and release.
  */
+@Composable
+fun rememberSharedVideoPlayer(
+    playerKey: String,
+    mediaUri: String?,
+    active: Boolean,
+    shouldPlay: Boolean,
+    mediaSourceFactory: MediaSource.Factory? = null,
+    onPlayerError: (PlaybackException) -> Unit = {}
+): ExoPlayer? {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember(playerKey, mediaUri, active, mediaSourceFactory) {
+        if (!active || mediaUri.isNullOrBlank()) {
+            null
+        } else {
+            val sourceFactory = mediaSourceFactory ?: DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(
+                    context.applicationContext,
+                    DefaultHttpDataSource.Factory()
+                        .setConnectTimeoutMs(15_000)
+                        .setReadTimeoutMs(30_000)
+                        .setAllowCrossProtocolRedirects(false)
+                )
+            )
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(sourceFactory)
+                .build()
+                .apply {
+                    setMediaItem(MediaItem.fromUri(mediaUri))
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    playWhenReady = shouldPlay
+                    prepare()
+                }
+        }
+    }
+
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+    DisposableEffect(player, onPlayerError) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                onPlayerError(error)
+            }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (shouldPlay) player?.play()
+                Lifecycle.Event.ON_STOP -> player?.pause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(player, shouldPlay) {
+        player?.playWhenReady = shouldPlay
+        if (shouldPlay) player?.play() else player?.pause()
+    }
+    return player
+}
+
+/** Shared rendering surface and tap-gesture handling for every video viewer. */
 @Composable
 fun SharedVideoSurface(
     player: ExoPlayer,
