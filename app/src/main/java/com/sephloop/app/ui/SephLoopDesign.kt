@@ -68,7 +68,7 @@ object SephLoopColors {
     }
     val BackgroundBrush: Brush get() = if (pearl) Brush.linearGradient(
         listOf(Color(0xFFFFF7FB), Color(0xFFFFE3F1), Color(0xFFE7E0FF), Color(0xFFDFF2FF), Color(0xFFE2FFF4))
-    ) else Brush.linearGradient(listOf(SephDark, SephDark))
+    ) else Brush.linearGradient(listOf(Black, Black))
 
     fun colorScheme(): ColorScheme = if (isDark) darkColorScheme(
         primary = SephPurple, onPrimary = Color.White, secondary = SephPink,
