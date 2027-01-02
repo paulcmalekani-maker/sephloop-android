@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
+private class ProcessingFailedException(message: String) : Exception(message)
+
 class PostUploadWorker(
     appContext: Context,
     params: WorkerParameters
@@ -55,6 +57,11 @@ class PostUploadWorker(
                     applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
                     setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
                     return@withContext Result.success()
+                }
+                if (status.status == "failed") {
+                    prefs.edit().remove(ticketKey).apply()
+                    applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
+                    return@withContext Result.failure()
                 }
                 if (status.uploadComplete) {
                     repository.completeUpload(savedVideoId)
@@ -96,7 +103,8 @@ class PostUploadWorker(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            val permanentFailure = exception is SecurityException ||
+            val permanentFailure = exception is ProcessingFailedException ||
+                exception is SecurityException ||
                 exception is java.io.FileNotFoundException ||
                 exception is IllegalArgumentException
             if (permanentFailure || runAttemptCount >= MAX_RETRY_ATTEMPTS) {
@@ -117,7 +125,7 @@ class PostUploadWorker(
             val status = repository.getUploadStatus(videoId)
             when (status.status) {
                 "published" -> return true
-                "failed" -> throw IllegalStateException(
+                "failed" -> throw ProcessingFailedException(
                     status.processingError ?: "SephLoop could not prepare this video."
                 )
             }
