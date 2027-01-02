@@ -1093,18 +1093,20 @@ private fun VideoFeedItem(
             ) {
                 Icon(Icons.Filled.Bookmark, "Save", tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite, modifier = Modifier.size(32.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale })
             }
-            IconButton(
-                modifier = Modifier.size(46.dp),
-                onClick = { showShareSheet = true }
-            ) {
-                FeedShareIcon()
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                IconButton(
+                    modifier = Modifier.size(46.dp),
+                    onClick = { showShareSheet = true }
+                ) {
+                    FeedShareIcon()
+                }
+                Text(
+                    formatFeedCount(video.shareCount),
+                    color = SephLoopColors.SephWhite,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)),
+                    fontWeight = FontWeight.Bold
+                )
             }
-            Text(
-                formatFeedCount(video.shareCount),
-                color = SephLoopColors.SephWhite,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)),
-                fontWeight = FontWeight.Bold
-            )
             if (video.mediaType == "video") {
                 val discTransition = rememberInfiniteTransition(label = "sound-disc")
                 val discRotation by discTransition.animateFloat(
