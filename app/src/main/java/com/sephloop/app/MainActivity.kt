@@ -503,6 +503,58 @@ private fun HomeShell(
         }
     }
 
+    LaunchedEffect(systemUiView.context) {
+        val context = systemUiView.context.applicationContext
+        val workManager = WorkManager.getInstance(context)
+        while (true) {
+            val workId = PostUploadWorker.activeWorkId(context)
+            if (workId.isNullOrBlank()) {
+                if (uploadStage != "failed") {
+                    uploadStage = null
+                    failedUploadInput = null
+                }
+            } else {
+                val info = runCatching {
+                    withContext(Dispatchers.IO) {
+                        workManager.getWorkInfoById(UUID.fromString(workId)).get()
+                    }
+                }.getOrNull()
+                when (info?.state) {
+                    WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.RUNNING -> {
+                        uploadStage = info.progress.getString(PostUploadWorker.KEY_STAGE)
+                            ?: PostUploadWorker.STAGE_PREPARING
+                        uploadProgress = info.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0)
+                        failedUploadInput = null
+                    }
+                    WorkInfo.State.SUCCEEDED -> {
+                        val completedVideoId = info.outputData.getString(PostUploadWorker.KEY_VIDEO_ID)
+                        if (!completedVideoId.isNullOrBlank()) {
+                            postedVideoId = completedVideoId
+                            showPostedSuccessBanner = true
+                            authOpen = false
+                            liveOpen = false
+                            settingsOpen = false
+                            selectedCreator = null
+                            selectedHashtag = null
+                            destinationHistory.clear()
+                            destination = AppDestination.HOME
+                            homeRefreshVersion++
+                        }
+                        PostUploadWorker.clearActiveWork(context, workId)
+                        uploadStage = null
+                        failedUploadInput = null
+                    }
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                        uploadStage = "failed"
+                        failedUploadInput = info.inputData
+                    }
+                    else -> Unit
+                }
+            }
+            delay(500)
+        }
+    }
+
     BackHandler(
         enabled = authOpen || liveOpen || settingsOpen || selectedCreator != null || selectedHashtag != null ||
             destination != AppDestination.HOME || destinationHistory.isNotEmpty()
@@ -637,52 +689,7 @@ private fun HomeShell(
     }
 
     val networkOnline by NetworkStatus.online.collectAsState()
-    LaunchedEffect(systemUiView.context) {
-        val context = systemUiView.context.applicationContext
-        val workManager = WorkManager.getInstance(context)
-        while (true) {
-            val workId = PostUploadWorker.activeWorkId(context)
-            if (workId.isNullOrBlank()) {
-                if (uploadStage != "failed") {
-                    uploadStage = null
-                    failedUploadInput = null
-                }
-            } else {
-                val info = runCatching {
-                    withContext(Dispatchers.IO) {
-                        workManager.getWorkInfoById(UUID.fromString(workId)).get()
-                    }
-                }.getOrNull()
-                when (info?.state) {
-                    WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.RUNNING -> {
-                        uploadStage = info.progress.getString(PostUploadWorker.KEY_STAGE)
-                            ?: PostUploadWorker.STAGE_PREPARING
-                        uploadProgress = info.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0)
-                        failedUploadInput = null
-                    }
-                    WorkInfo.State.SUCCEEDED -> {
-                        val completedVideoId = info.outputData.getString(PostUploadWorker.KEY_VIDEO_ID)
-                        if (!completedVideoId.isNullOrBlank()) {
-                            postedVideoId = completedVideoId
-                            showPostedSuccessBanner = true
-                            destinationHistory.clear()
-                            destination = AppDestination.HOME
-                            homeRefreshVersion++
-                        }
-                        PostUploadWorker.clearActiveWork(context, workId)
-                        uploadStage = null
-                        failedUploadInput = null
-                    }
-                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
-                        uploadStage = "failed"
-                        failedUploadInput = info.inputData
-                    }
-                    else -> Unit
-                }
-            }
-            delay(500)
-        }
-    }
+
     Scaffold(
         bottomBar = {
             Surface(
