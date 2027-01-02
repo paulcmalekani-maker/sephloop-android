@@ -452,14 +452,6 @@ private fun HomeShell(
     var inboxUnreadCount by remember { mutableIntStateOf(0) }
     var homeRefreshVersion by remember { mutableStateOf(0) }
     val destinationHistory = remember { mutableStateListOf<AppDestination>() }
-    LaunchedEffect(uploadedVideoId) {
-        if (!uploadedVideoId.isNullOrBlank()) {
-            destinationHistory.clear()
-            destination = AppDestination.HOME
-            homeRefreshVersion++
-            onUploadedVideoDeepLinkConsumed()
-        }
-    }
     val navigateTo: (AppDestination) -> Unit = { next ->
         if (next != destination) {
             destinationHistory.add(destination)
@@ -522,6 +514,17 @@ private fun HomeShell(
     var uploadProgress by remember { mutableStateOf(0) }
     var failedUploadWorkId by remember { mutableStateOf<String?>(null) }
     var postedVideoId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(uploadedVideoId) {
+        if (!uploadedVideoId.isNullOrBlank()) {
+            postedVideoId = uploadedVideoId
+            showPostedSuccessBanner = false
+            postedSuccessBannerShownForId = uploadedVideoId
+            destinationHistory.clear()
+            destination = AppDestination.HOME
+            homeRefreshVersion++
+            onUploadedVideoDeepLinkConsumed()
+        }
+    }
     var showPostedSuccessBanner by remember { mutableStateOf(false) }
     var postedSuccessBannerShownForId by remember { mutableStateOf<String?>(null) }
     var signOutError by remember { mutableStateOf<String?>(null) }
