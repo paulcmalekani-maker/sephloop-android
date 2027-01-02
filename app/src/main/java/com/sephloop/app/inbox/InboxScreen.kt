@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import androidx.media3.ui.PlayerView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.decode.GifDecoder
 import coil.compose.AsyncImage
@@ -448,7 +450,7 @@ fun InboxScreen(
                 IconButton(onClick = { showNewMessage = true }, modifier = Modifier.align(Alignment.CenterStart).size(40.dp)) {
                     Icon(Icons.Outlined.PersonAddAlt1, "Find people or start a message", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
                 }
-                Text("Inbox", style = MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.sp(17)), fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
+                Text("Inbox", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showSearch = !showSearch; search = "" }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.Search, "Search inbox", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
@@ -517,7 +519,7 @@ fun InboxScreen(
                                 shape = RoundedCornerShape(17.dp), color = if (chosen) SephLoopColors.SephPurple.copy(alpha = 0.14f) else InboxCard,
                                 border = if (chosen) null else androidx.compose.foundation.BorderStroke(0.5.dp, SephLoopColors.Divider)) {
                                 Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                                    Text(filter, fontSize = androidx.compose.ui.unit.sp(14), color = if (chosen) SephLoopColors.SephPurple else InboxMuted,
+                                    Text(filter, fontSize = 14.sp, color = if (chosen) SephLoopColors.SephPurple else InboxMuted,
                                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium)
                                 }
                             }
@@ -542,7 +544,7 @@ fun InboxScreen(
                         }
                     }
                 } else if (section == "Activity") {
-                    items(activity.filter { activityFilter == "All" || (activityFilter == "Followers" && it.kind == "follow") || (activityFilter == "Likes" && it.kind == "like") || (activityFilter == "Comments" && it.kind in listOf("comment", "reply")) }, key = { "activity-" + it.id }) { item ->
+                    items(notifications.filter { activityFilter == "All" || (activityFilter == "Followers" && it.kind == "follow") || (activityFilter == "Likes" && it.kind == "like") || (activityFilter == "Comments" && it.kind in listOf("comment", "reply")) }, key = { "activity-" + it.id }) { item ->
                         val actor = item.actorDisplayName?.takeIf { it.isNotBlank() } ?: item.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (item.kind) { "follow" -> "started following you"; "like" -> "liked your video"; "reply" -> "replied to your comment"; else -> "commented on your video" }
                         InboxSummaryRow(actor, action, if (item.kind == "follow") Icons.Outlined.PersonAddAlt1 else if (item.kind == "like") Icons.Outlined.Favorite else Icons.Outlined.ChatBubbleOutline,
@@ -566,7 +568,7 @@ fun InboxScreen(
                         val newest = activity.firstOrNull()
                         val actor = newest?.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest?.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (newest?.kind) { "like" -> "liked your video"; "reply" -> "replied to your comment"; "comment" -> "commented on your video"; else -> if (liveNotifications.isNotEmpty()) "sent you a LIVE update" else "interacted with your content" }
-                        InboxSummaryRow("Activity", "$actor $action", Icons.Outlined.NotificationsOff, Color(0xFFFF2E88), unreadActivity,
+                        InboxSummaryRow("Activity", "$actor $action", Icons.Outlined.Notifications, Color(0xFFFF2E88), unreadActivity,
                             newest?.createdAt?.replace("T", " ")?.take(16).orEmpty(), onClick = { section = "Activity"; activityFilter = "All" })
                     }
                     if (inboxFilter == "Main" && requests.isNotEmpty()) item(key = "requests-row") {
@@ -966,15 +968,15 @@ private fun InboxSummaryRow(
             Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-            Text(title, color = SephLoopColors.SephWhite, fontSize = androidx.compose.ui.unit.sp(15), fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(subtitle, color = InboxMuted, fontSize = androidx.compose.ui.unit.sp(13), maxLines = 1,
+            Text(title, color = SephLoopColors.SephWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(subtitle, color = InboxMuted, fontSize = 13.sp, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
         if (unread > 0) Surface(color = Color(0xFFFF2E55), shape = RoundedCornerShape(10.dp), modifier = Modifier.height(20.dp).defaultMinSize(minWidth = 20.dp)) {
             Box(Modifier.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                Text(unread.toString(), color = Color.White, fontSize = androidx.compose.ui.unit.sp(11), fontWeight = FontWeight.Bold)
+                Text(unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
-        } else if (time.isNotBlank()) Text(time, color = InboxMuted, fontSize = androidx.compose.ui.unit.sp(12), maxLines = 1)
+        } else if (time.isNotBlank()) Text(time, color = InboxMuted, fontSize = 12.sp, maxLines = 1)
     }
 }
 
