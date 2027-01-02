@@ -64,6 +64,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -171,8 +172,13 @@ fun ProfileScreen(
     var following by remember { mutableStateOf<List<CreatorPerson>>(emptyList()) }
     var incomingRequests by remember { mutableStateOf<List<Pair<Profile, FollowRequest>>>(emptyList()) }
     var respondingTo by remember { mutableStateOf<String?>(null) }
-    var selectedTab by remember { mutableStateOf(CreatorTab.VIDEOS) }
-    val profileTabScrollStates = remember { CreatorTab.entries.associateWith { ScrollState(0) } }
+    var selectedTab by rememberSaveable { mutableStateOf(CreatorTab.VIDEOS) }
+    val profileTabScrollStates = mapOf(
+        CreatorTab.VIDEOS to rememberScrollState(),
+        CreatorTab.REPOSTS to rememberScrollState(),
+        CreatorTab.LIKED to rememberScrollState(),
+        CreatorTab.SAVED to rememberScrollState()
+    )
     var editOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
     var showProfileStories by remember { mutableStateOf(false) }
