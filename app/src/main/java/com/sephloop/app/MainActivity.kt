@@ -458,7 +458,7 @@ private fun HomeShell(
     var signingOut by remember { mutableStateOf(false) }
     var uploadStage by remember { mutableStateOf<String?>(null) }
     var uploadProgress by remember { mutableStateOf(0) }
-    var failedUploadInput by remember { mutableStateOf<Data?>(null) }
+    var failedUploadWorkId by remember { mutableStateOf<String?>(null) }
     var postedVideoId by remember { mutableStateOf<String?>(null) }
     var showPostedSuccessBanner by remember { mutableStateOf(false) }
     var postedSuccessBannerShownForId by remember { mutableStateOf<String?>(null) }
@@ -512,7 +512,7 @@ private fun HomeShell(
             if (workId.isNullOrBlank()) {
                 if (uploadStage != "failed") {
                     uploadStage = null
-                    failedUploadInput = null
+                    failedUploadWorkId = null
                 }
             } else {
                 val info = runCatching {
@@ -525,7 +525,7 @@ private fun HomeShell(
                         uploadStage = info.progress.getString(PostUploadWorker.KEY_STAGE)
                             ?: PostUploadWorker.STAGE_PREPARING
                         uploadProgress = info.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0)
-                        failedUploadInput = null
+                        failedUploadWorkId = null
                     }
                     WorkInfo.State.SUCCEEDED -> {
                         val completedVideoId = info.outputData.getString(PostUploadWorker.KEY_VIDEO_ID)
@@ -544,11 +544,11 @@ private fun HomeShell(
                         }
                         PostUploadWorker.clearActiveWork(context, workId)
                         uploadStage = null
-                        failedUploadInput = null
+                        failedUploadWorkId = null
                     }
                     WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
                         uploadStage = "failed"
-                        failedUploadInput = info.inputData
+                        failedUploadWorkId = workId
                     }
                     else -> Unit
                 }
@@ -647,7 +647,7 @@ private fun HomeShell(
                     selectedCaption = ""
                     uploadStage = PostUploadWorker.STAGE_PREPARING
                     uploadProgress = 0
-                    failedUploadInput = null
+                    failedUploadWorkId = null
                     returnToHome()
                 }
             )
@@ -868,12 +868,14 @@ private fun HomeShell(
                 progress = uploadProgress,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
                 onRetry = {
-                    val input = failedUploadInput
-                    if (stage == "failed" && input != null) {
-                        PostUploadWorker.retry(systemUiView.context, input)
-                        uploadStage = PostUploadWorker.STAGE_PREPARING
-                        uploadProgress = 0
-                        failedUploadInput = null
+                    val failedWorkId = failedUploadWorkId
+                    if (stage == "failed" && failedWorkId != null) {
+                        val retryId = PostUploadWorker.retry(systemUiView.context, failedWorkId)
+                        if (retryId != null) {
+                            uploadStage = PostUploadWorker.STAGE_PREPARING
+                            uploadProgress = 0
+                            failedUploadWorkId = null
+                        }
                     }
                 }
             )
