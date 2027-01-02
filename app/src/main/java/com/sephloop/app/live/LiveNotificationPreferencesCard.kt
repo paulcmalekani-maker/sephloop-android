@@ -51,7 +51,7 @@ fun LiveNotificationPreferencesCard() {
             if (prefs != null) values = options.associate { (key, _) ->
                 key to (prefs[key]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: true)
             }
-        }.onFailure { message = it.message ?: "Unable to load preferences." }
+        }.onFailure { message = "Unable to load LIVE notification preferences. Please try again." }
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -71,7 +71,7 @@ fun LiveNotificationPreferencesCard() {
                             put("preferences", buildJsonObject { options.forEach { (key, _) -> put(key, values[key] ?: true) } })
                         })
                         message = "Settings saved."
-                    }.onFailure { message = it.message ?: "Unable to save preferences." }
+                    }.onFailure { message = "Unable to save LIVE notification preferences. Please try again." }
                     busy = false
                 }
             }, enabled = !busy) { Text("Save preferences") }
