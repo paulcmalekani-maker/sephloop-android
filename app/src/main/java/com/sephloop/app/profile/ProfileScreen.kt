@@ -1317,7 +1317,6 @@ fun SharedProfileVideoViewer(
     onAddToPlaylist: ((Video) -> Unit)?
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     var video by remember { mutableStateOf(initialVideo) }
     val scope = rememberCoroutineScope()
     val interactions = remember { VideoInteractionRepository() }
@@ -1346,7 +1345,8 @@ fun SharedProfileVideoViewer(
     LaunchedEffect(video.id, playbackUrl, playbackRetryKey) {
         if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
             try {
-                playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+                playbackUrl = withContext(Dispatchers.IO) { VideoPlaybackRepository().refreshPlaybackUrl(video.id) }
+                playbackRefreshAttempted = false
                 loadError = null
             } catch (e: Exception) {
                 loadError = "This video is unavailable. Check your connection and try again."
@@ -1356,60 +1356,34 @@ fun SharedProfileVideoViewer(
         }
     }
 
-    val player = remember(video.id, playbackUrl) {
-        if (video.mediaType == "video") playbackUrl?.let { url ->
-            ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(url))
-                repeatMode = Player.REPEAT_MODE_ONE
-                playWhenReady = true
-                prepare()
-            }
-        } else null
-    }
-    DisposableEffect(player, video.id) {
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                if (!playbackRefreshAttempted) {
-                    playbackRefreshAttempted = true
-                    loading = true
-                    scope.launch {
-                        try {
-                            playbackUrl = withContext(Dispatchers.IO) {
-                                VideoPlaybackRepository().refreshPlaybackUrl(video.id)
-                            }
-                            loadError = null
-                        } catch (_: Exception) {
-                            loadError = "This video could not be played. Try again."
-                        } finally {
-                            loading = false
+    val player = com.sephloop.app.video.rememberSharedVideoPlayer(
+        playerKey = video.id,
+        mediaUri = playbackUrl.takeIf { video.mediaType == "video" },
+        active = video.mediaType == "video",
+        shouldPlay = playing,
+        onPlayerError = {
+            if (!playbackRefreshAttempted) {
+                playbackRefreshAttempted = true
+                loading = true
+                scope.launch {
+                    try {
+                        playbackUrl = withContext(Dispatchers.IO) {
+                            VideoPlaybackRepository().refreshPlaybackUrl(video.id)
                         }
+                        playbackRefreshAttempted = false
+                        loadError = null
+                    } catch (_: Exception) {
+                        loadError = "This video could not be played. Try again."
+                    } finally {
+                        loading = false
                     }
-                } else {
-                    loadError = "This video could not be played. Try again."
                 }
+            } else {
+                loadError = "This video could not be played. Try again."
             }
         }
-        player?.addListener(listener)
-        onDispose {
-            player?.removeListener(listener)
-            player?.release()
-        }
-    }
-    DisposableEffect(lifecycleOwner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> if (playing) player?.play()
-                Lifecycle.Event.ON_STOP -> player?.pause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(player, playing) {
-        player?.playWhenReady = playing
-        if (playing) player?.play() else player?.pause()
-    }
+    )
+
 
     BackHandler(onBack = onDismiss)
     Box(
