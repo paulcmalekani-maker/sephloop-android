@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -500,11 +501,19 @@ fun InboxScreen(
                         items(people, key = { "person-" + it.id }) { person ->
                             val story = stories.firstOrNull { it.userId == person.id }
                             Column(Modifier.width(72.dp).clickable { if (story != null) storySelected = story else onCreatorSelected(person) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(64.dp).background(SephLoopColors.SephGradient, CircleShape).padding(2.5.dp).background(SephLoopColors.Black, CircleShape).padding(1.dp)) {
+                                Box(
+                                    Modifier.size(64.dp).border(
+                                        androidx.compose.foundation.BorderStroke(
+                                            if (story != null) 2.5.dp else 1.dp,
+                                            if (story != null) SephLoopColors.SephGradient else InboxMuted
+                                        ), CircleShape
+                                    ).padding(if (story != null) 3.dp else 2.dp)
+                                ) {
                                     Avatar(person.avatarUrl, person.username, 56)
                                 }
                                 Text(person.displayName?.takeIf { it.isNotBlank() } ?: person.username, color = SephLoopColors.SephWhite,
-                                    style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
@@ -544,6 +553,18 @@ fun InboxScreen(
                         }
                     }
                 } else if (section == "Activity") {
+                    if (activityFilter == "All") items(liveNotifications, key = { "live-" + it.id }) { live ->
+                        val liveText = when (live.kind) {
+                            "creator_live" -> "started a LIVE stream"
+                            "guest_request" -> "requested to join your LIVE"
+                            "guest_approved" -> "approved your guest request"
+                            "guest_rejected" -> "declined your guest request"
+                            else -> "sent you a LIVE update"
+                        }
+                        InboxSummaryRow("LIVE activity", liveText, Icons.Outlined.Notifications, SephLoopColors.SephPink,
+                            if (live.readAt == null) 1 else 0, live.createdAt.replace("T", " ").take(16),
+                            onClick = { onOpenLive(live.streamId) })
+                    }
                     items(notifications.filter { activityFilter == "All" || (activityFilter == "Followers" && it.kind == "follow") || (activityFilter == "Likes" && it.kind == "like") || (activityFilter == "Comments" && it.kind in listOf("comment", "reply")) }, key = { "activity-" + it.id }) { item ->
                         val actor = item.actorDisplayName?.takeIf { it.isNotBlank() } ?: item.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (item.kind) { "follow" -> "started following you"; "like" -> "liked your video"; "reply" -> "replied to your comment"; else -> "commented on your video" }
@@ -575,7 +596,7 @@ fun InboxScreen(
                         InboxSummaryRow("Message requests", requests.size.toString() + " waiting for your response", Icons.Outlined.MailOutline,
                             SephLoopColors.SephPurple, requests.size, "", onClick = { inboxFilter = "Requests" })
                     }
-                    if (shownChats.isEmpty() && (inboxFilter != "Main" || (chats.isEmpty() && requests.isEmpty()))) item(key = "empty") {
+                    if (shownChats.isEmpty() && (inboxFilter != "Main" || (chats.isEmpty() && requests.isEmpty() && follows.isEmpty() && activity.isEmpty() && liveNotifications.isEmpty()))) item(key = "empty") {
                         EmptyInbox(if (inboxFilter == "Unread") "No unread messages" else if (inboxFilter == "Requests") "No message requests" else "Your messages will appear here",
                             if (inboxFilter == "Main") "Start a conversation with a creator you follow or send a message request." else "There is nothing here right now.")
                     }
@@ -987,34 +1008,37 @@ private fun ConversationRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().height(72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(conversation.otherProfile.avatarUrl, conversation.otherProfile.username, 52)
-        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(conversation.otherProfile.displayName ?: conversation.otherProfile.username,
-                    fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium)
-                if (conversation.pinned) Icon(Icons.Outlined.PushPin, contentDescription = "Pinned", tint = InboxAccent, modifier = Modifier.size(13.dp))
-                if (conversation.muted) Icon(Icons.Outlined.NotificationsOff, contentDescription = "Muted", tint = InboxMuted, modifier = Modifier.size(14.dp))
+                    color = SephLoopColors.SephWhite, fontSize = 15.sp,
+                    fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (conversation.pinned) Icon(Icons.Outlined.PushPin, contentDescription = "Pinned", tint = InboxAccent, modifier = Modifier.size(12.dp))
+                if (conversation.muted) Icon(Icons.Outlined.NotificationsOff, contentDescription = "Muted", tint = InboxMuted, modifier = Modifier.size(13.dp))
             }
             Text(
                 conversation.latestBody?.let { if (conversation.latestSenderId == currentUserId) "You: $it" else it }
                     ?: "Start a conversation",
-                color = if (conversation.unreadCount > 0) SephLoopColors.SephDark else InboxMuted,
-                maxLines = 1, style = MaterialTheme.typography.bodySmall
+                color = if (conversation.unreadCount > 0) SephLoopColors.SephWhite else InboxMuted,
+                fontSize = 13.sp, fontWeight = if (conversation.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(conversation.latestAt?.replace("T", " ")?.take(10) ?: "",
-                color = InboxMuted, style = MaterialTheme.typography.labelSmall)
-            if (conversation.unreadCount > 0) {
-                Surface(shape = CircleShape, color = InboxAccent) {
-                    Text(conversation.unreadCount.toString(), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+        if (conversation.unreadCount > 0) {
+            Surface(color = Color(0xFFFF2E55), shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.height(20.dp).defaultMinSize(minWidth = 20.dp)) {
+                Box(Modifier.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                    Text(conversation.unreadCount.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        } else {
+            Text(conversation.latestAt?.replace("T", " ")?.take(10) ?: "",
+                color = InboxMuted, fontSize = 12.sp, maxLines = 1)
         }
     }
 }
