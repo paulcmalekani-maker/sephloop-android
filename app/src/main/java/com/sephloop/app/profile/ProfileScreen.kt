@@ -17,6 +17,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -116,6 +118,7 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
@@ -1471,6 +1474,67 @@ fun SharedProfileVideoViewer(
         }
     )
 
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(video.id, lifecycleOwner) {
+        var visibleMs = 0L
+        while (isActive && visibleMs < 3_000L) {
+            delay(100L)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                visibleMs += 100L
+            }
+        }
+        if (isActive && visibleMs >= 3_000L) {
+            runCatching {
+                interactions.recordView(video.id, UUID.randomUUID().toString())
+            }
+        }
+    }
+
+    LaunchedEffect(video.id, currentUserId, player, lifecycleOwner) {
+        if (video.mediaType != "video" || player == null || currentUserId == null) {
+            return@LaunchedEffect
+        }
+        var lastPositionMs = player.currentPosition.coerceAtLeast(0L)
+        var lastObservedPositionMs = lastPositionMs
+        var unreportedWatchMs = 0L
+        while (isActive) {
+            if (
+                player.isPlaying &&
+                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            ) {
+                val positionMs = player.currentPosition.coerceAtLeast(0L)
+                val durationMs = player.duration.takeIf { it > 0L }
+                    ?: (video.durationSeconds * 1_000.0).toLong()
+                if (lastObservedPositionMs > positionMs + 1_500L) {
+                    val finalSegmentMs = (durationMs - lastObservedPositionMs).coerceAtLeast(0L)
+                    val watchedMs = unreportedWatchMs + finalSegmentMs
+                    if (watchedMs > 0L) {
+                        runCatching {
+                            interactions.recordWatch(video.id, watchedMs / 1_000.0, completed = true)
+                        }
+                    }
+                    unreportedWatchMs = 0L
+                    lastPositionMs = positionMs
+                } else {
+                    unreportedWatchMs += (positionMs - lastPositionMs).coerceAtLeast(0L)
+                    lastPositionMs = positionMs
+                    if (unreportedWatchMs >= 10_000L) {
+                        runCatching {
+                            interactions.recordWatch(video.id, unreportedWatchMs / 1_000.0)
+                        }
+                        unreportedWatchMs = 0L
+                    }
+                }
+                lastObservedPositionMs = positionMs
+            } else {
+                lastPositionMs = player.currentPosition.coerceAtLeast(0L)
+                lastObservedPositionMs = lastPositionMs
+            }
+            delay(2_000L)
+        }
+    }
 
     fun startVideoDownload() {
         if (downloadBusy) return
