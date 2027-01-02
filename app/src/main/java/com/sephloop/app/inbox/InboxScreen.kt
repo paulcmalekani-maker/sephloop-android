@@ -70,7 +70,9 @@ private val InboxMuted get() = SephLoopColors.SephGrey
 fun InboxScreen(
     onCreatorSelected: (Profile) -> Unit = {},
     onOpenLive: (String) -> Unit = {},
-    onUnreadCountChanged: (Int) -> Unit = {}
+    onUnreadCountChanged: (Int) -> Unit = {},
+    initialMessageProfile: Profile? = null,
+    onInitialMessageHandled: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember { DirectMessageRepository() }
@@ -156,6 +158,24 @@ fun InboxScreen(
         currentUserId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
         moderatorAccess = runCatching { repository.canModerate() }.getOrDefault(false)
         reload()
+    }
+    LaunchedEffect(initialMessageProfile?.id, currentUserId, networkOnline) {
+        val target = initialMessageProfile ?: return@LaunchedEffect
+        val me = currentUserId ?: return@LaunchedEffect
+        if (target.id == me || !networkOnline) return@LaunchedEffect
+        busy = true
+        runCatching {
+            val conversationId = repository.start(target.id)
+            val conversation = repository.conversations().firstOrNull { it.id == conversationId }
+            if (conversation != null) openConversation(conversation)
+            else error = "Conversation started. It will appear in your messages shortly."
+        }.onSuccess {
+            onInitialMessageHandled()
+        }.onFailure {
+            error = it.message ?: "Could not open this conversation."
+            onInitialMessageHandled()
+        }
+        busy = false
     }
     LaunchedEffect(creatorQuery, showNewMessage) {
         val term = creatorQuery.trim()
