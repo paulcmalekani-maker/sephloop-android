@@ -502,7 +502,6 @@ private fun LiveRoomScreen(
     }
 
     var showEndConfirm by remember(connection.token) { mutableStateOf(false) }
-    var showTools by remember(connection.token) { mutableStateOf(false) }
     val mediaShadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 4f)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -551,34 +550,11 @@ private fun LiveRoomScreen(
                 streamId = connection.stream.id,
                 isHost = isHost,
                 isModerator = isModerator,
-                canRequestGuest = connection.role == "viewer"
+                canRequestGuest = connection.role == "viewer",
+                onToggleMic = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } },
+                onToggleCamera = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }
             )
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 68.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (canPublish) TextButton(onClick = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } }) { Text(if (micEnabled) "Mic" else "Muted", color = Color.White) }
-                if (canPublish) TextButton(onClick = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }) { Text(if (cameraEnabled) "Camera" else "Camera off", color = Color.White) }
-                TextButton(onClick = { showTools = true }) { Text("⋯", color = Color.White, style = MaterialTheme.typography.headlineMedium) }
-            }
-        }
-    }
-    if (showTools) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showTools = false }) {
-            Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (isHost) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
-                    if (isHost) {
-                        TextButton(onClick = onShare) { Text("Share invite") }
-                        LiveReplayControls(streamId = connection.stream.id, isHost = true)
-                        TextButton(onClick = { showTools = false; showEndConfirm = true }) { Text("End LIVE", color = SephLoopColors.SephPink) }
-                    } else {
-                        TextButton(onClick = { showTools = false }) { Text("Close") }
-                    }
-                    TextButton(onClick = { showTools = false }) { Text("Done") }
-                }
-            }
+
         }
     }
     if (showEndConfirm) {
@@ -593,7 +569,7 @@ private fun LiveRoomScreen(
 }
 
 @Composable
-private fun LiveReplayControls(streamId: String, isHost: Boolean) {
+internal fun LiveReplayControls(streamId: String, isHost: Boolean) {
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
     var replayId by remember(streamId) { mutableStateOf<String?>(null) }
