@@ -1124,7 +1124,7 @@ private fun VideoFeedItem(
             downloadStage?.let { stage ->
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                        .background(SephLoopColors.SephDarkSoft.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                        .background(Color(0xF216161C)).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
