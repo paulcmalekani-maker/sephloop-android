@@ -560,7 +560,7 @@ private fun LiveRoomScreen(
                 Box(Modifier.size(width = 42.dp, height = 20.dp), contentAlignment = Alignment.Center) { Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall) }
             }
             Text("◉ ${connection.stream.viewers}", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(shadow = mediaShadow))
-            if (isHost) TextButton(onClick = onShare, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text("↗", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(shadow = mediaShadow)) }
+            TextButton(onClick = onShare, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text("↗", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(shadow = mediaShadow)) }
             TextButton(onClick = { if (isHost) showEndConfirm = true else onLeave() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
                 Text("×", color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(shadow = mediaShadow))
             }
@@ -570,6 +570,7 @@ private fun LiveRoomScreen(
             isHost = isHost,
             isModerator = isModerator,
             canRequestGuest = connection.role == "viewer",
+            onShare = onShare,
             onToggleMic = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } },
             onToggleCamera = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }
         )
