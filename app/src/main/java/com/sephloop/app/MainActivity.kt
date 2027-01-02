@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -694,17 +695,14 @@ private fun HomeShell(
 
     Scaffold(
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .height(82.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
+            val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            Box(modifier = Modifier.fillMaxWidth().height(0.dp)) {
                 Surface(
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = -(navigationInset + 14.dp))
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, bottom = 14.dp)
+                        .padding(horizontal = 16.dp)
                         .height(68.dp)
                         .shadow(18.dp, RoundedCornerShape(34.dp), clip = false),
                     shape = RoundedCornerShape(34.dp),
