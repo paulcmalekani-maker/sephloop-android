@@ -1413,6 +1413,19 @@ fun SharedProfileVideoViewer(
                     contentScale = ContentScale.Crop
                 )
                 loading -> CircularProgressIndicator(color = ProfileAccent)
+                loadError != null -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
+                    TextButton(onClick = {
+                        playbackRefreshAttempted = false
+                        loadError = null
+                        loading = true
+                        playbackUrl = null
+                        playbackRetryKey++
+                    }) { Text("Retry", color = SephLoopColors.OnMedia) }
+                }
                 player != null -> com.sephloop.app.video.SharedVideoSurface(
                     player = player,
                     modifier = Modifier.fillMaxSize(),
@@ -1460,7 +1473,11 @@ fun SharedProfileVideoViewer(
             }
 
             Column(
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 44.dp, bottom = 34.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(
+                    end = 8.dp,
+                    top = 44.dp,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 34.dp
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
@@ -1543,7 +1560,11 @@ fun SharedProfileVideoViewer(
 
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)
-                    .padding(start = 16.dp, end = 8.dp, bottom = 24.dp),
+                    .padding(
+                        start = 16.dp,
+                        end = 8.dp,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+                    ),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text("@${video.creator?.username ?: currentProfile?.username.orEmpty()}",
