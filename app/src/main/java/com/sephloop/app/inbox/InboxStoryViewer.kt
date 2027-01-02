@@ -19,9 +19,10 @@ import coil.compose.AsyncImage
 import com.sephloop.app.data.InboxStory
 
 @Composable
-fun InboxStoryViewer(story: InboxStory, onDismiss: () -> Unit, onCreatorSelected: () -> Unit) {
+fun InboxStoryViewer(story: InboxStory, onDismiss: () -> Unit, onCreatorSelected: () -> Unit, onViewed: (String) -> Unit = {}) {
     val context = LocalContext.current
     val isVideo = story.mediaType.startsWith("video")
+    LaunchedEffect(story.id) { if (!story.isSeen) onViewed(story.id) }
     val player = remember(story.id) {
         if (isVideo) ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(story.mediaUrl))
