@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
+import com.sephloop.app.notifications.UploadNotifications
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -73,13 +74,11 @@ class PostUploadWorker(
                             .putInt(KEY_PROGRESS, 100)
                             .build()
                     )
-                    return@withContext Result.success(
-                        Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build()
-                    )
+                    return@withContext publishedResult(savedVideoId)
                 }
                 if (status.status == "failed") {
                     prefs.edit().remove(ticketKey).apply()
-                    return@withContext Result.failure()
+                    return@withContext terminalFailure()
                 }
                 if (status.uploadComplete) {
                     repository.completeUpload(savedVideoId)
@@ -99,9 +98,7 @@ class PostUploadWorker(
                                 .putInt(KEY_PROGRESS, 100)
                                 .build()
                         )
-                        return@withContext Result.success(
-                            Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build()
-                        )
+                        return@withContext publishedResult(savedVideoId)
                     }
                     if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                         prefs.edit().remove(ticketKey).apply()
@@ -169,13 +166,11 @@ class PostUploadWorker(
                         .putInt(KEY_PROGRESS, 100)
                         .build()
                 )
-                Result.success(
-                    Data.Builder().putString(KEY_VIDEO_ID, ticket.videoId).build()
-                )
+                publishedResult(ticket.videoId)
             } else if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
                 cancelUploadNotification()
-                Result.failure()
+                terminalFailure()
             } else {
                 Result.retry()
             }
@@ -196,6 +191,16 @@ class PostUploadWorker(
         }
     }
 
+    private fun publishedResult(videoId: String): Result {
+        UploadNotifications.showPublished(applicationContext, videoId)
+        return Result.success(Data.Builder().putString(KEY_VIDEO_ID, videoId).build())
+    }
+
+    private fun terminalFailure(): Result {
+        UploadNotifications.showFailed(applicationContext, id.toString())
+        return Result.failure()
+    }
+
     private suspend fun waitForProcessing(
         repository: VideoUploadRepository,
         videoId: String
@@ -214,7 +219,7 @@ class PostUploadWorker(
     }
 
     private fun retryOrFail(): Result =
-        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
+        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) terminalFailure() else Result.retry()
 
     private fun createForegroundInfo(progress: Int = 0): ForegroundInfo {
         val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
