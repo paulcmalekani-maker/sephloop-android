@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -1450,6 +1451,8 @@ fun SharedProfileVideoViewer(
                                     if (nowLiked != wasLiked) {
                                         likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
                                     }
+                                } catch (exception: Exception) {
+                                    notice = exception.message ?: "Unable to update your like. Please try again."
                                 } finally {
                                     actionBusy = false
                                 }
@@ -1457,7 +1460,6 @@ fun SharedProfileVideoViewer(
                         }
                     }
                 )
-            }
 
             IconButton(
                 onClick = onDismiss,
@@ -1497,6 +1499,8 @@ fun SharedProfileVideoViewer(
                                 if (nowLiked != wasLiked) {
                                     likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
                                 }
+                            } catch (exception: Exception) {
+                                notice = exception.message ?: "Unable to update your like. Please try again."
                             } finally { actionBusy = false }
                         }
                     }) {
