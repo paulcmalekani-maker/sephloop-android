@@ -63,7 +63,8 @@ fun rememberSharedVideoPlayer(
                 .apply {
                     val item = MediaItem.Builder().setUri(mediaUri).apply {
                         if (!cacheKey.isNullOrBlank()) setCustomCacheKey(cacheKey)
-                    }.build()\n                    setMediaItem(item)
+                    }.build()
+                    setMediaItem(item)
                     repeatMode = Player.REPEAT_MODE_ONE
                     playWhenReady = shouldPlay
                     prepare()
