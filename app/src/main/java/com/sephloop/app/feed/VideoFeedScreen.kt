@@ -1013,7 +1013,8 @@ private fun VideoFeedItem(
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
-                                .clip(CircleShape).background(SephLoopColors.SephGradient)
+                                .clip(CircleShape).background(if (followingCreator) SephLoopColors.SephWhite else SephLoopColors.SephGradient)
+                                .graphicsLayer { scaleX = followScale; scaleY = followScale }
                                 .clickable(enabled = !followBusy) {
                                     val userId = currentUserId
                                     if (userId == null) onRequireSignIn()
@@ -1023,8 +1024,14 @@ private fun VideoFeedItem(
                                             try {
                                                 followingCreator = FollowRepository().toggleFollow(userId, creator.id)
                                                 if (followingCreator) {
+                                                    showFollowButton = true
                                                     showFollowCheck = true
                                                     delay(1000L)
+                                                    showFollowCheck = false
+                                                    delay(150L)
+                                                    showFollowButton = false
+                                                } else {
+                                                    showFollowButton = true
                                                     showFollowCheck = false
                                                 }
                                             } catch (_: Exception) { } finally { followBusy = false }
@@ -1036,7 +1043,7 @@ private fun VideoFeedItem(
                             Icon(
                                 if (followingCreator) Icons.Outlined.Check else Icons.Filled.Add,
                                 contentDescription = if (followingCreator) "Following" else "Follow",
-                                tint = SephLoopColors.SephWhite,
+                                tint = if (followingCreator) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
