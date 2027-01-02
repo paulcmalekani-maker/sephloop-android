@@ -694,7 +694,7 @@ fun ProfileScreen(
                                 CreatorTab.SAVED -> if (selectedTab == tab) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
                             }
                             val iconTint by animateColorAsState(
-                                targetValue = if (selectedTab == tab) profileTabAccent(tab) else ProfileMuted,
+                                targetValue = if (selectedTab == tab) profileTabAccent(tab) else if (SephLoopColors.isZambezi && tab == CreatorTab.VIDEOS) Color(0xFF111111) else ProfileMuted,
                                 animationSpec = tween(200),
                                 label = "profile-tab-icon"
                             )
