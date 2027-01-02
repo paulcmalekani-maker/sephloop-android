@@ -1310,8 +1310,8 @@ fun SharedProfileVideoViewer(
     currentUserId: String?,
     currentProfile: Profile?,
     onDismiss: () -> Unit,
-    onDeleteVideo: (Video) -> Unit,
-    onAddToPlaylist: (Video) -> Unit
+    onDeleteVideo: ((Video) -> Unit)?,
+    onAddToPlaylist: ((Video) -> Unit)?
 ) {
     val context = LocalContext.current
     var video by remember { mutableStateOf(initialVideo) }
@@ -1593,14 +1593,14 @@ fun SharedProfileVideoViewer(
                             }
                         }
                     }
-                    if (currentUserId == video.userId) {
+                    if (currentUserId == video.userId && onAddToPlaylist != null && onDeleteVideo != null) {
                         ProfileVideoOption(Icons.Outlined.Add, "Add to playlist") {
                             showVideoOptions = false
-                            onAddToPlaylist(video)
+                            onAddToPlaylist?.invoke(video)
                         }
                         ProfileVideoOption(Icons.Outlined.Delete, "Delete", destructive = true) {
                             showVideoOptions = false
-                            onDeleteVideo(video)
+                            onDeleteVideo?.invoke(video)
                         }
                     }
                 }
