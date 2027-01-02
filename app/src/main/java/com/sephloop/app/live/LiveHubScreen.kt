@@ -273,7 +273,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF090B0A)).padding(18.dp),
+        Modifier.fillMaxSize().background(SephLoopColors.SephDark).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
