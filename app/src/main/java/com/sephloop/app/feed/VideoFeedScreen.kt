@@ -906,12 +906,21 @@ private fun VideoFeedItem(
                     val userId = currentUserId
                     if (userId == null) {
                         onRequireSignIn()
-                    } else if (!liked) {
+                    } else if (!liked && !actionBusy) {
+                        actionBusy = true
                         likePopped = true
                         scope.launch {
-                            runCatching {
-                                liked = repository.toggleLike(video.id, userId)
-                                likeCount = (likeCount + 1).coerceAtLeast(0)
+                            try {
+                                val wasLiked = liked
+                                val nowLiked = withContext(Dispatchers.IO) {
+                                    repository.toggleLike(video.id, userId)
+                                }
+                                liked = nowLiked
+                                if (nowLiked != wasLiked) {
+                                    likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                                }
+                            } finally {
+                                actionBusy = false
                             }
                         }
                     }
