@@ -698,7 +698,7 @@ private fun HomeShell(
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(modifier = Modifier.fillMaxSize().then(if (destination == AppDestination.HOME) Modifier else Modifier.padding(padding))) {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                 if (!networkOnline) {
                     Surface(
