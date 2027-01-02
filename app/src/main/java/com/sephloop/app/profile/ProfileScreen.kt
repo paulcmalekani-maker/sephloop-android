@@ -1357,6 +1357,7 @@ fun SharedProfileVideoViewer(
     var imageUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl ?: video.playbackUrl) }
     var imageLoading by remember(video.id) { mutableStateOf(video.mediaType == "image" && video.thumbnailUrl.isNullOrBlank() && video.playbackUrl.isNullOrBlank()) }
     var imageRetryKey by remember(video.id) { mutableStateOf(0) }
+    var imageRefreshAttempted by remember(video.id) { mutableStateOf(false) }
     var loadError by remember(video.id) { mutableStateOf<String?>(null) }
     var loading by remember(video.id) { mutableStateOf(video.mediaType == "video" && video.playbackUrl.isNullOrBlank()) }
     var liked by remember(video.id) { mutableStateOf(false) }
@@ -1405,7 +1406,7 @@ fun SharedProfileVideoViewer(
 
     LaunchedEffect(video.id, video.mediaType, imageRetryKey) {
         if (video.mediaType != "image") return@LaunchedEffect
-        imageLoading = true
+        if (imageUrl.isNullOrBlank()) imageLoading = true
         try {
             imageUrl = withContext(Dispatchers.IO) {
                 VideoPlaybackRepository().refreshThumbnailUrl(video.id)
@@ -1518,7 +1519,7 @@ fun SharedProfileVideoViewer(
                     unreportedWatchMs = 0L
                     lastPositionMs = positionMs
                 } else {
-                    unreportedWatchMs += (positionMs - lastPositionMs).coerceAtLeast(0L)
+                    unreportedWatchMs += (positionMs - lastPositionMs).coerceIn(0L, 2_500L)
                     lastPositionMs = positionMs
                     if (unreportedWatchMs >= 10_000L) {
                         runCatching {
@@ -1623,7 +1624,10 @@ fun SharedProfileVideoViewer(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("This photo is unavailable.", color = SephLoopColors.OnMedia)
-                    TextButton(onClick = { imageRetryKey++ }) {
+                    TextButton(onClick = {
+                        imageRefreshAttempted = false
+                        imageRetryKey++
+                    }) {
                         Text("Retry", color = SephLoopColors.OnMedia)
                     }
                 }
@@ -1631,7 +1635,14 @@ fun SharedProfileVideoViewer(
                     model = imageUrl,
                     contentDescription = video.caption ?: "Post image",
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    onError = {
+                        if (!imageRefreshAttempted) {
+                            imageRefreshAttempted = true
+                            imageUrl = null
+                            imageRetryKey++
+                        }
+                    }
                 )
                 loading -> CircularProgressIndicator(color = ProfileAccent)
                 loadError != null || player == null -> Column(
