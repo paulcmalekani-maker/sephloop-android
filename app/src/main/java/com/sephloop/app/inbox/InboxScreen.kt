@@ -1,6 +1,7 @@
 package com.sephloop.app.inbox
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -64,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
+import java.util.UUID
 
 private val InboxBg get() = SephLoopColors.Black
 private val InboxCard get() = SephLoopColors.DarkSurface
@@ -114,6 +116,40 @@ fun InboxScreen(
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var moderatorAccess by remember { mutableStateOf(false) }
     var moderationReports by remember { mutableStateOf<List<DmReport>>(emptyList()) }
+    val storyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val ownerId = currentUserId ?: return@launch
+            busy = true
+            error = null
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Could not read the selected story.")
+                require(bytes.isNotEmpty() && bytes.size <= 50 * 1024 * 1024) {
+                    "Choose story media smaller than 50 MB."
+                }
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                require(mime in setOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm")) {
+                    "Choose JPG, PNG, WebP, MP4 or WebM media."
+                }
+                val mediaType = if (mime.startsWith("video/")) "video" else "image"
+                val extension = when (mime) {
+                    "image/png" -> "png"; "image/webp" -> "webp"
+                    "video/mp4" -> "mp4"; "video/webm" -> "webm"; else -> "jpg"
+                }
+                val storageKey = "$ownerId/story-${UUID.randomUUID()}.$extension"
+                SupabaseClientProvider.client.storage.from("story-media").upload(storageKey, bytes) {
+                    contentType = io.ktor.http.ContentType.parse(mime)
+                }
+                com.sephloop.app.profile.CreatorProfileRepository().addStory(ownerId, storageKey, null, mediaType)
+                stories = repository.stories()
+                infoMessage = "Your story is live for 24 hours."
+            } catch (exception: Exception) {
+                error = exception.message ?: "Unable to publish your story."
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     suspend fun reload() {
         loading = true
@@ -508,20 +544,34 @@ fun InboxScreen(
                 item(key = "stories") {
                     LazyRow(Modifier.fillMaxWidth().padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         item(key = "my-profile") {
-                            Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Avatar(myProfile?.avatarUrl, myProfile?.username ?: "You", 64)
-                                Text("You", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                            Column(Modifier.width(72.dp).clickable { storyPicker.launch(arrayOf("image/*", "video/mp4", "video/webm")) },
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(64.dp)) {
+                                    Avatar(myProfile?.avatarUrl, myProfile?.username ?: "You", 64)
+                                    Box(
+                                        Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp)
+                                            .size(20.dp).background(SephLoopColors.SephGradient, CircleShape)
+                                            .border(2.dp, Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("+", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text("Create", color = SephLoopColors.SephWhite, fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                         items(people, key = { "person-" + it.id }) { person ->
-                            val story = stories.firstOrNull { it.userId == person.id }
+                            val personStories = stories.filter { it.userId == person.id }
+                            val story = personStories.firstOrNull { !it.isSeen } ?: personStories.firstOrNull()
+                            val hasUnseen = personStories.any { !it.isSeen }
                             Column(Modifier.width(72.dp).clickable { if (story != null) storySelected = story else onCreatorSelected(person) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(
                                     Modifier.size(64.dp).border(
-                                        if (story != null) androidx.compose.foundation.BorderStroke(2.5.dp, SephLoopColors.SephGradient)
+                                        if (hasUnseen) androidx.compose.foundation.BorderStroke(2.5.dp, SephLoopColors.SephGradient)
                                         else androidx.compose.foundation.BorderStroke(1.dp, InboxMuted),
                                         CircleShape
-                                    ).padding(if (story != null) 3.dp else 2.dp)
+                                    ).padding(if (hasUnseen) 3.dp else 2.dp)
                                 ) {
                                     Avatar(person.avatarUrl, person.username, 56)
                                 }
@@ -638,6 +688,11 @@ fun InboxScreen(
         InboxStoryViewer(story = story, onDismiss = { storySelected = null }, onCreatorSelected = {
             onCreatorSelected(story.creator)
             storySelected = null
+        }, onViewed = { storyId ->
+            scope.launch {
+                repository.markStoryViewed(storyId)
+                stories = stories.map { if (it.id == storyId) it.copy(isSeen = true) else it }
+            }
         })
     }
     infoMessage?.let { message ->
