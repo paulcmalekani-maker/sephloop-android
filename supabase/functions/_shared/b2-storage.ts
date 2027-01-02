@@ -95,6 +95,46 @@ export async function getStorageConnection(
   };
 }
 
+export async function listStorageObjectKeysByPrefix(
+  storage: StorageConnection,
+  prefix: string,
+): Promise<string[]> {
+  if (!prefix) throw new Error("A storage prefix is required for deletion.");
+  const keys = new Set<string>();
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  do {
+    const page = await storage.client.send(new ListObjectVersionsCommand({
+      Bucket: storage.bucket,
+      Prefix: prefix,
+      KeyMarker: keyMarker,
+      VersionIdMarker: versionIdMarker,
+      MaxKeys: 1000,
+    }));
+
+    for (const version of page.Versions ?? []) {
+      if (typeof version.Key === "string" && version.Key.startsWith(prefix)) {
+        keys.add(version.Key);
+      }
+    }
+    for (const marker of page.DeleteMarkers ?? []) {
+      if (typeof marker.Key === "string" && marker.Key.startsWith(prefix)) {
+        keys.add(marker.Key);
+      }
+    }
+
+    if (!page.IsTruncated) break;
+    keyMarker = page.NextKeyMarker ?? undefined;
+    versionIdMarker = page.NextVersionIdMarker ?? undefined;
+    if (!keyMarker && !versionIdMarker) {
+      throw new Error("B2 returned an incomplete prefix-version pagination cursor.");
+    }
+  } while (true);
+
+  return [...keys];
+}
+
 export async function deleteAllStorageObjectVersions(
   storage: StorageConnection,
   objectKey: string,
