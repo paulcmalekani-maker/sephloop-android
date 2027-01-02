@@ -1370,7 +1370,6 @@ fun SharedProfileVideoViewer(
                         playbackUrl = withContext(Dispatchers.IO) {
                             VideoPlaybackRepository().refreshPlaybackUrl(video.id)
                         }
-                        playbackRefreshAttempted = false
                         loadError = null
                     } catch (_: Exception) {
                         loadError = "This video could not be played. Try again."
