@@ -41,11 +41,7 @@ object SephLoopColors {
         else -> Color(0xFFFF2E88)
     }
     val SephBlue: Color get() = Color(0xFF2EC5FF)
-    val SephDark: Color get() = when {
-        isDark -> Color(0xFF000000)
-        pearl -> Color(0xFFFFF7FB)
-        else -> Color(0xFFFFFFFF)
-    }
+    val SephDark: Color get() = Color(0xFF000000)
     val SephDarkSoft: Color get() = when {
         isDark -> Color(0xFF16161C)
         pearl -> Color(0xF2FFFFFF)
@@ -76,11 +72,11 @@ object SephLoopColors {
 
     fun colorScheme(): ColorScheme = if (isDark) darkColorScheme(
         primary = SephPurple, onPrimary = Color.White, secondary = SephPink,
-        background = SephDark, surface = SephDarkSoft, onSurface = SephWhite,
+        background = Black, surface = SephDarkSoft, onSurface = SephWhite,
         onBackground = SephWhite, error = SephPink
     ) else lightColorScheme(
         primary = SephPurple, onPrimary = Color.White, secondary = SephPink,
-        background = SephDark, surface = SephDarkSoft, onSurface = SephWhite,
+        background = Black, surface = SephDarkSoft, onSurface = SephWhite,
         onBackground = SephWhite, error = if (isZambezi) Color(0xFFDE2010) else SephPink
     )
 
@@ -93,7 +89,11 @@ object SephLoopColors {
     val Purple: Color get() = SephPurple
     val DeepBlue: Color get() = SephDarkSoft
     val VideoBackground: Color get() = Color.Black
-    val Black: Color get() = SephDark
+    val Black: Color get() = when {
+        isDark -> Color(0xFF000000)
+        pearl -> Color(0xFFFFF7FB)
+        else -> Color(0xFFFFFFFF)
+    }
     val DarkSurface: Color get() = SephDarkSoft
     val ElevatedSurface: Color get() = SephDarkSoft
     val SurfaceBlue: Color get() = SephDarkSoft
