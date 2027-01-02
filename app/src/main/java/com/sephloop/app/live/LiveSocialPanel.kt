@@ -38,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -87,6 +88,7 @@ private data class LiveChatComment(val id: String, val userId: String, val body:
 private data class LiveGuestRequest(val id: String, val guestId: String, val status: String, val isMuted: Boolean)
 private data class LiveHeartEvent(val id: Int, val emoji: String)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onEndLive: () -> Unit = {}, micEnabled: Boolean = true, cameraEnabled: Boolean = true, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
     val canModerate = isHost || isModerator
