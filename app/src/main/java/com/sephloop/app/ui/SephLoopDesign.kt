@@ -41,8 +41,8 @@ object SephLoopColors {
         else -> Color(0xFFFF2E88)
     }
     val SephBlue: Color get() = Color(0xFF2EC5FF)
-    val MediaAccent: Color get() = Color(0xFF8B2EFF)
-    val MediaPink: Color get() = Color(0xFFFF2E88)
+    val MediaAccent: Color get() = Color(0xFF9B2CFC)
+    val MediaPink: Color get() = Color(0xFFFE2E86)
     val SephDark: Color get() = Color(0xFF000000)
     val SephDarkSoft: Color get() = when {
         isDark -> Color(0xFF16161C)
