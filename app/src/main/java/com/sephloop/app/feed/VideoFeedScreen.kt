@@ -220,7 +220,7 @@ fun VideoFeedScreen(
     }
 
     LaunchedEffect(refreshKey, selectedMode, networkOnline, postedVideoId) {
-        videos = OfflineCache.readFeed(selectedMode)
+        videos = if (postedVideoId.isNullOrBlank()) OfflineCache.readFeed(selectedMode) else emptyList()
         loading = true
         error = null
         loadMoreError = null
@@ -238,21 +238,30 @@ fun VideoFeedScreen(
                     userId?.let { ProfileRepository().getProfile(it) }
                 }.getOrNull()
                 val repository = VideoFeedRepository()
-                val page = repository.getFeed(selectedMode)
                 val postedVideo = if (selectedMode == FeedMode.FOR_YOU && !postedVideoId.isNullOrBlank()) {
-                    runCatching { repository.getVideoById(postedVideoId) }.getOrNull()
+                    repository.getVideoById(postedVideoId)
                 } else null
+                if (selectedMode == FeedMode.FOR_YOU && !postedVideoId.isNullOrBlank() && postedVideo == null) {
+                    throw IllegalStateException("Your newly posted video is not available yet.")
+                }
+                val page = if (postedVideo != null) {
+                    runCatching { repository.getFeed(selectedMode) }.getOrNull()
+                } else {
+                    repository.getFeed(selectedMode)
+                }
                 val orderedVideos = if (postedVideo != null) {
-                    listOf(postedVideo) + page.videos.filterNot { it.id == postedVideo.id }
-                } else page.videos
+                    listOf(postedVideo) + page?.videos.orEmpty().filterNot { it.id == postedVideo.id }
+                } else {
+                    page?.videos ?: emptyList()
+                }
                 Triple(loadedProfile, page, orderedVideos)
             }
             result.first?.let { profile = it }
             if (result.third.isNotEmpty() || videos.isEmpty()) {
                 videos = result.third
             }
-            nextCursor = result.second.nextCursor
-            hasMore = result.second.hasMore
+            nextCursor = result.second?.nextCursor
+            hasMore = result.second?.hasMore ?: false
         } catch (_: Exception) {
             // Keep the last feed visible. Only an empty feed needs a retry affordance.
             if (videos.isEmpty()) error = "offline"
