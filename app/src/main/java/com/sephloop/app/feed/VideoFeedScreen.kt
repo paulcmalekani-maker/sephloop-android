@@ -1151,7 +1151,7 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 124.dp),
+                .padding(end = 16.dp, bottom = 190.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -1318,53 +1318,56 @@ private fun VideoFeedItem(
                     fontWeight = FontWeight.Bold
                 )
             }
-            if (video.mediaType == "video") {
-                val discTransition = rememberInfiniteTransition(label = "sound-disc")
-                val discRotation by discTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 360f,
-                    animationSpec = infiniteRepeatable(tween(5000, easing = LinearEasing)),
-                    label = "sound-disc-rotation"
-                )
-                val noteRise by discTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
-                    label = "sound-note-rise"
-                )
-                val secondNoteRise by discTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(1400, delayMillis = 650, easing = LinearEasing)),
-                    label = "sound-second-note-rise"
-                )
-                Box(
-                    modifier = Modifier.size(40.dp)
-                        .border(1.dp, SephLoopColors.SephGradient, CircleShape)
-                        .clip(CircleShape)
-                        .background(SephLoopColors.SephDark)
-                        .graphicsLayer { rotationZ = if (discPlaying) discRotation else 0f }
-                        .clickable(enabled = !video.soundId.isNullOrBlank()) { onUseSound(video.soundId.orEmpty()) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.55f), radius = size.minDimension * 0.39f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                        drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.35f), radius = size.minDimension * 0.31f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                    }
-                    if (!video.creator?.avatarUrl.isNullOrBlank()) {
-                        AsyncImage(model = video.creator?.avatarUrl, contentDescription = "Sound creator", modifier = Modifier.size(21.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                    }
-                    Canvas(Modifier.size(5.dp)) {
-                        drawCircle(SephLoopColors.OnMedia)
-                    }
-                    Text("♪", color = SephLoopColors.OnMedia, modifier = Modifier.align(Alignment.CenterStart)
-                        .offset(x = (-13).dp, y = (-10f * noteRise).dp)
-                        .graphicsLayer { alpha = if (discPlaying) 1f - noteRise else 0f })
-                    Text("♫", color = SephLoopColors.OnMedia, modifier = Modifier.align(Alignment.CenterStart)
-                        .offset(x = (-8).dp, y = (-8f * secondNoteRise).dp)
-                        .graphicsLayer { alpha = if (discPlaying) 1f - secondNoteRise else 0f })
+
+        if (video.mediaType == "video") {
+            val discTransition = rememberInfiniteTransition(label = "sound-disc")
+            val discRotation by discTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(5000, easing = LinearEasing)),
+                label = "sound-disc-rotation"
+            )
+            val noteRise by discTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+                label = "sound-note-rise"
+            )
+            val secondNoteRise by discTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1400, delayMillis = 650, easing = LinearEasing)),
+                label = "sound-second-note-rise"
+            )
+            Box(
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 124.dp)
+                    .size(40.dp)
+                    .border(1.dp, SephLoopColors.SephGradient, CircleShape)
+                    .clip(CircleShape)
+                    .background(SephLoopColors.SephDark)
+                    .graphicsLayer { rotationZ = if (discPlaying) discRotation else 0f }
+                    .clickable(enabled = !video.soundId.isNullOrBlank()) { onUseSound(video.soundId.orEmpty()) },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.55f), radius = size.minDimension * 0.39f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                    drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.35f), radius = size.minDimension * 0.31f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                 }
+                if (!video.creator?.avatarUrl.isNullOrBlank()) {
+                    AsyncImage(model = video.creator?.avatarUrl, contentDescription = "Sound creator", modifier = Modifier.size(21.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                }
+                Canvas(Modifier.size(5.dp)) {
+                    drawCircle(SephLoopColors.OnMedia)
+                }
+                Text("♪", color = SephLoopColors.OnMedia, modifier = Modifier.align(Alignment.CenterStart)
+                    .offset(x = (-13).dp, y = (-10f * noteRise).dp)
+                    .graphicsLayer { alpha = if (discPlaying) 1f - noteRise else 0f })
+                Text("♫", color = SephLoopColors.OnMedia, modifier = Modifier.align(Alignment.CenterStart)
+                    .offset(x = (-8).dp, y = (-8f * secondNoteRise).dp)
+                    .graphicsLayer { alpha = if (discPlaying) 1f - secondNoteRise else 0f })
             }
+        }
         }
     }
 
