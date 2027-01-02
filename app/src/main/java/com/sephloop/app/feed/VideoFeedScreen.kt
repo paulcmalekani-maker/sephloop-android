@@ -808,7 +808,7 @@ private fun VideoFeedItem(
     }
 
     var showPausedIndicator by remember(video.id) { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize().background(SephLoopColors.VideoBackground)) {
+    Box(modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
         if (player != null) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().pointerInput(player) {
@@ -1177,7 +1177,7 @@ private fun VideoFeedItem(
             contentColor = SephLoopColors.SephDark,
             dragHandle = {
                 androidx.compose.material3.BottomSheetDefaults.DragHandle(
-                    color = SephLoopColors.Border,
+                    color = SephLoopColors.SephGrey,
                     width = 36.dp,
                     height = 4.dp
                 )
@@ -1221,7 +1221,7 @@ private fun VideoFeedItem(
                                 showShareSheet = false
                             }
                         }) {
-                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.Primary else SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.SephPurple else SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
                         }
                         Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
@@ -1243,7 +1243,7 @@ private fun VideoFeedItem(
                                 startVideoDownload()
                             }
                         }) {
-                            if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.Primary, strokeWidth = 2.dp)
+                            if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.SephPurple, strokeWidth = 2.dp)
                             else Icon(Icons.Outlined.Download, "Download", tint = SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
                         }
                         Text("Download", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
