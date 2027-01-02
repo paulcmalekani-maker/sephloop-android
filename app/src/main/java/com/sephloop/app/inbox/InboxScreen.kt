@@ -613,7 +613,7 @@ fun InboxScreen(
                                     if (person.id in onlineUserIds) {
                                         Box(Modifier.align(Alignment.BottomEnd).size(12.dp)
                                             .background(Color(0xFF20C76A), CircleShape)
-                                            .border(2.dp, SephLoopColors.Black, CircleShape))
+                                            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape))
                                     }
                                 }
                                 Text(person.displayName?.takeIf { it.isNotBlank() } ?: person.username, color = SephLoopColors.SephWhite,
@@ -662,7 +662,7 @@ fun InboxScreen(
                         InboxSummaryRow(
                             notice.title, notice.body, Icons.Outlined.MailOutline,
                             InboxMuted, 0, inboxRelativeTime(notice.createdAt),
-                            unreadDot = !notice.isRead,
+                            unreadDot = !notice.isRead, iconTint = SephLoopColors.SephWhite,
                             onClick = {
                                 if (!notice.isRead) scope.launch {
                                     runCatching { systemNotificationRepository.markRead(notice.id) }
@@ -727,6 +727,7 @@ fun InboxScreen(
                             Icons.Outlined.MailOutline, InboxMuted,
                             0, inboxRelativeTime(latest.createdAt),
                             unreadDot = systemNotifications.any { !it.isRead },
+                            iconTint = SephLoopColors.SephWhite,
                             onClick = { section = "System notifications" }
                         )
                     }
@@ -1177,12 +1178,13 @@ private fun InboxSummaryRow(
     unread: Int,
     time: String,
     unreadDot: Boolean = false,
+    iconTint: Color = Color.White,
     onClick: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth().height(72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Surface(Modifier.size(52.dp), shape = CircleShape, color = iconColor) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = iconTint, modifier = Modifier.size(26.dp)) }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
             Text(title, color = SephLoopColors.SephWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
