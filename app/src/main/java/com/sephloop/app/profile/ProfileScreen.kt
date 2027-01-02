@@ -324,7 +324,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     Box(Modifier.fillMaxSize().background(ProfileBackground)) {
     Column(
         modifier = Modifier.fillMaxSize().background(ProfileBackground)
-            .verticalScroll(rememberScrollState()).padding(bottom = 18.dp)
+            .verticalScroll(rememberScrollState()).padding(bottom = 94.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
