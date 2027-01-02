@@ -33,6 +33,9 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Bookmark
 import kotlin.math.abs
@@ -1319,6 +1322,18 @@ fun SharedProfileVideoViewer(
     var showComments by remember(video.id) { mutableStateOf(false) }
     var playing by remember(video.id) { mutableStateOf(true) }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
+    var likePopped by remember(video.id) { mutableStateOf(false) }
+    val likeScale by animateFloatAsState(
+        targetValue = if (likePopped) 1.2f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "profile-viewer-like-pop"
+    )
+    LaunchedEffect(likePopped) {
+        if (likePopped) {
+            delay(150L)
+            likePopped = false
+        }
+    }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
     var notice by remember(video.id) { mutableStateOf<String?>(null) }
     var showVideoOptions by remember(video.id) { mutableStateOf(false) }
@@ -1420,12 +1435,21 @@ fun SharedProfileVideoViewer(
                     onTap = { playing = !playing },
                     onDoubleTap = {
                         val id = currentUserId
-                        if (id != null && !actionBusy && !liked) {
+                        if (id == null) {
+                            notice = "Sign in to like this video."
+                        } else if (!actionBusy && !liked) {
                             actionBusy = true
+                            likePopped = true
                             scope.launch {
                                 try {
-                                    liked = interactions.toggleLike(video.id, id)
-                                    if (liked) likeCount = (likeCount + 1).coerceAtLeast(0)
+                                    val wasLiked = liked
+                                    val nowLiked = withContext(Dispatchers.IO) {
+                                        interactions.toggleLike(video.id, id)
+                                    }
+                                    liked = nowLiked
+                                    if (nowLiked != wasLiked) {
+                                        likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                                    }
                                 } finally {
                                     actionBusy = false
                                 }
@@ -1456,18 +1480,33 @@ fun SharedProfileVideoViewer(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(enabled = !actionBusy, onClick = {
-                        val id = currentUserId ?: return@IconButton
+                        val id = currentUserId
+                        if (id == null) {
+                            notice = "Sign in to like this video."
+                            return@IconButton
+                        }
                         actionBusy = true
+                        likePopped = true
                         scope.launch {
                             try {
-                                liked = interactions.toggleLike(video.id, id)
-                                likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
+                                val wasLiked = liked
+                                val nowLiked = withContext(Dispatchers.IO) {
+                                    interactions.toggleLike(video.id, id)
+                                }
+                                liked = nowLiked
+                                if (nowLiked != wasLiked) {
+                                    likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                                }
                             } finally { actionBusy = false }
                         }
                     }) {
                         Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Like", tint = if (liked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
-                            modifier = Modifier.size(34.dp))
+                            contentDescription = if (liked) "Unlike video" else "Like video",
+                            tint = if (liked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
+                            modifier = Modifier.size(34.dp).graphicsLayer {
+                                scaleX = likeScale
+                                scaleY = likeScale
+                            })
                     }
                     Text(likeCount.toString(), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                 }
