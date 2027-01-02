@@ -114,7 +114,12 @@ private enum class CreatorTab(val label: String) {
 }
 
 @Composable
-fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, onOpenSettings: () -> Unit) {
+fun ProfileScreen(
+    onSignOut: () -> Unit,
+    onCreatorSelected: (Profile) -> Unit,
+    onOpenSettings: () -> Unit,
+    onVideoViewerVisibilityChanged: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val networkOnline by NetworkStatus.online.collectAsState()
@@ -124,6 +129,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     var displayName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var selectedGalleryVideo by remember { mutableStateOf<Video?>(null) }
+    LaunchedEffect(selectedGalleryVideo != null) { onVideoViewerVisibilityChanged(selectedGalleryVideo != null) }
     var bio by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
