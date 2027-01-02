@@ -206,8 +206,8 @@ fun VideoFeedScreen(
         }
     }
 
-    LaunchedEffect(postedVideoId, showPostedSuccess) {
-        if (showPostedSuccess && !postedVideoId.isNullOrBlank()) {
+    LaunchedEffect(postedVideoId, showPostedSuccess, videos.firstOrNull()?.id) {
+        if (showPostedSuccess && !postedVideoId.isNullOrBlank() && videos.firstOrNull()?.id == postedVideoId) {
             postedBannerVisible = true
             delay(4_000)
             if (postedBannerVisible) {
