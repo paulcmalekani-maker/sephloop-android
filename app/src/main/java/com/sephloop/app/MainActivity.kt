@@ -514,6 +514,8 @@ private fun HomeShell(
     var uploadProgress by remember { mutableStateOf(0) }
     var failedUploadWorkId by remember { mutableStateOf<String?>(null) }
     var postedVideoId by remember { mutableStateOf<String?>(null) }
+    var showPostedSuccessBanner by remember { mutableStateOf(false) }
+    var postedSuccessBannerShownForId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(uploadedVideoId) {
         if (!uploadedVideoId.isNullOrBlank()) {
             postedVideoId = uploadedVideoId
@@ -525,8 +527,6 @@ private fun HomeShell(
             onUploadedVideoDeepLinkConsumed()
         }
     }
-    var showPostedSuccessBanner by remember { mutableStateOf(false) }
-    var postedSuccessBannerShownForId by remember { mutableStateOf<String?>(null) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
