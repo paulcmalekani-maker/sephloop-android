@@ -498,12 +498,12 @@ private fun LiveRoomScreen(
     Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(connection.stream.title, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.titleLarge)
+                Text(connection.stream.title, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.titleLarge)
                 Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = SephLoopColors.SephGrey)
             }
             if (isHost) OutlinedButton(onClick = onShare) { Text("Share invite") }
             Surface(color = SephLoopColors.SephPink, shape = CircleShape) {
-                Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = SephLoopColors.SephWhite)
+                Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = SephLoopColors.OnMedia)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
@@ -517,7 +517,7 @@ private fun LiveRoomScreen(
                 modifier = Modifier.fillMaxSize()
             )
             if (videoTrack == null) {
-                Text(if (connected) "Waiting for video…" else status, color = SephLoopColors.SephWhite)
+                Text(if (connected) "Waiting for video…" else status, color = SephLoopColors.OnMedia)
             }
         }
         Text(status, color = SephLoopColors.SephGrey, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
