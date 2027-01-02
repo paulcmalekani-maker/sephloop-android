@@ -919,11 +919,12 @@ private fun VideoFeedItem(
             }
             if (captionText.isNotBlank()) {
                 Text(
-                    captionText + if (!captionExpanded && captionText.length > 90) " …more" else "",
+                    if (!captionExpanded && captionText.length > 85) captionText.take(82).trimEnd() + "… more" else captionText,
                     modifier = Modifier.clickable { captionExpanded = !captionExpanded },
                     style = MaterialTheme.typography.bodyMedium,
                     color = SephLoopColors.SephWhite,
-                    maxLines = if (captionExpanded) Int.MAX_VALUE else 2
+                    maxLines = if (captionExpanded) Int.MAX_VALUE else 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
             if (video.mediaType == "video") {
