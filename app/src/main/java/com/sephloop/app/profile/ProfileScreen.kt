@@ -1316,7 +1316,7 @@ private fun ProfileGalleryVideoViewer(
                         }
                     }) {
                         Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Like", tint = if (liked) SephLoopColors.Primary else SephLoopColors.OnMedia,
+                            contentDescription = "Like", tint = if (liked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
                             modifier = Modifier.size(34.dp))
                     }
                     Text(likeCount.toString(), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
@@ -1338,7 +1338,7 @@ private fun ProfileGalleryVideoViewer(
                 }) {
                     Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = if (bookmarked) "Remove saved video" else "Save video",
-                        tint = if (bookmarked) SephLoopColors.Primary else SephLoopColors.OnMedia,
+                        tint = if (bookmarked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
                         modifier = Modifier.size(30.dp))
                 }
                 IconButton(enabled = !downloadBusy, onClick = {
