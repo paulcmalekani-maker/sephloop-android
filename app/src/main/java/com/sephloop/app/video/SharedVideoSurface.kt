@@ -42,7 +42,7 @@ fun rememberSharedVideoPlayer(
 ): ExoPlayer? {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val player = remember(playerKey, mediaUri, active, mediaSourceFactory) {
+    val player = remember(playerKey, mediaUri, active, mediaSourceFactory, cacheKey) {
         if (!active || mediaUri.isNullOrBlank()) {
             null
         } else {
@@ -59,7 +59,9 @@ fun rememberSharedVideoPlayer(
                 .setMediaSourceFactory(sourceFactory)
                 .build()
                 .apply {
-                    val item = MediaItem.Builder().setUri(mediaUri).apply {\n                        if (!cacheKey.isNullOrBlank()) setCustomCacheKey(cacheKey)\n                    }.build()\n                    setMediaItem(item)
+                    val item = MediaItem.Builder().setUri(mediaUri).apply {
+                        if (!cacheKey.isNullOrBlank()) setCustomCacheKey(cacheKey)
+                    }.build()\n                    setMediaItem(item)
                     repeatMode = Player.REPEAT_MODE_ONE
                     playWhenReady = shouldPlay
                     prepare()
