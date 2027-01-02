@@ -1517,7 +1517,7 @@ private fun FeedCommentIcon() {
 
 @Composable
 private fun FeedShareIcon() {
-    Canvas(Modifier.size(width = 35.dp, height = 35.dp)) {
+    Canvas(Modifier.size(width = 34.dp, height = 34.dp)) {
         val path = Path().apply {
             moveTo(size.width * 0.12f, size.height * 0.82f)
             cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
