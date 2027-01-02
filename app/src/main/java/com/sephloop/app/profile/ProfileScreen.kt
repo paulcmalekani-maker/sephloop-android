@@ -1335,6 +1335,7 @@ fun SharedProfileVideoViewer(
     var notice by remember(video.id) { mutableStateOf<String?>(null) }
     var showVideoOptions by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
+    var playbackRetryKey by remember(video.id) { mutableStateOf(0) }
 
     LaunchedEffect(video.id, currentUserId) {
         val id = currentUserId ?: return@LaunchedEffect
@@ -1342,7 +1343,7 @@ fun SharedProfileVideoViewer(
         bookmarked = runCatching { interactions.isBookmarked(video.id, id) }.getOrDefault(false)
     }
 
-    LaunchedEffect(video.id, playbackUrl) {
+    LaunchedEffect(video.id, playbackUrl, playbackRetryKey) {
         if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
             try {
                 playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
@@ -1467,6 +1468,7 @@ fun SharedProfileVideoViewer(
                         loadError = null
                         loading = true
                         playbackUrl = null
+                        playbackRetryKey++
                     }) {
                         Text("Retry", color = SephLoopColors.OnMedia)
                     }
