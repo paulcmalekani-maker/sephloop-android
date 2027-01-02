@@ -58,7 +58,7 @@ fun LiveReplayLibraryCard() {
 
     LaunchedEffect(Unit) {
         runCatching { refreshReplays() }
-            .onFailure { message = it.message ?: "Unable to load your replays." }
+            .onFailure { message = "Unable to load your replays. Please try again." }
     }
 
     Card(Modifier.fillMaxWidth()) {
@@ -81,7 +81,7 @@ fun LiveReplayLibraryCard() {
                                 "processing" -> "Finishing upload"
                                 "failed" -> "Recording failed"
                                 "deleted" -> "Deleted"
-                                else -> replay.status.replaceFirstChar { it.uppercase() }
+                                else -> "Replay status unavailable."
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall
@@ -98,7 +98,7 @@ fun LiveReplayLibraryCard() {
                                     })
                                     playbackUrl = result["playback_url"]?.jsonPrimitive?.content
                                     message = null
-                                }.onFailure { message = it.message ?: "Unable to open replay." }
+                                }.onFailure { message = "Unable to open replay. Please try again." }
                                 busy = false
                             }
                         }, enabled = !busy) { Text("Play") }
@@ -120,9 +120,9 @@ fun LiveReplayLibraryCard() {
                                     val returnedStatus = result["status"]?.jsonPrimitive?.content.orEmpty()
                                     val nextStatus = if (returnedStatus == "recording") "processing" else returnedStatus
                                     replays = replays.map { if (it.id == replay.id) it.copy(status = nextStatus) else it }
-                                    message = if (nextStatus == "ready") "Replay is ready." else "Replay status: $nextStatus"
+                                    message = when (nextStatus) { "ready" -> "Replay is ready."; "processing" -> "Replay is being prepared."; "recording" -> "Recording is still active."; else -> "Replay status could not be confirmed." }
                                     if (nextStatus == "ready") refreshReplays()
-                                }.onFailure { message = it.message ?: "Unable to check replay status." }
+                                }.onFailure { message = "Unable to check replay status. Please try again." }
                                 busy = false
                             }
                         }, enabled = !busy) { Text("Finish & check") }
