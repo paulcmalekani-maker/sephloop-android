@@ -37,7 +37,13 @@ class PostUploadWorker(
         val ticketKey = "ticket_$workKey"
 
         try {
-            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_PREPARING).putInt(KEY_PROGRESS, 0).build())
+            setProgress(
+                Data.Builder()
+                    .putString(KEY_STAGE, STAGE_PREPARING)
+                    .putInt(KEY_PROGRESS, 0)
+                    .build()
+            )
+
             val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
                 ?: return@withContext retryOrFail()
             ProfileRepository().getProfile(userId) ?: return@withContext retryOrFail()
@@ -49,25 +55,44 @@ class PostUploadWorker(
             if (savedVideoId != null) {
                 val status = repository.getUploadStatus(savedVideoId)
                 if (status.status == "published") {
-                                        prefs.edit().remove(ticketKey).apply()
-                                        setProgress(Data.Builder().putString(KEY_STAGE, STAGE_COMPLETE).putInt(KEY_PROGRESS, 100).build())
-                    return@withContext Result.success(Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build())
+                    prefs.edit().remove(ticketKey).apply()
+                    setProgress(
+                        Data.Builder()
+                            .putString(KEY_STAGE, STAGE_COMPLETE)
+                            .putInt(KEY_PROGRESS, 100)
+                            .build()
+                    )
+                    return@withContext Result.success(
+                        Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build()
+                    )
                 }
                 if (status.status == "failed") {
                     prefs.edit().remove(ticketKey).apply()
-                                        return@withContext Result.failure()
+                    return@withContext Result.failure()
                 }
                 if (status.uploadComplete) {
                     repository.completeUpload(savedVideoId)
-            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_PREPARING).putInt(KEY_PROGRESS, 100).build())
-                                        if (waitForProcessing(repository, savedVideoId)) {
-                                                prefs.edit().remove(ticketKey).apply()
-                                                setProgress(Data.Builder().putString(KEY_STAGE, STAGE_COMPLETE).putInt(KEY_PROGRESS, 100).build())
-                        return@withContext Result.success(Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build())
+                    setProgress(
+                        Data.Builder()
+                            .putString(KEY_STAGE, STAGE_PREPARING)
+                            .putInt(KEY_PROGRESS, 100)
+                            .build()
+                    )
+                    if (waitForProcessing(repository, savedVideoId)) {
+                        prefs.edit().remove(ticketKey).apply()
+                        setProgress(
+                            Data.Builder()
+                                .putString(KEY_STAGE, STAGE_COMPLETE)
+                                .putInt(KEY_PROGRESS, 100)
+                                .build()
+                        )
+                        return@withContext Result.success(
+                            Data.Builder().putString(KEY_VIDEO_ID, savedVideoId).build()
+                        )
                     }
                     if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                         prefs.edit().remove(ticketKey).apply()
-                                                return@withContext Result.failure()
+                        return@withContext Result.failure()
                     }
                     return@withContext Result.retry()
                 }
@@ -82,7 +107,13 @@ class PostUploadWorker(
                     ?: return@withContext retryOrFail()
             }
 
-            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_UPLOADING).putInt(KEY_PROGRESS, 0).build())
+            setProgress(
+                Data.Builder()
+                    .putString(KEY_STAGE, STAGE_UPLOADING)
+                    .putInt(KEY_PROGRESS, 0)
+                    .build()
+            )
+
             var lastReportedPercent = -1
             B2PresignedUploadClient().upload(
                 context = applicationContext,
@@ -91,21 +122,43 @@ class PostUploadWorker(
                 contentType = ticket.contentType,
                 expectedSizeBytes = media.sizeBytes
             ) { sent, total ->
-                val percent = ((sent.toDouble() / total.coerceAtLeast(1L)) * 100).toInt().coerceIn(0, 100)
+                val percent = (
+                    (sent.toDouble() / total.coerceAtLeast(1L)) * 100
+                ).toInt().coerceIn(0, 100)
+
                 if (percent != lastReportedPercent) {
-                    setProgressAsync(Data.Builder().putString(KEY_STAGE, STAGE_UPLOADING).putInt(KEY_PROGRESS, percent).build())
+                    setProgressAsync(
+                        Data.Builder()
+                            .putString(KEY_STAGE, STAGE_UPLOADING)
+                            .putInt(KEY_PROGRESS, percent)
+                            .build()
+                    )
                     lastReportedPercent = percent
                 }
             }
+
             repository.completeUpload(ticket.videoId)
-            setProgress(Data.Builder().putString(KEY_STAGE, STAGE_PREPARING).putInt(KEY_PROGRESS, 100).build())
-                        if (waitForProcessing(repository, ticket.videoId)) {
-                                prefs.edit().remove(ticketKey).apply()
-                                setProgress(Data.Builder().putString(KEY_STAGE, STAGE_COMPLETE).putInt(KEY_PROGRESS, 100).build())
-                Result.success(Data.Builder().putString(KEY_VIDEO_ID, ticket.videoId).build())
+            setProgress(
+                Data.Builder()
+                    .putString(KEY_STAGE, STAGE_PREPARING)
+                    .putInt(KEY_PROGRESS, 100)
+                    .build()
+            )
+
+            if (waitForProcessing(repository, ticket.videoId)) {
+                prefs.edit().remove(ticketKey).apply()
+                setProgress(
+                    Data.Builder()
+                        .putString(KEY_STAGE, STAGE_COMPLETE)
+                        .putInt(KEY_PROGRESS, 100)
+                        .build()
+                )
+                Result.success(
+                    Data.Builder().putString(KEY_VIDEO_ID, ticket.videoId).build()
+                )
             } else if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
-                                Result.failure()
+                Result.failure()
             } else {
                 Result.retry()
             }
@@ -116,16 +169,20 @@ class PostUploadWorker(
                 exception is SecurityException ||
                 exception is java.io.FileNotFoundException ||
                 exception is IllegalArgumentException
+
             if (permanentFailure || runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
-                                Result.failure()
+                Result.failure()
             } else {
                 Result.retry()
             }
         }
     }
 
-    private suspend fun waitForProcessing(repository: VideoUploadRepository, videoId: String): Boolean {
+    private suspend fun waitForProcessing(
+        repository: VideoUploadRepository,
+        videoId: String
+    ): Boolean {
         repeat(12) { attempt ->
             val status = repository.getUploadStatus(videoId)
             when (status.status) {
@@ -150,6 +207,7 @@ class PostUploadWorker(
         const val STAGE_PREPARING = "preparing"
         const val STAGE_UPLOADING = "uploading"
         const val STAGE_COMPLETE = "complete"
+
         private const val KEY_ACTIVE_WORK_ID = "active_work_id"
         private const val KEY_URI = "media_uri"
         private const val KEY_CAPTION = "caption"
@@ -158,39 +216,33 @@ class PostUploadWorker(
         private const val PREFS = "sephloop_upload_resume"
         private const val MAX_RETRY_ATTEMPTS = 7
 
-        fun enqueue(context: Context, media: SelectedPostMedia, caption: String, visibility: String): java.util.UUID {
-            val workId = java.util.UUID.randomUUID()
+        fun enqueue(
+            context: Context,
+            media: SelectedPostMedia,
+            caption: String,
+            visibility: String
+        ): UUID {
+            val workId = UUID.randomUUID()
             val input = Data.Builder()
                 .putString(KEY_URI, media.uri.toString())
                 .putString(KEY_CAPTION, caption)
                 .putString(KEY_VISIBILITY, visibility)
                 .putString(KEY_WORK_KEY, workId.toString())
                 .build()
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
-                .build()
-            val request = OneTimeWorkRequestBuilder<PostUploadWorker>()
-                .setId(workId)
-                .setInputData(input)
-                .setConstraints(constraints)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .addTag(TAG)
-                .build()
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(KEY_ACTIVE_WORK_ID, workId.toString()).apply()
-            WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork("post_upload_$workId", ExistingWorkPolicy.KEEP, request)
+            enqueueWork(context, workId, input)
             return workId
         }
 
         fun activeWorkId(context: Context): String? =
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_ACTIVE_WORK_ID, null)
 
         fun clearActiveWork(context: Context, workId: String) {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (prefs.getString(KEY_ACTIVE_WORK_ID, null) == workId) prefs.edit().remove(KEY_ACTIVE_WORK_ID).apply()
+            if (prefs.getString(KEY_ACTIVE_WORK_ID, null) == workId) {
+                prefs.edit().remove(KEY_ACTIVE_WORK_ID).apply()
+            }
         }
 
         fun retry(context: Context, originalInput: Data): UUID {
@@ -201,6 +253,11 @@ class PostUploadWorker(
                 .putString(KEY_VISIBILITY, originalInput.getString(KEY_VISIBILITY) ?: "public")
                 .putString(KEY_WORK_KEY, workId.toString())
                 .build()
+            enqueueWork(context, workId, input)
+            return workId
+        }
+
+        private fun enqueueWork(context: Context, workId: UUID, input: Data) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
@@ -212,11 +269,12 @@ class PostUploadWorker(
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .addTag(TAG)
                 .build()
+
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY_ACTIVE_WORK_ID, workId.toString()).apply()
+
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork("post_upload_$workId", ExistingWorkPolicy.KEEP, request)
-            return workId
         }
     }
 }
