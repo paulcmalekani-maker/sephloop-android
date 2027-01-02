@@ -2,11 +2,17 @@ package com.sephloop.app.upload
 
 import android.content.Context
 import android.net.Uri
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -43,6 +49,9 @@ class PostUploadWorker(
                     .putInt(KEY_PROGRESS, 0)
                     .build()
             )
+            // Keep WorkManager's long-running foreground execution. The app also
+            // observes the same worker progress to show its in-app status banner.
+            setForeground(createForegroundInfo())
 
             val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
                 ?: return@withContext retryOrFail()
@@ -56,6 +65,7 @@ class PostUploadWorker(
                 val status = repository.getUploadStatus(savedVideoId)
                 if (status.status == "published") {
                     prefs.edit().remove(ticketKey).apply()
+                    cancelUploadNotification()
                     setProgress(
                         Data.Builder()
                             .putString(KEY_STAGE, STAGE_COMPLETE)
@@ -80,6 +90,7 @@ class PostUploadWorker(
                     )
                     if (waitForProcessing(repository, savedVideoId)) {
                         prefs.edit().remove(ticketKey).apply()
+                        cancelUploadNotification()
                         setProgress(
                             Data.Builder()
                                 .putString(KEY_STAGE, STAGE_COMPLETE)
@@ -133,6 +144,7 @@ class PostUploadWorker(
                             .putInt(KEY_PROGRESS, percent)
                             .build()
                     )
+                    setForegroundAsync(createForegroundInfo(percent))
                     lastReportedPercent = percent
                 }
             }
@@ -147,6 +159,7 @@ class PostUploadWorker(
 
             if (waitForProcessing(repository, ticket.videoId)) {
                 prefs.edit().remove(ticketKey).apply()
+                cancelUploadNotification()
                 setProgress(
                     Data.Builder()
                         .putString(KEY_STAGE, STAGE_COMPLETE)
@@ -158,6 +171,7 @@ class PostUploadWorker(
                 )
             } else if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
+                cancelUploadNotification()
                 Result.failure()
             } else {
                 Result.retry()
@@ -199,7 +213,37 @@ class PostUploadWorker(
     private fun retryOrFail(): Result =
         if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
 
+    private fun createForegroundInfo(progress: Int = 0): ForegroundInfo {
+        val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("Uploading your post")
+            .setContentText(
+                if (progress > 0) "$progress% uploaded"
+                else "SephLoop will keep uploading in the background."
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, progress, progress <= 0)
+            .build()
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                UPLOAD_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun cancelUploadNotification() {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(UPLOAD_NOTIFICATION_ID)
+    }
+
     companion object {
+        private const val UPLOAD_NOTIFICATION_ID = 7401
         const val TAG = "sephloop_post_upload"
         const val KEY_PROGRESS = "progress"
         const val KEY_STAGE = "stage"
