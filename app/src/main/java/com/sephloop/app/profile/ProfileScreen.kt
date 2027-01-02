@@ -986,7 +986,7 @@ fun ProfileScreen(
     )
 
     selectedGalleryVideo?.let { video ->
-        ProfileGalleryVideoViewer(
+        SharedProfileVideoViewer(
             videos = visibleVideos,
             initialVideo = video,
             currentUserId = userId,
@@ -1304,7 +1304,7 @@ fun ProfileScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileGalleryVideoViewer(
+fun SharedProfileVideoViewer(
     videos: List<Video>,
     initialVideo: Video,
     currentUserId: String?,
