@@ -965,8 +965,7 @@ private fun VideoFeedItem(
                             shape = CircleShape
                         )
                         .padding(2.dp)
-                        .clip(CircleShape)
-                        .background(SephLoopColors.SephDarkSoft)
+                        .background(SephLoopColors.SephDarkSoft, CircleShape)
                         .clickable {
                             onCreatorSelected(Profile(
                                 id = creator.id,
@@ -981,7 +980,7 @@ private fun VideoFeedItem(
                         AsyncImage(
                             model = creator.avatarUrl,
                             contentDescription = "Open creator profile",
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
                         )
                     } else {
