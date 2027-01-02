@@ -250,7 +250,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)
                     ) {
                         gridItems(trendingVideos, key = { it.id }) { video ->
                             Box(
@@ -310,7 +310,10 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 "No creators found.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)
+            ) {
                 items(results, key = { it.id }) { profile ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -524,7 +527,7 @@ fun CreatorProfileScreen(
     Column(
         modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 94.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
