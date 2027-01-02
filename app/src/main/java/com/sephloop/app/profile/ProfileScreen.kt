@@ -134,7 +134,8 @@ fun ProfileScreen(
     onSignOut: () -> Unit,
     onCreatorSelected: (Profile) -> Unit,
     onOpenSettings: () -> Unit,
-    onVideoViewerVisibilityChanged: (Boolean) -> Unit = {}
+    onVideoViewerVisibilityChanged: (Boolean) -> Unit = {},
+    onOpenInbox: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -358,7 +359,7 @@ fun ProfileScreen(
         ) {
             Spacer(Modifier.width(40.dp))
             Text(
-                profile?.username?.let { "@$it" } ?: "Profile",
+                displayName.ifBlank { profile?.username ?: "Profile" },
                 modifier = Modifier.weight(1f),
                 color = ProfileText,
                 style = MaterialTheme.typography.titleMedium,
@@ -366,11 +367,8 @@ fun ProfileScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Outlined.Settings, "Settings and privacy", tint = ProfileText)
-                }
-                IconButton(onClick = { showAnalytics = true }) {
-                    Icon(Icons.Outlined.Analytics, "Creator analytics", tint = ProfileText)
+                IconButton(onClick = onOpenInbox) {
+                    Icon(Icons.Outlined.NotificationsNone, "Notifications", tint = ProfileText)
                 }
                 Box {
                     IconButton(onClick = { optionsOpen = true }) {
@@ -378,6 +376,12 @@ fun ProfileScreen(
                     }
                     DropdownMenu(expanded = optionsOpen, onDismissRequest = { optionsOpen = false },
                         modifier = Modifier.background(ProfileSurface)) {
+                        DropdownMenuItem(text = { Text("Settings and privacy") }, onClick = {
+                            optionsOpen = false; onOpenSettings()
+                        }, leadingIcon = { Icon(Icons.Outlined.Settings, null) })
+                        DropdownMenuItem(text = { Text("Creator analytics") }, onClick = {
+                            optionsOpen = false; showAnalytics = true
+                        }, leadingIcon = { Icon(Icons.Outlined.Analytics, null) })
                         DropdownMenuItem(text = { Text("Share profile") }, onClick = {
                             optionsOpen = false
                             val handle = profile?.username ?: return@DropdownMenuItem
@@ -386,13 +390,10 @@ fun ProfileScreen(
                                 putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
                             }
                             context.startActivity(Intent.createChooser(send, "Share profile"))
-                        })
+                        }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
                         DropdownMenuItem(text = { Text("My QR code") }, onClick = {
                             optionsOpen = false; showQr = true
                         }, leadingIcon = { Icon(Icons.Outlined.QrCode2, null) })
-                        DropdownMenuItem(text = { Text("Creator analytics") }, onClick = {
-                            optionsOpen = false; showAnalytics = true
-                        })
                         DropdownMenuItem(text = { Text("Sign out") }, onClick = {
                             optionsOpen = false; onSignOut()
                         })
@@ -466,13 +467,13 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ProfileStat(analytics.following.toString(), "Following", Modifier.weight(1f)) {
+                        ProfileStat(formatProfileCount(analytics.following.toLong()), "Following", Modifier.weight(1f)) {
                             peopleDialog = "Following"
                         }
-                        ProfileStat(analytics.followers.toString(), "Followers", Modifier.weight(1f)) {
+                        ProfileStat(formatProfileCount(analytics.followers.toLong()), "Followers", Modifier.weight(1f)) {
                             peopleDialog = "Followers"
                         }
-                        ProfileStat(analytics.likes.toString(), "Likes", Modifier.weight(1f))
+                        ProfileStat(formatProfileCount(analytics.likes.toLong()), "Likes", Modifier.weight(1f))
                     }
                     if (bio.isNotBlank()) {
                         Text(
@@ -491,9 +492,11 @@ fun ProfileScreen(
                 ) {
                     Button(
                         onClick = { editOpen = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(7.dp)
-                    ) { Text("Edit profile") }
+                        modifier = Modifier.weight(1f).height(46.dp)
+                            .background(SephLoopColors.SephGradient, RoundedCornerShape(24.dp)),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)
+                    ) { Text("Edit profile", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = {
                             val handle = profile?.username ?: return@OutlinedButton
@@ -503,21 +506,20 @@ fun ProfileScreen(
                             }
                             context.startActivity(Intent.createChooser(send, "Share profile"))
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(7.dp),
-                        border = BorderStroke(1.dp, SephLoopColors.Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileText)
-                    ) {
-                        Icon(Icons.Outlined.Share, null, Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Share profile")
-                    }
+                        modifier = Modifier.size(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SephLoopColors.Divider),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = ProfileSurface, contentColor = ProfileText),
+                        contentPadding = PaddingValues(0.dp)
+                    ) { Icon(Icons.Outlined.Share, "Share profile", Modifier.size(20.dp)) }
                     OutlinedButton(
                         onClick = { showQr = true },
-                        shape = RoundedCornerShape(7.dp),
-                        border = BorderStroke(1.dp, SephLoopColors.Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ProfileText)
-                    ) { Icon(Icons.Outlined.QrCode2, "QR code") }
+                        modifier = Modifier.size(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SephLoopColors.Divider),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = ProfileSurface, contentColor = ProfileText),
+                        contentPadding = PaddingValues(0.dp)
+                    ) { Icon(Icons.Outlined.QrCode2, "QR code", modifier = Modifier.size(20.dp)) }
                 }
 
                 // Story rings and highlight circles.
@@ -1540,7 +1542,7 @@ private fun FeedProfileShareIcon() {
 
 private fun formatProfileCount(value: Long): String = when {
     value >= 1_000_000 -> java.text.DecimalFormat("0.0").format(value / 1_000_000.0) + "M"
-    value >= 10_000 -> java.text.DecimalFormat("0.0").format(value / 1_000.0) + "K"
+    value >= 10_000 -> (value / 1_000).toString() + "K"
     else -> value.toString()
 }
 
