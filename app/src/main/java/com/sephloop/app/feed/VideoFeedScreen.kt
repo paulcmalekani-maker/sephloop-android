@@ -1385,8 +1385,8 @@ private fun VideoFeedItem(
     if (showShareSheet) {
         ModalBottomSheet(
             onDismissRequest = { showShareSheet = false },
-            containerColor = SephLoopColors.OnMedia,
-            contentColor = SephLoopColors.SephDark,
+            containerColor = SephLoopColors.DarkSurface,
+            contentColor = SephLoopColors.SephWhite,
             dragHandle = {
                 androidx.compose.material3.BottomSheetDefaults.DragHandle(
                     color = SephLoopColors.SephGrey,
@@ -1399,7 +1399,7 @@ private fun VideoFeedItem(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SephLoopColors.SephDark)
+                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1414,7 +1414,7 @@ private fun VideoFeedItem(
                             }
                             runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
                         }) {
-                            Icon(Icons.Outlined.Share, "Share", tint = SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Share, "Share", tint = SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
                         }
                         Text("Share", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
