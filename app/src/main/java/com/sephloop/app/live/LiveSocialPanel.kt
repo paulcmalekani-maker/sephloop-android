@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,6 +87,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     val canModerate = isHost || isModerator
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
+    val commentListState = rememberLazyListState()
     val clipboardManager = LocalClipboardManager.current
     var heartPressed by remember(streamId) { mutableStateOf(false) }
     var comments by remember(streamId) { mutableStateOf<List<LiveChatComment>>(emptyList()) }
@@ -191,6 +199,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         } catch (_: Exception) { notice = "Reaction could not be sent." }
     }
 
+    LaunchedEffect(comments.size) { if (comments.isNotEmpty()) commentListState.animateScrollToItem(comments.lastIndex) }
+
     LaunchedEffect(streamId, canModerate) {
         val supabase = SupabaseClientProvider.client
         val channel = supabase.channel("live:$streamId") { isPrivate = true }
@@ -234,6 +244,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     Box(Modifier.fillMaxSize()) {
         if (comments.isNotEmpty()) {
             LazyColumn(
+                state = commentListState,
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f)
                     .padding(start = 12.dp, bottom = 76.dp).heightIn(max = 300.dp),
                 reverseLayout = false,
@@ -290,13 +301,13 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     )
                     if (draft.isNotBlank()) {
                         TextButton(onClick = { scope.launch { sendComment() } }, enabled = !busy) {
-                            Text("➤", color = Color.White, fontSize = 18.sp)
+                            Icon(Icons.Default.Send, contentDescription = "Send comment", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
             TextButton(onClick = { addHeart("♥"); heartPressed = true; scope.launch { sendReaction("❤️"); delay(350); heartPressed = false } }) {
-                Text("♥", color = if (heartPressed) Color(0xFFFF2E88) else Color.White, fontSize = 28.sp)
+                Icon(Icons.Default.Favorite, contentDescription = "Send heart", tint = if (heartPressed) Color(0xFFFF2E88) else Color.White, modifier = Modifier.size(28.dp))
             }
             TextButton(onClick = {
                 scope.launch {
@@ -308,10 +319,10 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                         })
                     }.onFailure { notice = "Gift could not be sent." }
                 }
-            }) { Text("☆", color = Color.White, fontSize = 26.sp) }
+            }) { Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = Color.White, modifier = Modifier.size(26.dp)) }
             TextButton(onClick = {
                 if (canModerate) showManage = true else showMore = true
-            }) { Text("⋯", color = Color.White, fontSize = 25.sp) }
+            }) { Icon(Icons.Default.MoreVert, contentDescription = "LIVE options", tint = Color.White, modifier = Modifier.size(24.dp)) }
         }
         notice?.let { Text(it, color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 58.dp)) }
     }
