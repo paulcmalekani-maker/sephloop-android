@@ -73,7 +73,7 @@ object UploadNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Your post could not be published")
             .setContentText("Check your connection and try again.")
             .setContentIntent(openApp)
