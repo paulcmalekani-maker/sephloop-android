@@ -88,7 +88,7 @@ private data class LiveGuestRequest(val id: String, val guestId: String, val sta
 private data class LiveHeartEvent(val id: Int, val emoji: String)
 
 @Composable
-fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onEndLive: () -> Unit = {}, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
+fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onEndLive: () -> Unit = {}, micEnabled: Boolean = true, cameraEnabled: Boolean = true, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
     val canModerate = isHost || isModerator
     val commentShadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 1.5f), 3f)
     val gateway = remember { EdgeFunctionGateway() }
@@ -350,8 +350,8 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                         if (isHost) {
                             TextButton(onClick = onShare) { Text("Share invite") }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = onToggleMic) { Text("Microphone") }
-                                TextButton(onClick = onToggleCamera) { Text("Camera") }
+                                TextButton(onClick = onToggleMic) { Text(if (micEnabled) "Mute microphone" else "Unmute microphone") }
+                                TextButton(onClick = onToggleCamera) { Text(if (cameraEnabled) "Turn camera off" else "Turn camera on") }
                             }
                             Text("LIVE replay", style = MaterialTheme.typography.titleSmall)
                             LiveReplayControls(streamId = streamId, isHost = true)
