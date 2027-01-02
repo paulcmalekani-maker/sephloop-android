@@ -98,6 +98,7 @@ import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.discover.CreatorProfileScreen
 import com.sephloop.app.discover.DiscoverScreen
+import com.sephloop.app.discover.HashtagHubScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.inbox.InboxScreen
 import com.sephloop.app.live.LiveHubScreen
@@ -422,6 +423,7 @@ private fun HomeShell(
         }
     }
     var selectedCreator by remember { mutableStateOf<Profile?>(null) }
+    var selectedHashtag by remember { mutableStateOf<String?>(null) }
     var selectedCaption by remember { mutableStateOf("") }
     var selectedVisibility by remember { mutableStateOf("public") }
     var selectedPostMedia by remember { mutableStateOf<SelectedPostMedia?>(null) }
@@ -465,7 +467,7 @@ private fun HomeShell(
     }
 
     BackHandler(
-        enabled = authOpen || liveOpen || settingsOpen || selectedCreator != null ||
+        enabled = authOpen || liveOpen || settingsOpen || selectedCreator != null || selectedHashtag != null ||
             destination != AppDestination.HOME || destinationHistory.isNotEmpty()
     ) {
         when {
@@ -480,6 +482,7 @@ private fun HomeShell(
             }
             settingsOpen -> settingsOpen = false
             selectedCreator != null -> selectedCreator = null
+            selectedHashtag != null -> selectedHashtag = null
             destination == AppDestination.CREATE && showPostReview -> showPostReview = false
             destination == AppDestination.CREATE && showCameraStudio -> showCameraStudio = false
             else -> navigateBack()
@@ -520,6 +523,11 @@ private fun HomeShell(
             onBack = { settingsOpen = false },
             onSignOut = requestSignOut
         )
+        return
+    }
+
+    selectedHashtag?.let { tag ->
+        HashtagHubScreen(initialTag = tag, onBack = { selectedHashtag = null })
         return
     }
 
@@ -746,7 +754,7 @@ private fun HomeShell(
                 onOpenDiscover = { navigateTo(AppDestination.DISCOVER) },
                 onOpenLive = { liveOpen = true }
             )
-            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true })
+            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true }, onOpenHashtags = { selectedHashtag = null; navigateTo(AppDestination.DISCOVER); selectedHashtag = it })
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> if (isAuthenticated) {
                 InboxScreen(
