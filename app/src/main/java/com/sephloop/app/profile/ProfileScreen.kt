@@ -1357,6 +1357,7 @@ fun SharedProfileVideoViewer(
     var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
     var notice by remember(video.id) { mutableStateOf<String?>(null) }
     var showVideoOptions by remember(video.id) { mutableStateOf(false) }
+    var captionExpanded by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
     var playbackRetryKey by remember(video.id) { mutableStateOf(0) }
 
@@ -1790,13 +1791,45 @@ fun SharedProfileVideoViewer(
                     ),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text("@${video.creator?.username ?: currentProfile?.username.orEmpty()}",
-                    color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.clickable {
+                        video.creator?.let { creator ->
+                            onCreatorSelected(
+                                Profile(
+                                    id = creator.id,
+                                    username = creator.username,
+                                    displayName = creator.displayName,
+                                    avatarUrl = creator.avatarUrl,
+                                    isVerified = creator.isVerified
+                                )
+                            )
+                        }
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "@${video.creator?.username ?: currentProfile?.username.orEmpty()}",
+                        color = SephLoopColors.OnMedia,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (video.creator?.isVerified == true) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = "Verified creator",
+                            tint = SephLoopColors.OnMedia,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 video.caption?.takeIf { it.isNotBlank() }?.let { caption ->
-                    val annotatedCaption = remember(video.id, caption) {
+                    val visibleCaption = if (!captionExpanded && caption.length > 120) {
+                        caption.take(117).trimEnd() + "… more"
+                    } else caption
+                    val annotatedCaption = remember(video.id, visibleCaption) {
                         androidx.compose.ui.text.buildAnnotatedString {
-                            append(caption)
-                            Regex("#[A-Za-z0-9_]{1,30}").findAll(caption).forEach { match ->
+                            append(visibleCaption)
+                            Regex("#[A-Za-z0-9_]{1,30}").findAll(visibleCaption).forEach { match ->
                                 addStringAnnotation(
                                     tag = "hashtag",
                                     annotation = match.value.removePrefix("#"),
@@ -1817,11 +1850,13 @@ fun SharedProfileVideoViewer(
                     androidx.compose.foundation.text.ClickableText(
                         text = annotatedCaption,
                         style = MaterialTheme.typography.bodyMedium.copy(color = SephLoopColors.OnMedia),
-                        maxLines = 3,
+                        maxLines = if (captionExpanded) Int.MAX_VALUE else 3,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         onClick = { offset ->
-                            annotatedCaption.getStringAnnotations("hashtag", offset, offset)
-                                .firstOrNull()?.let { onOpenHashtag(it.item) }
+                            val hashtag = annotatedCaption.getStringAnnotations("hashtag", offset, offset)
+                                .firstOrNull()
+                            if (hashtag != null) onOpenHashtag(hashtag.item)
+                            else if (caption.length > 120) captionExpanded = !captionExpanded
                         }
                     )
                 }
@@ -1837,7 +1872,9 @@ fun SharedProfileVideoViewer(
                         Text(
                             "Original sound · ${video.creator?.username ?: "SephLoop"}",
                             color = SephLoopColors.OnMedia,
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                 }
