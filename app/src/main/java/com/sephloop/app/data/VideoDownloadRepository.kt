@@ -16,12 +16,12 @@ class VideoDownloadRepository {
         if (response["status"]?.jsonPrimitive?.contentOrNull == "failed") {
             val message = response["message"]?.jsonPrimitive?.contentOrNull
             throw IllegalStateException(
-                message ?: "The original media download is unavailable. Please try again later."
+                message ?: "The branded download is unavailable. Please try again later."
             )
         }
         if (response["ready"]?.jsonPrimitive?.contentOrNull == "false") return null
         return response["download_url"]?.jsonPrimitive?.contentOrNull
             ?.takeIf { it.startsWith("https://") }
-            ?: throw IllegalStateException("The original media download link is unavailable.")
+            ?: throw IllegalStateException("The branded download link is unavailable.")
     }
 }
