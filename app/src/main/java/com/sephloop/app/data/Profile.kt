@@ -14,5 +14,6 @@ data class Profile(
     @SerialName("profile_link") val profileLink: String? = null,
     @SerialName("country_code") val countryCode: String = "ZM",
     @SerialName("preferred_language") val preferredLanguage: String = "en",
-    @SerialName("is_private") val isPrivate: Boolean = false
+    @SerialName("is_private") val isPrivate: Boolean = false,
+    @SerialName("is_verified") val isVerified: Boolean = false
 )
