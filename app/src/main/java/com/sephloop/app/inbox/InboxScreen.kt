@@ -81,6 +81,7 @@ fun InboxScreen(
     val scope = rememberCoroutineScope()
     val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember { mutableStateOf<String?>(null) }
+    var myProfile by remember { mutableStateOf<Profile?>(null) }
     var conversations by remember { mutableStateOf<List<DmConversation>>(emptyList()) }
     LaunchedEffect(conversations) { onUnreadCountChanged(conversations.sumOf { it.unreadCount }) }
     var stories by remember { mutableStateOf<List<InboxStory>>(emptyList()) }
@@ -156,6 +157,7 @@ fun InboxScreen(
 
     LaunchedEffect(networkOnline) {
         currentUserId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
+        myProfile = currentUserId?.let { id -> runCatching { ProfileRepository().getProfile(id) }.getOrNull() }
         moderatorAccess = runCatching { repository.canModerate() }.getOrDefault(false)
         reload()
     }
@@ -422,273 +424,168 @@ fun InboxScreen(
                             busy = false
                         }
                     }
+                  MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
+        var inboxFilter by remember { mutableStateOf("Main") }
+        var menuExpanded by remember { mutableStateOf(false) }
+        val requests = conversations.filter { it.status == "pending" && it.requestedBy != currentUserId }
+        val chats = conversations.filter { it.status == "accepted" || (it.status == "pending" && it.requestedBy == currentUserId) }
+            .filter { search.isBlank() || it.otherProfile.username.contains(search, true) || (it.otherProfile.displayName ?: "").contains(search, true) }
+            .sortedWith(compareByDescending<DmConversation> { it.pinned }.thenByDescending { it.latestAt ?: "" })
+        val follows = notifications.filter { it.kind == "follow" }
+        val activity = notifications.filter { it.kind != "follow" }
+        val unreadFollows = follows.count { it.readAt == null }
+        val unreadActivity = activity.count { it.readAt == null } + liveNotifications.count { it.readAt == null }
+        val recentPeople = conversations.map { it.otherProfile }.distinctBy { it.id }
+        val storyPeople = stories.distinctBy { it.userId }.map { it.creator }
+        val people = storyPeople.ifEmpty { recentPeople }.filterNot { it.id == currentUserId }
+        val shownChats = when (inboxFilter) {
+            "Requests" -> requests
+            "Unread" -> chats.filter { it.unreadCount > 0 }
+            else -> chats
+        }
+        Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)) {
+            Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                IconButton(onClick = { showNewMessage = true }, modifier = Modifier.align(Alignment.CenterStart).size(40.dp)) {
+                    Icon(Icons.Outlined.PersonAddAlt1, "Find people or start a message", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
+                }
+                Text("Inbox", style = MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.sp(17)), fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showSearch = !showSearch; search = "" }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Search, "Search inbox", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.MoreVert, "Inbox menu", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            DropdownMenuItem(text = { Text("New message") }, onClick = { menuExpanded = false; showNewMessage = true })
+                            if (notifications.any { it.readAt == null } || liveNotifications.any { it.readAt == null }) {
+                                DropdownMenuItem(text = { Text("Mark all activity read") }, onClick = {
+                                    menuExpanded = false
+                                    scope.launch {
+                                        runCatching { notificationRepository.markAllRead(); liveNotificationRepository.markAllRead() }
+                                            .onSuccess {
+                                                val now = Instant.now().toString()
+                                                notifications = notifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
+                                                liveNotifications = liveNotifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
+                                                currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
+                                            }.onFailure { error = it.message ?: "Could not mark activity read." }
+                                    }
+                                })
+                            }
+                            if (moderatorAccess) DropdownMenuItem(text = { Text("Moderation") }, onClick = {
+                                menuExpanded = false; section = "Moderation"
+                                scope.launch { runCatching { moderationReports = repository.moderationReports() }.onFailure { error = it.message } }
+                            })
+                        }
+                    }
                 }
             }
-            if (busy) CircularProgressIndicator()
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        }
-        return
-    }
-
-    MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
-    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush).padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = SephLoopColors.SephWhite) }
-                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = SephLoopColors.SephWhite) }
-                IconButton(onClick = { showNewMessage = true }) { Icon(Icons.Outlined.Add, "New message", tint = InboxAccent) }
-            }
-        }
-        if (showSearch) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = SephLoopColors.SephWhite,
-                    unfocusedTextColor = SephLoopColors.SephWhite,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = SephLoopColors.DarkSurface,
-                    unfocusedContainerColor = SephLoopColors.DarkSurface
-                ),
-                label = { Text("Search conversations") }
-            )
-        }
-        if (stories.isNotEmpty()) {
-            Text("Stories", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(stories.distinctBy { it.userId }, key = { it.userId }) { story ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(66.dp).clickable { storySelected = story }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Surface(
-                                modifier = Modifier.size(58.dp),
-                                shape = CircleShape,
-                                color = Color.Transparent,
-                                border = androidx.compose.foundation.BorderStroke(2.dp, InboxAccent)
-                            ) {
-                                Box(Modifier.padding(3.dp)) {
-                                    Avatar(story.creator.avatarUrl, story.creator.username, 52)
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 94.dp)) {
+                if (showSearch) item(key = "search") {
+                    OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        singleLine = true, placeholder = { Text("Search messages and people") })
+                }
+                item(key = "stories") {
+                    LazyRow(Modifier.fillMaxWidth().padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        item(key = "my-profile") {
+                            Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Avatar(myProfile?.avatarUrl, myProfile?.username ?: "You", 64)
+                                Text("You", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                        items(people, key = { "person-" + it.id }) { person ->
+                            val story = stories.firstOrNull { it.userId == person.id }
+                            Column(Modifier.width(72.dp).clickable { if (story != null) storySelected = story else onCreatorSelected(person) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(64.dp).background(SephLoopColors.SephGradient, CircleShape).padding(2.5.dp).background(SephLoopColors.Black, CircleShape).padding(1.dp)) {
+                                    Avatar(person.avatarUrl, person.username, 56)
+                                }
+                                Text(person.displayName?.takeIf { it.isNotBlank() } ?: person.username, color = SephLoopColors.SephWhite,
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                    }
+                }
+                item(key = "filters") {
+                    LazyRow(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        items(listOf("Main", "Requests", "Unread"), key = { it }) { filter ->
+                            val chosen = inboxFilter == filter
+                            Surface(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).clickable { inboxFilter = filter },
+                                shape = RoundedCornerShape(17.dp), color = if (chosen) SephLoopColors.SephPurple.copy(alpha = 0.14f) else InboxCard,
+                                border = if (chosen) null else androidx.compose.foundation.BorderStroke(0.5.dp, SephLoopColors.Divider)) {
+                                Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                                    Text(filter, fontSize = androidx.compose.ui.unit.sp(14), color = if (chosen) SephLoopColors.SephPurple else InboxMuted,
+                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium)
                                 }
                             }
                         }
-                        Text(story.creator.username, maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                            color = SephLoopColors.SephDark)
                     }
                 }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            (listOf("Messages", "Activity") + if (moderatorAccess) listOf("Moderation") else emptyList()).forEach { item ->
-                Column(Modifier.clickable { section = item }.padding(vertical = 10.dp)) {
-                    Text(item, color = if (section == item) SephLoopColors.SephDark else InboxMuted,
-                        fontWeight = if (section == item) FontWeight.Bold else FontWeight.Normal)
-                    if (section == item) Spacer(Modifier.padding(top = 5.dp).fillMaxWidth(0.6f).height(2.dp).background(InboxAccent))
-                }
-            }
-        }
-        error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { scope.launch { reload() } }) { Text("Try again") }
-        }
-        if (loading) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        } else if (section == "Messages") {
-            val requests = conversations.filter { it.status == "pending" && it.requestedBy != currentUserId }
-            val chats = conversations.filter { it.status == "accepted" || (it.status == "pending" && it.requestedBy == currentUserId) }
-                .filter { search.isBlank() || it.otherProfile.username.contains(search, true) ||
-                    (it.otherProfile.displayName ?: "").contains(search, true) }
-                .sortedWith(compareByDescending<DmConversation> { it.pinned }.thenByDescending { it.latestAt ?: "" })
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)) {
-                if (requests.isNotEmpty()) {
-                    item {
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(InboxCard).padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = InboxAccent, modifier = Modifier.size(24.dp))
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text("Message requests", fontWeight = FontWeight.SemiBold)
-                                Text("${requests.size} waiting for your response", color = InboxMuted, style = MaterialTheme.typography.bodySmall)
+                if (loading) item(key = "loading") {
+                    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (section == "Moderation" && moderatorAccess) {
+                    items(moderationReports, key = { "report-" + it.id }) { report ->
+                        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = InboxCard)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("Direct-message report · " + report.status.uppercase(), fontWeight = FontWeight.SemiBold)
+                                Text(report.reason, color = SephLoopColors.SephWhite)
+                                Text("Reported account: " + report.reportedUserId, color = InboxMuted, style = MaterialTheme.typography.labelSmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "reviewing") }.onSuccess { moderationReports = repository.moderationReports() } } }) { Text("Review") }
+                                    TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "resolved") }.onSuccess { moderationReports = repository.moderationReports() } } }) { Text("Resolve") }
+                                    TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "dismissed") }.onSuccess { moderationReports = repository.moderationReports() } } }) { Text("Dismiss") }
+                                }
                             }
                         }
                     }
-                    items(requests, key = { "request-" + it.id }) { request ->
-                        ConversationRow(
-                            conversation = request,
-                            currentUserId = currentUserId ?: "",
-                            onClick = { scope.launch { openConversation(request) } }
-                        )
-                    }
-                }
-                items(chats, key = { it.id }) { conversation ->
-                    ConversationRow(
-                        conversation = conversation,
-                        currentUserId = currentUserId ?: "",
-                        onClick = { scope.launch { openConversation(conversation) } }
-                    )
-                }
-                if (chats.isEmpty() && requests.isEmpty()) {
-                    item {
-                        EmptyInbox(
-                            title = "Your messages will appear here",
-                            subtitle = "Start a conversation with a creator you follow or send a message request."
-                        )
-                    }
-                }
-            }
-        } else if (section == "Moderation" && moderatorAccess) {
-            LaunchedEffect(section) {
-                runCatching { repository.moderationReports() }.onSuccess { moderationReports = it }
-                    .onFailure { error = it.message ?: "Could not load moderation queue." }
-            }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)) {
-                items(moderationReports, key = { it.id }) { report ->
-                    Card(colors = CardDefaults.cardColors(containerColor = InboxCard)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("Direct-message report · " + report.status.uppercase(), fontWeight = FontWeight.SemiBold)
-                            Text(report.reason, color = SephLoopColors.SephDark)
-                            Text("Reported account: " + report.reportedUserId, color = InboxMuted, style = MaterialTheme.typography.labelSmall)
-                            Text(report.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "reviewing") }.onSuccess { moderationReports = repository.moderationReports() }.onFailure { error = it.message } } }) { Text("Review") }
-                                TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "resolved") }.onSuccess { moderationReports = repository.moderationReports() }.onFailure { error = it.message } } }) { Text("Resolve") }
-                                TextButton(onClick = { scope.launch { runCatching { repository.decideReport(report.id, "dismissed") }.onSuccess { moderationReports = repository.moderationReports() }.onFailure { error = it.message } } }) { Text("Dismiss") }
-                            }
-                        }
-                    }
-                }
-                if (moderationReports.isEmpty()) item { EmptyInbox("No reports", "There are no direct-message reports to review.") }
-            }
-        } else {
-            val filtered = if (activityFilter == "LIVE") emptyList() else notifications.filter { notification ->
-                when (activityFilter) {
-                    "Likes" -> notification.kind == "like"
-                    "Comments" -> notification.kind == "comment" || notification.kind == "reply"
-                    "Followers" -> notification.kind == "follow"
-                    "Replies" -> notification.kind == "reply"
-                    else -> true
-                }
-            }
-            val filteredLive = if (activityFilter == "All" || activityFilter == "LIVE") liveNotifications else emptyList()
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(listOf("All", "Likes", "Comments", "Followers", "Replies", "LIVE")) { filter ->
-                    FilterChip(
-                        selected = activityFilter == filter,
-                        onClick = { activityFilter = filter },
-                        label = { Text(filter, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
-                    enabled = notifications.any { it.readAt == null } || liveNotifications.any { it.readAt == null },
-                    onClick = {
-                        scope.launch {
-                            runCatching {
-                                notificationRepository.markAllRead()
-                                liveNotificationRepository.markAllRead()
-                            }
-                                .onSuccess {
-                                    val now = Instant.now().toString()
-                                    notifications = notifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
+                } else if (section == "Activity") {
+                    items(activity.filter { activityFilter == "All" || (activityFilter == "Followers" && it.kind == "follow") || (activityFilter == "Likes" && it.kind == "like") || (activityFilter == "Comments" && it.kind in listOf("comment", "reply")) }, key = { "activity-" + it.id }) { item ->
+                        val actor = item.actorDisplayName?.takeIf { it.isNotBlank() } ?: item.actorUsername?.let { "@$it" } ?: "Someone"
+                        val action = when (item.kind) { "follow" -> "started following you"; "like" -> "liked your video"; "reply" -> "replied to your comment"; else -> "commented on your video" }
+                        InboxSummaryRow(actor, action, if (item.kind == "follow") Icons.Outlined.PersonAddAlt1 else if (item.kind == "like") Icons.Outlined.Favorite else Icons.Outlined.ChatBubbleOutline,
+                            SephLoopColors.SephPink, if (item.readAt == null) 1 else 0, item.createdAt.replace("T", " ").take(16), onClick = {
+                                scope.launch { runCatching { notificationRepository.markRead(item.id) }.onSuccess {
+                                    notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n }
                                     currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
-                                    liveNotifications = liveNotifications.map { if (it.readAt == null) it.copy(readAt = now) else it }
-                                }
-                                .onFailure { error = it.message ?: "Could not mark activity read." }
-                        }
+                                } }
+                            })
                     }
-                ) { Text("Mark all read") }
+                    if (activity.isEmpty() && liveNotifications.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies and new followers will show here.") }
+                } else {
+                    if (inboxFilter == "Main" && follows.isNotEmpty()) item(key = "followers-row") {
+                        val newest = follows.first()
+                        InboxSummaryRow("New Followers",
+                            (newest.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest.actorUsername?.let { "@$it" } ?: "Someone") + " started following you.",
+                            Icons.Outlined.PersonAddAlt1, Color(0xFF2E9BFF), unreadFollows, newest.createdAt.replace("T", " ").take(16),
+                            onClick = { section = "Activity"; activityFilter = "Followers" })
+                    }
+                    if (inboxFilter == "Main" && (activity.isNotEmpty() || liveNotifications.isNotEmpty())) item(key = "activity-row") {
+                        val newest = activity.firstOrNull()
+                        val actor = newest?.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest?.actorUsername?.let { "@$it" } ?: "Someone"
+                        val action = when (newest?.kind) { "like" -> "liked your video"; "reply" -> "replied to your comment"; "comment" -> "commented on your video"; else -> if (liveNotifications.isNotEmpty()) "sent you a LIVE update" else "interacted with your content" }
+                        InboxSummaryRow("Activity", "$actor $action", Icons.Outlined.NotificationsOff, Color(0xFFFF2E88), unreadActivity,
+                            newest?.createdAt?.replace("T", " ")?.take(16).orEmpty(), onClick = { section = "Activity"; activityFilter = "All" })
+                    }
+                    if (inboxFilter == "Main" && requests.isNotEmpty()) item(key = "requests-row") {
+                        InboxSummaryRow("Message requests", requests.size.toString() + " waiting for your response", Icons.Outlined.MailOutline,
+                            SephLoopColors.SephPurple, requests.size, "", onClick = { inboxFilter = "Requests" })
+                    }
+                    if (shownChats.isEmpty() && (inboxFilter != "Main" || (chats.isEmpty() && requests.isEmpty()))) item(key = "empty") {
+                        EmptyInbox(if (inboxFilter == "Unread") "No unread messages" else if (inboxFilter == "Requests") "No message requests" else "Your messages will appear here",
+                            if (inboxFilter == "Main") "Start a conversation with a creator you follow or send a message request." else "There is nothing here right now.")
+                    }
+                    items(shownChats, key = { "chat-" + it.id }) { conversation ->
+                        ConversationRow(conversation, currentUserId ?: "", onClick = { scope.launch { openConversation(conversation) } })
+                    }
+                    error?.let { message -> item(key = "error") { Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
+                }
             }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)) {
-                items(filteredLive, key = { "live-" + it.id }) { item ->
-                    val action = when (item.kind) {
-                        "creator_live" -> "started a LIVE stream"
-                        "guest_request" -> "requested to join your LIVE"
-                        "guest_approved" -> "approved your guest request"
-                        "guest_rejected" -> "declined your guest request"
-                        "guest_removed" -> "removed you from the LIVE stage"
-                        "moderator_added" -> "made you a LIVE moderator"
-                        else -> "sent you a LIVE notification"
-                    }
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenLive(item.streamId) },
-                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) SephLoopColors.SephDarkSoft else InboxCard),
-                        shape = RoundedCornerShape(15.dp)
-                    ) {
-                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("LIVE", color = InboxAccent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text(action, fontWeight = if (item.readAt == null) FontWeight.SemiBold else FontWeight.Normal)
-                                Text(item.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (item.readAt == null) TextButton(onClick = {
-                                scope.launch {
-                                    runCatching { liveNotificationRepository.markRead(item.id) }
-                                        .onSuccess {
-                                            liveNotifications = liveNotifications.map { n ->
-                                                if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n
-                                            }
-                                        }
-                                        .onFailure { error = it.message ?: "Could not mark LIVE notification read." }
-                                }
-                            }) { Text("Read") }
-                        }
-                    }
-                }
-                items(filtered, key = { "social-" + it.id }) { item ->
-                    val actor = item.actorDisplayName?.takeIf { it.isNotBlank() }
-                        ?: item.actorUsername?.let { "@$it" } ?: "Someone"
-                    val action = when (item.kind) {
-                        "follow" -> "started following you"
-                        "like" -> "liked your video"
-                        "reply" -> "replied to your comment"
-                        else -> "commented on your video"
-                    }
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) SephLoopColors.SephDarkSoft else InboxCard),
-                        shape = RoundedCornerShape(15.dp)
-                    ) {
-                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                when (item.kind) {
-                                    "follow" -> Icons.Outlined.PersonAddAlt1
-                                    "like" -> Icons.Outlined.Favorite
-                                    else -> Icons.Outlined.ChatBubbleOutline
-                                },
-                                contentDescription = item.kind,
-                                tint = InboxAccent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text("$actor $action", fontWeight = if (item.readAt == null) FontWeight.SemiBold else FontWeight.Normal)
-                                Text(item.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (item.readAt == null) TextButton(onClick = {
-                                scope.launch {
-                                    runCatching { notificationRepository.markRead(item.id) }
-                                        .onSuccess {
-                                            notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = Instant.now().toString()) else n }
-                                            currentUserId?.let { OfflineCache.saveNotifications(it, notifications) }
-                                        }
-                                        .onFailure { error = it.message ?: "Could not mark read." }
-                                }
-                            }) { Text("Read") }
-                        }
-                    }
-                }
-                if (filtered.isEmpty() && filteredLive.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies, new followers and LIVE activity will show here.") }
+        }
+    }
+ filteredLive.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies, new followers and LIVE activity will show here.") }
             }
         }
     }
@@ -1050,6 +947,34 @@ private fun DirectChatScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InboxSummaryRow(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconColor: Color,
+    unread: Int,
+    time: String,
+    onClick: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().height(72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Surface(Modifier.size(52.dp), shape = CircleShape, color = iconColor) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+            Text(title, color = SephLoopColors.SephWhite, fontSize = androidx.compose.ui.unit.sp(15), fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(subtitle, color = InboxMuted, fontSize = androidx.compose.ui.unit.sp(13), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (unread > 0) Surface(color = Color(0xFFFF2E55), shape = RoundedCornerShape(10.dp), modifier = Modifier.height(20.dp).defaultMinSize(minWidth = 20.dp)) {
+            Box(Modifier.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                Text(unread.toString(), color = Color.White, fontSize = androidx.compose.ui.unit.sp(11), fontWeight = FontWeight.Bold)
+            }
+        } else if (time.isNotBlank()) Text(time, color = InboxMuted, fontSize = androidx.compose.ui.unit.sp(12), maxLines = 1)
     }
 }
 
