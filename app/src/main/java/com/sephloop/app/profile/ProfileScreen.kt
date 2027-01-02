@@ -13,6 +13,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -82,8 +83,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -1368,11 +1367,8 @@ private fun ProfileGalleryVideoViewer(
         if (playing) player?.play() else player?.pause()
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
+    BackHandler(onBack = onDismiss)
+    Box(
             Modifier.fillMaxSize().background(SephLoopColors.SephDark)
                 .pointerInput(videos, video.id) {
                     var verticalDistance = 0f
@@ -1612,7 +1608,6 @@ private fun ProfileGalleryVideoViewer(
                 Spacer(Modifier.height(18.dp))
             }
         }
-    }
 
     if (showComments) {
         CommentSectionSheet(
