@@ -67,7 +67,11 @@ private val InboxAccent get() = SephLoopColors.Primary
 private val InboxMuted get() = SephLoopColors.SephGrey
 
 @Composable
-fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) -> Unit = {}) {
+fun InboxScreen(
+    onCreatorSelected: (Profile) -> Unit = {},
+    onOpenLive: (String) -> Unit = {},
+    onUnreadCountChanged: (Int) -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember { DirectMessageRepository() }
     val notificationRepository = remember { NotificationRepository() }
@@ -76,6 +80,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
     val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember { mutableStateOf<String?>(null) }
     var conversations by remember { mutableStateOf<List<DmConversation>>(emptyList()) }
+    LaunchedEffect(conversations) { onUnreadCountChanged(conversations.sumOf { it.unreadCount }) }
     var stories by remember { mutableStateOf<List<InboxStory>>(emptyList()) }
     var notifications by remember { mutableStateOf<List<SocialNotification>>(emptyList()) }
     var liveNotifications by remember { mutableStateOf<List<LiveActivityNotification>>(emptyList()) }
