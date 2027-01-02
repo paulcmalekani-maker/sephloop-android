@@ -545,17 +545,14 @@ private fun LiveRoomScreen(
                 Text("×", color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(shadow = mediaShadow))
             }
         }
-        if (connected) {
-            LiveSocialPanel(
-                streamId = connection.stream.id,
-                isHost = isHost,
-                isModerator = isModerator,
-                canRequestGuest = connection.role == "viewer",
-                onToggleMic = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } },
-                onToggleCamera = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }
-            )
-
-        }
+        LiveSocialPanel(
+            streamId = connection.stream.id,
+            isHost = isHost,
+            isModerator = isModerator,
+            canRequestGuest = connection.role == "viewer",
+            onToggleMic = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } },
+            onToggleCamera = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }
+        )
     }
     if (showEndConfirm) {
         AlertDialog(
