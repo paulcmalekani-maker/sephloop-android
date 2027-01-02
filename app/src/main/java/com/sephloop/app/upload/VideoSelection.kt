@@ -79,7 +79,7 @@ fun VideoSelectionScreen(
             .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("CREATE", color = Color(0xFFB65CFF),
+        Text("CREATE", color = SephLoopColors.SephPurple,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Text("Make something worth sharing", style = MaterialTheme.typography.headlineMedium,
