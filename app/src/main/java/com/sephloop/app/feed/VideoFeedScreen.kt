@@ -934,48 +934,34 @@ private fun VideoFeedItem(
     var showPausedIndicator by remember(video.id) { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
         if (player != null) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize().pointerInput(player) {
-                    detectTapGestures(
-                        onTap = {
-                            if (player.isPlaying) {
-                                player.pause()
-                                discPlaying = false
-                                showPausedIndicator = true
-                            } else {
-                                player.play()
-                                discPlaying = true
-                                showPausedIndicator = false
-                            }
-                        },
-                        onDoubleTap = {
-                            val userId = currentUserId
-                            if (userId == null) {
-                                onRequireSignIn()
-                            } else if (!liked) {
-                                likePopped = true
-                                scope.launch {
-                                    runCatching {
-                                        liked = repository.toggleLike(video.id, userId)
-                                        likeCount = (likeCount + 1).coerceAtLeast(0)
-                                    }
-                                }
-                            }
-                        }
-                    )
-                },
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        this.player = player
+            com.sephloop.app.video.SharedVideoSurface(
+                player = player,
+                modifier = Modifier.fillMaxSize(),
+                onTap = {
+                    if (player.isPlaying) {
+                        player.pause()
+                        discPlaying = false
+                        showPausedIndicator = true
+                    } else {
+                        player.play()
+                        discPlaying = true
+                        showPausedIndicator = false
                     }
                 },
-                update = { it.player = player }
+                onDoubleTap = {
+                    val userId = currentUserId
+                    if (userId == null) {
+                        onRequireSignIn()
+                    } else if (!liked) {
+                        likePopped = true
+                        scope.launch {
+                            runCatching {
+                                liked = repository.toggleLike(video.id, userId)
+                                likeCount = (likeCount + 1).coerceAtLeast(0)
+                            }
+                        }
+                    }
+                }
             )
         } else if (thumbnailUrl != null) {
             AsyncImage(
