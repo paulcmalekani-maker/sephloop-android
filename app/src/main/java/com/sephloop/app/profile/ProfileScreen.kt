@@ -1328,7 +1328,8 @@ fun SharedProfileVideoViewer(
     onAddToPlaylist: ((Video) -> Unit)?,
     onCreatorSelected: (Profile) -> Unit = {},
     onOpenHashtag: (String) -> Unit = {},
-    onUseSound: (String) -> Unit = {}
+    onUseSound: (String) -> Unit = {},
+    commentingProfile: Profile? = currentProfile
 ) {
     val context = LocalContext.current
     val settingsPrefs = remember(context) {
@@ -2102,7 +2103,7 @@ fun SharedProfileVideoViewer(
             video = video,
             commentCount = commentCount,
             currentUserId = currentUserId,
-            currentProfile = currentProfile,
+            currentProfile = commentingProfile,
             onDismiss = { showComments = false },
             onRequireSignIn = { notice = "Sign in to comment." },
             onCountChanged = { delta -> commentCount = (commentCount + delta).coerceAtLeast(0) }
