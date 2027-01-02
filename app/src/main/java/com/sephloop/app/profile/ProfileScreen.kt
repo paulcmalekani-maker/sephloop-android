@@ -142,7 +142,9 @@ fun ProfileScreen(
     onOpenSettings: () -> Unit,
     onVideoViewerVisibilityChanged: (Boolean) -> Unit = {},
     onOpenInbox: () -> Unit = {},
-    unreadCount: Int = 0
+    unreadCount: Int = 0,
+    onOpenHashtag: (String) -> Unit = {},
+    onUseSound: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1000,7 +1002,10 @@ fun ProfileScreen(
             onAddToPlaylist = { selected ->
                 selectedGalleryVideo = null
                 videoToAddToPlaylist = selected
-            }
+            },
+            onCreatorSelected = onCreatorSelected,
+            onOpenHashtag = onOpenHashtag,
+            onUseSound = onUseSound
         )
     }
 
@@ -1312,7 +1317,10 @@ fun SharedProfileVideoViewer(
     currentProfile: Profile?,
     onDismiss: () -> Unit,
     onDeleteVideo: ((Video) -> Unit)?,
-    onAddToPlaylist: ((Video) -> Unit)?
+    onAddToPlaylist: ((Video) -> Unit)?,
+    onCreatorSelected: (Profile) -> Unit = {},
+    onOpenHashtag: (String) -> Unit = {},
+    onUseSound: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var video by remember { mutableStateOf(initialVideo) }
@@ -1563,7 +1571,18 @@ fun SharedProfileVideoViewer(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             modifier = Modifier.size(42.dp).clip(CircleShape)
-                                .background(SephLoopColors.SephDarkSoft),
+                                .background(SephLoopColors.SephDarkSoft)
+                                .clickable {
+                                    onCreatorSelected(
+                                        Profile(
+                                            id = creator.id,
+                                            username = creator.username,
+                                            displayName = creator.displayName,
+                                            avatarUrl = creator.avatarUrl,
+                                            isVerified = creator.isVerified
+                                        )
+                                    )
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             if (!creator.avatarUrl.isNullOrBlank()) {
@@ -1773,13 +1792,53 @@ fun SharedProfileVideoViewer(
             ) {
                 Text("@${video.creator?.username ?: currentProfile?.username.orEmpty()}",
                     color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
-                video.caption?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = SephLoopColors.OnMedia, maxLines = 3)
+                video.caption?.takeIf { it.isNotBlank() }?.let { caption ->
+                    val annotatedCaption = remember(video.id, caption) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(caption)
+                            Regex("#[A-Za-z0-9_]{1,30}").findAll(caption).forEach { match ->
+                                addStringAnnotation(
+                                    tag = "hashtag",
+                                    annotation = match.value.removePrefix("#"),
+                                    start = match.range.first,
+                                    end = match.range.last + 1
+                                )
+                                addStyle(
+                                    androidx.compose.ui.text.SpanStyle(
+                                        color = SephLoopColors.SephPink,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    match.range.first,
+                                    match.range.last + 1
+                                )
+                            }
+                        }
+                    }
+                    androidx.compose.foundation.text.ClickableText(
+                        text = annotatedCaption,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = SephLoopColors.OnMedia),
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        onClick = { offset ->
+                            annotatedCaption.getStringAnnotations("hashtag", offset, offset)
+                                .firstOrNull()?.let { onOpenHashtag(it.item) }
+                        }
+                    )
                 }
                 if (video.mediaType == "video") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.clickable(enabled = !video.soundId.isNullOrBlank()) {
+                            video.soundId?.let(onUseSound)
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         Icon(Icons.Outlined.MusicNote, null, tint = SephLoopColors.OnMedia, modifier = Modifier.size(14.dp))
-                        Text("Original sound · SephLoop", color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "Original sound · ${video.creator?.username ?: "SephLoop"}",
+                            color = SephLoopColors.OnMedia,
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
                 notice?.let { Text(it, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall) }
