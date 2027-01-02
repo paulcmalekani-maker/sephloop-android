@@ -2,6 +2,7 @@ package com.sephloop.app.inbox
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.contentType
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -1192,6 +1193,8 @@ private fun InboxSummaryRow(
             Box(Modifier.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                 Text(unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+        } else if (unreadDot) {
+            Box(Modifier.size(8.dp).background(Color(0xFFFF2E55), CircleShape))
         } else if (time.isNotBlank()) Text(time, color = InboxMuted, fontSize = 12.sp, maxLines = 1)
     }
 }
