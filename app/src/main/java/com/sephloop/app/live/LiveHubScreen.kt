@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -475,7 +479,7 @@ private fun LiveRoomScreen(
                 }
             }
         } catch (e: Exception) {
-            status = e.message ?: "Unable to connect to LIVE."
+            status = "Could not connect to LIVE."
         }
     }
 
@@ -495,53 +499,94 @@ private fun LiveRoomScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(connection.stream.title, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.titleLarge)
-                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = SephLoopColors.SephGrey)
+    var showEndConfirm by remember(connection.token) { mutableStateOf(false) }
+    var showTools by remember(connection.token) { mutableStateOf(false) }
+    val mediaShadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 4f)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            factory = { viewContext ->
+                SurfaceViewRenderer(viewContext).also { view ->
+                    room.initVideoRenderer(view)
+                    renderer = view
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        if (!connected && status.startsWith("Connecting")) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(color = SephLoopColors.SephPink, modifier = Modifier.size(36.dp))
+                Text("Connecting to LIVE...", color = Color.White)
             }
-            if (isHost) OutlinedButton(onClick = onShare) { Text("Share invite") }
-            Surface(color = SephLoopColors.SephPink, shape = CircleShape) {
-                Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = SephLoopColors.OnMedia)
+        } else if (status == "Could not connect to LIVE.") {
+            Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Could not connect to LIVE.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("Check your internet and try again.", color = Color.LightGray)
+                Button(onClick = { status = "Connecting to LIVE..."; scope.launch { runCatching { room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false)); connected = true; status = "Connected" }.onFailure { status = "Could not connect to LIVE." } } }, shape = RoundedCornerShape(22.dp)) { Text("Try again") }
+            }
+        } else if (videoTrack == null && connected) {
+            Text("Waiting for video...", color = Color.White, modifier = Modifier.align(Alignment.Center))
+        }
+        Row(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(shape = CircleShape, color = Color.DarkGray, modifier = Modifier.size(32.dp)) {
+                Box(contentAlignment = Alignment.Center) { Text(connection.stream.title.take(1).uppercase(), color = Color.White) }
+            }
+            Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.labelLarge.copy(shadow = mediaShadow), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            Surface(color = Color(0xFFFF2E88), shape = RoundedCornerShape(4.dp)) {
+                Box(Modifier.size(width = 42.dp, height = 20.dp), contentAlignment = Alignment.Center) { Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+            }
+            Text("◉ ${connection.stream.viewers}", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(shadow = mediaShadow))
+            if (isHost) Text("↗", color = Color.White, modifier = Modifier.padding(horizontal = 4.dp).then(Modifier), style = MaterialTheme.typography.titleLarge.copy(shadow = mediaShadow))
+            TextButton(onClick = { if (isHost) showEndConfirm = true else onLeave() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                Text("×", color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(shadow = mediaShadow))
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            AndroidView(
-                factory = { viewContext ->
-                    SurfaceViewRenderer(viewContext).also { view ->
-                        room.initVideoRenderer(view)
-                        renderer = view
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
+        if (connected) {
+            LiveSocialPanel(
+                streamId = connection.stream.id,
+                isHost = isHost,
+                isModerator = isModerator,
+                canRequestGuest = connection.role == "viewer"
             )
-            if (videoTrack == null) {
-                Text(if (connected) "Waiting for video…" else status, color = SephLoopColors.OnMedia)
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 68.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canPublish) TextButton(onClick = { micEnabled = !micEnabled; scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) } }) { Text(if (micEnabled) "Mic" else "Muted", color = Color.White) }
+                if (canPublish) TextButton(onClick = { cameraEnabled = !cameraEnabled; scope.launch { room.localParticipant.setCameraEnabled(cameraEnabled); videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack } }) { Text(if (cameraEnabled) "Camera" else "Camera off", color = Color.White) }
+                TextButton(onClick = { showTools = true }) { Text("⋯", color = Color.White, style = MaterialTheme.typography.headlineMedium) }
             }
         }
-        Text(status, color = SephLoopColors.SephGrey, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        errorMessage?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
-        }
-        LiveReplayControls(streamId = connection.stream.id, isHost = isHost)
-        LiveSocialPanel(streamId = connection.stream.id, isHost = isHost, isModerator = isModerator, canRequestGuest = connection.role == "viewer")
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (canPublish) {
-                OutlinedButton(onClick = {
-                    micEnabled = !micEnabled
-                    scope.launch { room.localParticipant.setMicrophoneEnabled(micEnabled) }
-                }, modifier = Modifier.weight(1f)) { Text(if (micEnabled) "Mute mic" else "Unmute mic") }
-                OutlinedButton(onClick = {
-                    cameraEnabled = !cameraEnabled
-                    scope.launch {
-                        room.localParticipant.setCameraEnabled(cameraEnabled)
-                        videoTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+    }
+    if (showTools) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showTools = false }) {
+            Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (isHost) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
+                    if (isHost) {
+                        TextButton(onClick = onShare) { Text("Share invite") }
+                        LiveReplayControls(streamId = connection.stream.id, isHost = true)
+                        TextButton(onClick = { showTools = false; showEndConfirm = true }) { Text("End LIVE", color = SephLoopColors.SephPink) }
+                    } else {
+                        TextButton(onClick = { showTools = false }) { Text("Close") }
                     }
-                }, modifier = Modifier.weight(1f)) { Text(if (cameraEnabled) "Camera off" else "Camera on") }
+                    TextButton(onClick = { showTools = false }) { Text("Done") }
+                }
             }
-            Button(onClick = onLeave, modifier = Modifier.weight(1f)) { Text(if (isHost) "End LIVE" else "Leave") }
         }
+    }
+    if (showEndConfirm) {
+        AlertDialog(
+            onDismissRequest = { showEndConfirm = false },
+            title = { Text("End LIVE?") },
+            text = { Text("Your LIVE stream will end for everyone.") },
+            confirmButton = { TextButton(onClick = { showEndConfirm = false; onLeave() }) { Text("End LIVE", color = SephLoopColors.SephPink) } },
+            dismissButton = { TextButton(onClick = { showEndConfirm = false }) { Text("Keep going") } }
+        )
     }
 }
 
