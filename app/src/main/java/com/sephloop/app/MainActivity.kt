@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import coil.compose.AsyncImage
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -406,6 +408,7 @@ private fun HomeShell(
     onSignedOut: () -> Unit
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var profileVideoViewerOpen by remember { mutableStateOf(false) }
     var homeRefreshVersion by remember { mutableStateOf(0) }
     val destinationHistory = remember { mutableStateListOf<AppDestination>() }
     LaunchedEffect(uploadedVideoId) {
@@ -711,6 +714,8 @@ private fun HomeShell(
 
     Scaffold(
         bottomBar = {
+            val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            if (!keyboardOpen && !(destination == AppDestination.PROFILE && profileVideoViewerOpen)) {
             val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Box(modifier = Modifier.fillMaxWidth().height(0.dp)) {
                 Surface(
@@ -814,6 +819,7 @@ private fun HomeShell(
                     }
                 }
             }
+            }
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -873,7 +879,8 @@ private fun HomeShell(
                 ProfileScreen(
                     onSignOut = requestSignOut,
                     onCreatorSelected = { selectedCreator = it },
-                    onOpenSettings = { settingsOpen = true }
+                    onOpenSettings = { settingsOpen = true },
+                    onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it }
                 )
             } else {
                 GuestProfileScreen(
