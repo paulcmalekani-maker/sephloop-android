@@ -567,6 +567,7 @@ private fun VideoFeedItem(
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
     var appliedDataSaver by remember(video.id) { mutableStateOf(dataSaverEnabled) }
     var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
+    var discPlaying by remember(video.id) { mutableStateOf(active) }
 
     fun refreshPlaybackUrl() {
         if (playbackRefreshInProgress) return
@@ -633,7 +634,6 @@ private fun VideoFeedItem(
     var followingCreator by remember(video.id) { mutableStateOf(false) }
     var showFollowCheck by remember(video.id) { mutableStateOf(false) }
     var showFollowButton by remember(video.id) { mutableStateOf(true) }
-    var discPlaying by remember(video.id) { mutableStateOf(active) }
     var followBusy by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var reposted by remember(video.id) { mutableStateOf(false) }
