@@ -647,7 +647,7 @@ private fun HomeShell(
     }
 
     selectedCreator?.let { creator ->
-        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn)
+        CreatorProfileScreen(profile = creator, onBack = { selectedCreator = null }, onRequireSignIn = requestSignIn, onMessage = { navigateTo(AppDestination.INBOX) })
         return
     }
 
