@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
@@ -712,7 +713,7 @@ fun ProfileScreen(
                     Box(
                         Modifier.offset(x = indicatorOffset, y = 54.dp)
                             .width(44.dp).height(2.dp)
-                            .background(indicatorColor, RoundedCornerShape(2.dp))
+                            .background(if (SephLoopColors.isZambezi) SolidColor(indicatorColor) else SephLoopColors.SephGradient, RoundedCornerShape(2.dp))
                     )
                 }
                 Divider(color = SephLoopColors.Border)
