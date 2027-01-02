@@ -58,6 +58,18 @@ class VideoFeedRepository {
         }
     }
 
+
+    suspend fun getVideoById(videoId: String): Video? {
+        return SupabaseClientProvider.client
+            .from("videos")
+            .select {
+                filter { eq("id", videoId) }
+                limit(count = 1)
+            }
+            .decodeList<Video>()
+            .firstOrNull()
+    }
+
     suspend fun getPublicFeed(pageSize: Int = 30, offset: Int = 0): List<Video> {
         return SupabaseClientProvider.client
             .from("videos")
