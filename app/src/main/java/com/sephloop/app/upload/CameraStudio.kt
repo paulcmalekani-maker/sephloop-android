@@ -226,7 +226,7 @@ fun CameraStudioScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = Color.Black
+                color = SephLoopColors.SephDark
             ) {
                 if (hasCameraPermission) {
                     androidx.compose.ui.viewinterop.AndroidView(
@@ -244,7 +244,7 @@ fun CameraStudioScreen(
                     )
                 } else {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Camera access is needed to record", color = Color.White)
+                        Text("Camera access is needed to record", color = SephLoopColors.SephWhite)
                         Button(onClick = {
                             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
                         }) { Text("Allow camera") }
@@ -254,7 +254,7 @@ fun CameraStudioScreen(
 
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.18f))
+                    .background(SephLoopColors.SephDark.copy(alpha = 0.18f))
                     .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -266,7 +266,7 @@ fun CameraStudioScreen(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
+                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = SephLoopColors.SephWhite)
                     }
                 }
 
@@ -283,7 +283,7 @@ fun CameraStudioScreen(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, contentDescription = "Flash", tint = Color.White)
+                        Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, contentDescription = "Flash", tint = SephLoopColors.SephWhite)
                     }
                 }
             }
@@ -292,7 +292,7 @@ fun CameraStudioScreen(
                 Text(
                     "$countdown",
                     Modifier.align(Alignment.Center),
-                    color = Color.White,
+                    color = SephLoopColors.SephWhite,
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Black
                 )
@@ -306,7 +306,7 @@ fun CameraStudioScreen(
                     Text(
                         "●  REC  ${String.format(Locale.US, "%02d:%02d", timerSeconds / 60, timerSeconds % 60)}",
                         Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        color = Color.White,
+                        color = SephLoopColors.SephWhite,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -328,14 +328,14 @@ fun CameraStudioScreen(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.76f))
+                            listOf(Color.Transparent, SephLoopColors.SephDark.copy(alpha = 0.76f))
                         )
                     )
                     .padding(start = 18.dp, end = 18.dp, top = 42.dp, bottom = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (clipCount > 0) {
-                    Text("Video recorded", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Video recorded", color = SephLoopColors.SephWhite, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(
@@ -345,13 +345,13 @@ fun CameraStudioScreen(
                     OutlinedButton(
                         onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                         enabled = !recordingNow,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SephLoopColors.SephWhite)
                     ) { Text("Upload") }
                     androidx.compose.foundation.layout.Box(
                         Modifier.size(78.dp)
-                            .background(if (recordingNow) SephLoopColors.Primary else Color.White, CircleShape)
+                            .background(if (recordingNow) SephLoopColors.Primary else SephLoopColors.SephWhite, CircleShape)
                             .padding(7.dp).background(StudioBlack, CircleShape).padding(5.dp)
-                            .background(if (recordingNow) SephLoopColors.Primary else Color.White, CircleShape)
+                            .background(if (recordingNow) SephLoopColors.Primary else SephLoopColors.SephWhite, CircleShape)
                             .clickable(enabled = recordingNow || (cameraReady && selected == null), onClick = { requestRecord() })
                     ) {}
                     OutlinedButton(
@@ -365,15 +365,15 @@ fun CameraStudioScreen(
                             }
                         },
                         enabled = recordingNow || selected != null,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SephLoopColors.SephWhite)
                     ) { Text(if (recordingNow) "Done" else "Review post") }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Camera", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Camera", color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
                 Text(
                     "Tap to record · tap again to stop",
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = SephLoopColors.SephWhite.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelMedium
                 )
             }
@@ -381,7 +381,7 @@ fun CameraStudioScreen(
                 Text(
                     it,
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 8.dp),
-                    color = Color(0xFFFF9CA9),
+                    color = SephLoopColors.SephPink,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -401,13 +401,13 @@ private fun StudioSideAction(label: String, value: String, enabled: Boolean = tr
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (label == "Flip") {
-                    Icon(Icons.Filled.FlipCameraAndroid, contentDescription = "Switch camera", tint = Color.White)
+                    Icon(Icons.Filled.FlipCameraAndroid, contentDescription = "Switch camera", tint = SephLoopColors.SephWhite)
                 } else {
-                    Text(value, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(value, color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
     }
 }
 
