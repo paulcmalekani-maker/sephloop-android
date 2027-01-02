@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -613,12 +612,7 @@ fun CreatorProfileScreen(
                 Text("@${profile.username}", color = mainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 if (profile.isVerified) {
                     Spacer(Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Filled.Verified,
-                        contentDescription = "Verified",
-                        tint = Color(0xFF2E9BFF),
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Text("✓", color = Color(0xFF2E9BFF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -873,7 +867,7 @@ fun CreatorProfileScreen(
                     val qrBitmap = remember(profile.id) {
                         runCatching {
                             val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
-                                "sephloop://profile/${profile.id}",
+                                "SephLoop profile: @${profile.username}",
                                 com.google.zxing.BarcodeFormat.QR_CODE,
                                 640, 640
                             )
