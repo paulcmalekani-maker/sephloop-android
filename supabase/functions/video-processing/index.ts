@@ -324,15 +324,30 @@ Deno.serve(async (request) => {
       }
       case "heartbeat": {
         if (!isUuid(body.job_id)) return json(400, { error: "invalid_job_id" });
+        const now = new Date().toISOString();
         const { data, error } = await admin.from("video_processing_jobs")
-          .update({ claimed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .update({ claimed_at: now, updated_at: now })
           .eq("id", body.job_id)
           .eq("status", "processing")
           .select("id")
           .maybeSingle();
         if (error) throw error;
-        if (!data) return json(409, { error: "processing_job_not_active" });
-        return json(200, { ok: true });
+        if (data) return json(200, { ok: true });
+
+        const { data: current, error: currentError } = await admin.from("video_processing_jobs")
+          .select("status")
+          .eq("id", body.job_id)
+          .maybeSingle();
+        if (currentError) throw currentError;
+        if (current?.status === "failed") {
+          const { error: acknowledgeError } = await admin.from("video_processing_jobs")
+            .update({ claimed_at: null, updated_at: now })
+            .eq("id", body.job_id)
+            .eq("status", "failed");
+          if (acknowledgeError) throw acknowledgeError;
+          return json(200, { ok: true, cancelled: true });
+        }
+        return json(409, { error: "processing_job_not_active" });
       }
       case "complete":
         return await completeJob(admin, body);
