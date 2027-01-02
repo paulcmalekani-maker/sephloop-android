@@ -525,7 +525,7 @@ fun InboxScreen(
                         items(listOf("Main", "Requests", "Unread"), key = { it }) { filter ->
                             val chosen = inboxFilter == filter
                             Surface(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).clickable { inboxFilter = filter },
-                                shape = RoundedCornerShape(17.dp), color = if (chosen) SephLoopColors.SephPurple.copy(alpha = 0.14f) else InboxCard,
+                                shape = RoundedCornerShape(17.dp), color = if (chosen) when (SephLoopColors.currentTheme()) { SephLoopColors.PEARL -> Color.White.copy(alpha = 0.76f); SephLoopColors.ZAMBEZI -> Color(0xFFE6F3E2); else -> Color(0xFFEFE6FF) } else InboxCard,
                                 border = if (chosen) null else androidx.compose.foundation.BorderStroke(0.5.dp, SephLoopColors.Divider)) {
                                 Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                                     Text(filter, fontSize = 14.sp, color = if (chosen) SephLoopColors.SephPurple else InboxMuted,
@@ -576,7 +576,7 @@ fun InboxScreen(
                                 } }
                             })
                     }
-                    if (activity.isEmpty() && liveNotifications.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies and new followers will show here.") }
+                    if (notifications.isEmpty() && liveNotifications.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies and new followers will show here.") }
                 } else {
                     if (inboxFilter == "Main" && follows.isNotEmpty()) item(key = "followers-row") {
                         val newest = follows.first()
@@ -1076,13 +1076,19 @@ private fun Avatar(url: String?, label: String, size: Int) {
 @Composable
 private fun EmptyInbox(title: String, subtitle: String) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 42.dp, horizontal = 20.dp),
+        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 24.dp, start = 32.dp, end = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = InboxAccent, modifier = Modifier.size(38.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = InboxMuted, style = MaterialTheme.typography.bodySmall)
+        Surface(Modifier.size(80.dp), shape = CircleShape, color = SephLoopColors.SephPurple.copy(alpha = 0.12f)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = SephLoopColors.SephPurple, modifier = Modifier.size(48.dp))
+            }
+        }
+        Text(title, color = SephLoopColors.SephWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(subtitle, color = InboxMuted, fontSize = 14.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
