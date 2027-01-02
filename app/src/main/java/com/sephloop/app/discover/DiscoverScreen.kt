@@ -115,6 +115,7 @@ fun CreatorProfileScreen(
     val scope = rememberCoroutineScope()
     val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember(profile.id) { mutableStateOf<String?>(null) }
+    var viewerProfile by remember(profile.id) { mutableStateOf<Profile?>(null) }
     var followStatus by remember(profile.id) { mutableStateOf(com.sephloop.app.data.FollowStatus.NONE) }
     var creatorIsPrivate by remember(profile.id) { mutableStateOf(profile.isPrivate) }
     var loadingFollow by remember(profile.id) { mutableStateOf(true) }
@@ -134,6 +135,9 @@ fun CreatorProfileScreen(
         try {
             val userId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
             currentUserId = userId
+            viewerProfile = if (userId != null && networkOnline) {
+                runCatching { ProfileRepository().getProfile(userId) }.getOrNull()
+            } else null
             if (userId != null && userId != profile.id && networkOnline) {
                 runCatching {
                     SupabaseClientProvider.client.from("profile_views").insert(buildJsonObject {
@@ -507,7 +511,8 @@ fun CreatorProfileScreen(
             onAddToPlaylist = null,
             onCreatorSelected = onCreatorSelected,
             onOpenHashtag = onOpenHashtag,
-            onUseSound = onUseSound
+            onUseSound = onUseSound,
+            commentingProfile = viewerProfile
         )
     }
 
