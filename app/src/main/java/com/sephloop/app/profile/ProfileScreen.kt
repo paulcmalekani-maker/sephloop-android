@@ -1222,7 +1222,7 @@ private fun ProfileGalleryVideoViewer(
                     update = { it.player = player },
                     modifier = Modifier.fillMaxSize()
                 )
-                else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.SephWhite)
+                else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
             }
 
             Box(
@@ -1238,7 +1238,7 @@ private fun ProfileGalleryVideoViewer(
                     start = 12.dp
                 ).background(SephLoopColors.SephDark.copy(alpha = 0.58f), CircleShape)
             ) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = "Close video", tint = SephLoopColors.SephWhite)
+                Icon(Icons.Outlined.ArrowBack, contentDescription = "Close video", tint = SephLoopColors.OnMedia)
             }
 
             Column(
@@ -1258,17 +1258,17 @@ private fun ProfileGalleryVideoViewer(
                         }
                     }) {
                         Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Like", tint = if (liked) SephLoopColors.Primary else SephLoopColors.SephWhite,
+                            contentDescription = "Like", tint = if (liked) SephLoopColors.Primary else SephLoopColors.OnMedia,
                             modifier = Modifier.size(34.dp))
                     }
-                    Text(likeCount.toString(), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+                    Text(likeCount.toString(), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(onClick = { showComments = true }) {
                         Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comments",
-                            tint = SephLoopColors.SephWhite, modifier = Modifier.size(32.dp))
+                            tint = SephLoopColors.OnMedia, modifier = Modifier.size(32.dp))
                     }
-                    Text(commentCount.toString(), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+                    Text(commentCount.toString(), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                 }
                 IconButton(enabled = !actionBusy, onClick = {
                     val id = currentUserId ?: return@IconButton
@@ -1280,7 +1280,7 @@ private fun ProfileGalleryVideoViewer(
                 }) {
                     Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = if (bookmarked) "Remove saved video" else "Save video",
-                        tint = if (bookmarked) SephLoopColors.Primary else SephLoopColors.SephWhite,
+                        tint = if (bookmarked) SephLoopColors.Primary else SephLoopColors.OnMedia,
                         modifier = Modifier.size(30.dp))
                 }
                 IconButton(enabled = !downloadBusy, onClick = {
@@ -1315,8 +1315,8 @@ private fun ProfileGalleryVideoViewer(
                         } finally { downloadBusy = false }
                     }
                 }) {
-                    if (downloadBusy) CircularProgressIndicator(Modifier.size(22.dp), color = SephLoopColors.SephWhite, strokeWidth = 2.dp)
-                    else Icon(Icons.Outlined.Download, contentDescription = "Download", tint = SephLoopColors.SephWhite, modifier = Modifier.size(32.dp))
+                    if (downloadBusy) CircularProgressIndicator(Modifier.size(22.dp), color = SephLoopColors.OnMedia, strokeWidth = 2.dp)
+                    else Icon(Icons.Outlined.Download, contentDescription = "Download", tint = SephLoopColors.OnMedia, modifier = Modifier.size(32.dp))
                 }
                 IconButton(onClick = { showVideoOptions = true }) {
                     FeedProfileShareIcon()
@@ -1329,21 +1329,21 @@ private fun ProfileGalleryVideoViewer(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text("@${video.creator?.username ?: currentProfile?.username.orEmpty()}",
-                    color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
+                    color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
                 video.caption?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = SephLoopColors.SephWhite, maxLines = 3)
+                    Text(it, color = SephLoopColors.OnMedia, maxLines = 3)
                 }
                 if (video.mediaType == "video") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Outlined.MusicNote, null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(14.dp))
-                        Text("Original sound · SephLoop", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+                        Icon(Icons.Outlined.MusicNote, null, tint = SephLoopColors.OnMedia, modifier = Modifier.size(14.dp))
+                        Text("Original sound · SephLoop", color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                notice?.let { Text(it, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall) }
+                notice?.let { Text(it, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall) }
             }
             if (video.mediaType == "video" && !playing) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = "Play video",
-                    tint = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.Center).size(58.dp))
+                    tint = SephLoopColors.OnMedia, modifier = Modifier.align(Alignment.Center).size(58.dp))
             }
         }
     }
@@ -1352,7 +1352,7 @@ private fun ProfileGalleryVideoViewer(
         ModalBottomSheet(
             onDismissRequest = { showVideoOptions = false },
             containerColor = SephLoopColors.DarkSurface,
-            contentColor = SephLoopColors.SephWhite
+            contentColor = SephLoopColors.OnMedia
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1456,10 +1456,10 @@ private fun ProfileVideoOption(
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = label,
-                tint = if (destructive) SephLoopColors.SephPink else SephLoopColors.SephWhite,
+                tint = if (destructive) SephLoopColors.SephPink else SephLoopColors.OnMedia,
                 modifier = Modifier.size(24.dp))
         }
-        Text(label, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -1470,7 +1470,7 @@ private fun FeedProfileShareIcon() {
             moveTo(size.width * 0.12f, size.height * 0.82f)
             cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
         }
-        drawPath(path, SephLoopColors.SephWhite,
+        drawPath(path, SephLoopColors.OnMedia,
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.12f,
                 cap = androidx.compose.ui.graphics.StrokeCap.Round))
         val head = Path().apply {
@@ -1479,7 +1479,7 @@ private fun FeedProfileShareIcon() {
             lineTo(size.width * 0.61f, size.height * 0.48f)
             close()
         }
-        drawPath(head, SephLoopColors.SephWhite)
+        drawPath(head, SephLoopColors.OnMedia)
     }
 }
 
