@@ -1512,14 +1512,14 @@ fun SharedProfileVideoViewer(
                                 scaleY = likeScale
                             })
                     }
-                    Text(likeCount.toString(), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
+                    Text(formatProfileCount(likeCount), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(onClick = { showComments = true }) {
                         Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comments",
                             tint = SephLoopColors.OnMedia, modifier = Modifier.size(32.dp))
                     }
-                    Text(commentCount.toString(), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
+                    Text(formatProfileCount(commentCount), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                 }
                 IconButton(enabled = !actionBusy, onClick = {
                     val id = currentUserId ?: return@IconButton
