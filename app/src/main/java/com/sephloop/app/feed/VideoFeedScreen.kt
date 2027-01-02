@@ -578,6 +578,7 @@ private fun VideoFeedItem(
                     VideoPlaybackRepository().refreshPlaybackUrl(video.id, dataSaverEnabled)
                 }
                 playbackError = null
+                playbackRefreshAttempted = false
                 appliedDataSaver = dataSaverEnabled
             } catch (_: Exception) {
                 playbackError = "Secure playback is unavailable. Try refreshing the feed."
@@ -593,47 +594,37 @@ private fun VideoFeedItem(
         }
     }
 
-    // Only the visible feed item owns a player. Pager neighbours must not
-    // create ExoPlayers or start preparing network video streams in advance.
-    val player = remember(
-        video.id, playbackUrl, video.mediaType, video.visibility, active,
-        publicMediaDataSourceFactory
-    ) {
-        val mediaSourceFactory = if (video.visibility == "public") {
+    // The shared player engine creates players only for the active page.
+    val mediaSourceFactory = remember(video.visibility, publicMediaDataSourceFactory, context) {
+        if (video.visibility == "public") {
             publicMediaDataSourceFactory?.let { DefaultMediaSourceFactory(it) }
         } else {
             DefaultMediaSourceFactory(
                 DefaultDataSource.Factory(
-                        context.applicationContext,
-                        DefaultHttpDataSource.Factory()
-                            .setConnectTimeoutMs(15_000)
-                            .setReadTimeoutMs(30_000)
-                            .setAllowCrossProtocolRedirects(false)
-                    )
+                    context.applicationContext,
+                    DefaultHttpDataSource.Factory()
+                        .setConnectTimeoutMs(15_000)
+                        .setReadTimeoutMs(30_000)
+                        .setAllowCrossProtocolRedirects(false)
+                )
             )
         }
-        if (!active || video.mediaType != "video" || mediaSourceFactory == null) {
-            null
-        } else {
-            playbackUrl?.let {
-                ExoPlayer.Builder(context)
-                    .setMediaSourceFactory(mediaSourceFactory)
-                    .build().apply {
-                        setMediaItem(
-                            MediaItem.Builder()
-                                .setUri(it)
-                                .setCustomCacheKey(
-                                    "${video.id}:${if (dataSaverEnabled) "data-saver" else "normal"}"
-                                )
-                                .build()
-                        )
-                        repeatMode = Player.REPEAT_MODE_ONE
-                        playWhenReady = false
-                        prepare()
-                    }
+    }
+    val player = com.sephloop.app.video.rememberSharedVideoPlayer(
+        playerKey = video.id,
+        mediaUri = playbackUrl.takeIf { video.mediaType == "video" },
+        active = active && video.mediaType == "video" && mediaSourceFactory != null,
+        shouldPlay = active && discPlaying,
+        mediaSourceFactory = mediaSourceFactory,
+        cacheKey = "${video.id}:${if (dataSaverEnabled) "data-saver" else "normal"}",
+        onPlayerError = {
+            if (!playbackRefreshAttempted) {
+                refreshPlaybackUrl()
+            } else {
+                playbackError = "This video could not be played."
             }
         }
-    }
+    )
 
     var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
     var liked by remember(video.id) { mutableStateOf(false) }
@@ -903,33 +894,7 @@ private fun VideoFeedItem(
             delay(10 * 60 * 1000L)
         }
     }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                if (!playbackRefreshAttempted) {
-                    refreshPlaybackUrl()
-                } else {
-                    playbackError = "This video could not be played."
-                }
-            }
-        }
-        player?.addListener(listener)
-        onDispose {
-            player?.removeListener(listener)
-            player?.release()
-        }
-    }
-    DisposableEffect(lifecycleOwner, player, active) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> if (active) player?.play()
-                Lifecycle.Event.ON_STOP -> player?.pause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+
 
     var showPausedIndicator by remember(video.id) { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
