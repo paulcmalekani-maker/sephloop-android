@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import coil.compose.AsyncImage
@@ -129,18 +130,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = SephLoopColors.SephDark.toArgb()
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
         handleAuthIntent(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = SephLoopColors.Primary,
+                    primary = SephLoopColors.SephPurple,
                     onPrimary = SephLoopColors.SephWhite,
-                    secondary = SephLoopColors.Secondary,
-                    background = SephLoopColors.Black,
-                    surface = SephLoopColors.SurfaceBlue,
+                    secondary = SephLoopColors.SephPink,
+                    background = SephLoopColors.SephDark,
+                    surface = SephLoopColors.SephDarkSoft,
                     onSurface = SephLoopColors.SephWhite,
                     onBackground = SephLoopColors.SephWhite,
                     error = SephLoopColors.SephPink
@@ -728,7 +729,7 @@ private fun HomeShell(
                             androidx.compose.material3.LinearProgressIndicator(
                                 progress = { uploadProgress },
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                color = com.sephloop.app.ui.SephLoopColors.Primary
+                                color = SephLoopColors.SephPurple
                             )
                         }
                     }
