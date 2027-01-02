@@ -53,6 +53,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -932,7 +933,33 @@ private fun VideoFeedItem(
             AsyncImage(
                 model = thumbnailUrl,
                 contentDescription = if (video.mediaType == "image") "Photo post" else "Video thumbnail",
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().pointerInput(video.id) {
+                    detectTapGestures(onDoubleTap = {
+                        val userId = currentUserId
+                        if (userId == null) {
+                            onRequireSignIn()
+                        } else if (!liked && !actionBusy) {
+                            actionBusy = true
+                            likePopped = true
+                            scope.launch {
+                                try {
+                                    val wasLiked = liked
+                                    val nowLiked = withContext(Dispatchers.IO) {
+                                        repository.toggleLike(video.id, userId)
+                                    }
+                                    liked = nowLiked
+                                    if (nowLiked != wasLiked) {
+                                        likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                                    }
+                                } catch (_: Exception) {
+                                    // Keep the current like state if the request cannot be queued.
+                                } finally {
+                                    actionBusy = false
+                                }
+                            }
+                        }
+                    })
+                },
                 contentScale = ContentScale.Crop
             )
         } else {
