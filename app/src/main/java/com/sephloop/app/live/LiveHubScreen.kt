@@ -678,7 +678,7 @@ private fun LiveReplayControls(streamId: String, isHost: Boolean) {
                     try {
                         val result = gateway.invoke("live-replays", buildJsonObject {
                             put("action", "playback_url")
-                            put("replay_id", replayId!!
+                            put("replay_id", replayId!!)
                         })
                         playbackUrl = result["playback_url"]?.jsonPrimitive?.content
                     } catch (_: Exception) {
