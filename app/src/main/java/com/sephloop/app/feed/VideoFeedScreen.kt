@@ -979,8 +979,7 @@ private fun VideoFeedItem(
                     modifier = Modifier.size(48.dp)
                         .border(
                             width = 2.dp,
-                            brush = SephLoopColors.SephGradient
-                            ),
+                            brush = SephLoopColors.SephGradient,
                             shape = CircleShape
                         )
                         .padding(2.dp)
@@ -1095,13 +1094,30 @@ private fun VideoFeedItem(
             ) {
                 Icon(Icons.Outlined.Share, "Share", tint = SephLoopColors.SephWhite, modifier = Modifier.size(34.dp))
             }
+            Text(
+                formatFeedCount(video.shareCount),
+                color = SephLoopColors.SephWhite,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
             if (video.mediaType == "video") {
                 Box(
-                    modifier = Modifier.size(52.dp).clip(CircleShape)
-                        .background(Color(0xFF292929)),
+                    modifier = Modifier.size(42.dp)
+                        .border(1.dp, SephLoopColors.SephGradient, CircleShape)
+                        .clip(CircleShape)
+                        .background(SephLoopColors.SephDarkSoft),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = Color.White, modifier = Modifier.size(28.dp))
+                    if (!video.creator?.avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = video.creator?.avatarUrl,
+                            contentDescription = "Open sound",
+                            modifier = Modifier.size(25.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = SephLoopColors.SephWhite, modifier = Modifier.size(22.dp))
+                    }
                 }
             }
         }
