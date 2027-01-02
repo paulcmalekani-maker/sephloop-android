@@ -67,7 +67,7 @@ fun HashtagHubScreen(initialTag: String? = null, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(SephLoopColors.Black).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Back", tint = SephLoopColors.SephWhite) }
             Text(if (selected == null) "Hashtags" else "#$selected", style = MaterialTheme.typography.titleLarge,
