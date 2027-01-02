@@ -42,6 +42,7 @@ import androidx.media3.ui.PlayerView
 import com.sephloop.app.data.VideoPlaybackRepository
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -765,33 +766,36 @@ fun CreatorProfileScreen(
             followError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 18.dp)
-                .height(48.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(48.dp)
         ) {
-            publicTabs.forEachIndexed { index, label ->
-                val selected = pagerState.currentPage == index
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight().clickable {
-                        scope.launch { pagerState.animateScrollToPage(index) }
-                    },
-                    contentAlignment = androidx.compose.ui.Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (index == 0) Icons.Outlined.GridOn else Icons.Outlined.Repeat,
-                        contentDescription = label,
-                        tint = if (selected) tabAccent else muted,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    if (selected) {
-                        Box(
-                            Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                                .width(44.dp).height(2.dp).background(gradient, RoundedCornerShape(2.dp))
+            val tabWidth = maxWidth / publicTabs.size
+            Row(Modifier.fillMaxSize(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                publicTabs.forEachIndexed { index, label ->
+                    val selected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxHeight().clickable {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        },
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (index == 0) Icons.Outlined.GridOn else Icons.Outlined.Repeat,
+                            contentDescription = label,
+                            tint = if (selected) tabAccent else muted,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
             }
+            val pagePosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .coerceIn(0f, (publicTabs.size - 1).coerceAtLeast(0).toFloat())
+            Box(
+                Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+                    .offset(x = tabWidth * pagePosition + (tabWidth - 44.dp) / 2)
+                    .width(44.dp).height(2.dp)
+                    .background(gradient, RoundedCornerShape(2.dp))
+            )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
 
@@ -800,7 +804,7 @@ fun CreatorProfileScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             beyondViewportPageCount = 1
         ) { page ->
-            val pageVideos = if (page == 0) creatorVideos else creatorReposts
+            val pageVideos = if (!canViewCreatorContent) emptyList() else if (page == 0) creatorVideos else creatorReposts
             when {
                 videosLoading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     CircularProgressIndicator(color = tabAccent)
