@@ -262,7 +262,7 @@ fun CameraStudioScreen(
                 Surface(
                     onClick = onBack,
                     shape = CircleShape,
-                    color = Color(0x66000000),
+                    color = SephLoopColors.SephDark.copy(alpha = 0.4f),
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -279,7 +279,7 @@ fun CameraStudioScreen(
                     },
                     enabled = !frontCamera && cameraReady && !recordingNow,
                     shape = CircleShape,
-                    color = Color(0x66000000),
+                    color = SephLoopColors.SephDark.copy(alpha = 0.4f),
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -396,7 +396,7 @@ private fun StudioSideAction(label: String, value: String, enabled: Boolean = tr
             onClick = onClick,
             enabled = enabled,
             shape = CircleShape,
-            color = Color(0xAA111318),
+            color = SephLoopColors.SephDarkSoft.copy(alpha = 0.67f),
             modifier = Modifier.size(44.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
