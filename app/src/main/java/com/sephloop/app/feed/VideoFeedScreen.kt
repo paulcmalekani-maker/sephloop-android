@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -1089,6 +1090,18 @@ private fun VideoFeedItem(
                     animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
                     label = "sound-disc-rotation"
                 )
+                val noteRise by discTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+                    label = "sound-note-rise"
+                )
+                val secondNoteRise by discTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1400, delayMillis = 650, easing = LinearEasing)),
+                    label = "sound-second-note-rise"
+                )
                 Box(
                     modifier = Modifier.size(42.dp)
                         .border(1.dp, SephLoopColors.SephGradient, CircleShape)
@@ -1107,6 +1120,12 @@ private fun VideoFeedItem(
                     } else {
                         Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = SephLoopColors.SephWhite, modifier = Modifier.size(20.dp))
                     }
+                    Text("♪", color = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.CenterStart)
+                        .offset(x = (-13).dp, y = (-10f * noteRise).dp)
+                        .graphicsLayer { alpha = 1f - noteRise })
+                    Text("♫", color = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.CenterStart)
+                        .offset(x = (-8).dp, y = (-8f * secondNoteRise).dp)
+                        .graphicsLayer { alpha = 1f - secondNoteRise })
                 }
             }
         }
