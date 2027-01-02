@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
@@ -75,7 +76,7 @@ private data class LiveGuestRequest(val id: String, val guestId: String, val sta
 private data class LiveHeartEvent(val id: Int, val emoji: String)
 
 @Composable
-fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
+fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onEndLive: () -> Unit = {}, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
     val canModerate = isHost || isModerator
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
@@ -234,7 +235,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         if (comments.isNotEmpty()) {
             LazyColumn(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f)
-                    .padding(start = 12.dp, bottom = 68.dp).heightIn(max = 300.dp),
+                    .padding(start = 12.dp, bottom = 76.dp).heightIn(max = 300.dp),
                 reverseLayout = false,
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
@@ -262,12 +263,12 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             )
         }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().imePadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(40.dp),
                 color = Color(0x59000000),
                 shape = RoundedCornerShape(22.dp)
             ) {
@@ -326,6 +327,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     Text(if (showManage) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
                     if (showManage) {
                         if (isHost) {
+                            TextButton(onClick = onShare) { Text("Share invite") }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = onToggleMic) { Text("Microphone") }
                                 TextButton(onClick = onToggleCamera) { Text("Camera") }
@@ -514,6 +516,9 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                                 }.onFailure { notice = "Could not request a guest seat." }
                             }
                         }) { Text("Request guest seat") }
+                    }
+                    if (showManage && isHost) {
+                        TextButton(onClick = { showManage = false; onEndLive() }) { Text("End LIVE", color = Color(0xFFFF2E88)) }
                     }
                     TextButton(onClick = { showMore = false; showManage = false }) { Text("Close") }
             }
