@@ -85,6 +85,7 @@ fun InboxScreen(
     val repository = remember { DirectMessageRepository() }
     val notificationRepository = remember { NotificationRepository() }
     val liveNotificationRepository = remember { LiveNotificationRepository() }
+    val systemNotificationRepository = remember { SystemNotificationRepository() }
     val scope = rememberCoroutineScope()
     val networkOnline by NetworkStatus.online.collectAsState()
     var currentUserId by remember { mutableStateOf<String?>(null) }
@@ -95,6 +96,7 @@ fun InboxScreen(
     var notifications by remember { mutableStateOf<List<SocialNotification>>(emptyList()) }
     var liveNotifications by remember { mutableStateOf<List<LiveActivityNotification>>(emptyList()) }
     var onlineUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var systemNotifications by remember { mutableStateOf<List<SystemNotification>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -117,6 +119,9 @@ fun InboxScreen(
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var moderatorAccess by remember { mutableStateOf(false) }
     var moderationReports by remember { mutableStateOf<List<DmReport>>(emptyList()) }
+    var showSystemNoticeDialog by remember { mutableStateOf(false) }
+    var systemNoticeTitle by remember { mutableStateOf("") }
+    var systemNoticeBody by remember { mutableStateOf("") }
     val storyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val ownerId = currentUserId ?: return@launch
@@ -182,6 +187,11 @@ fun InboxScreen(
             liveNotifications = liveNotificationRepository.getNotifications()
         } catch (_: Exception) {
             // LIVE activity is an independent section.
+        }
+        try {
+            systemNotifications = systemNotificationRepository.getNotifications()
+        } catch (_: Exception) {
+            // System notices are independent from social activity.
         }
         runCatching {
             onlineUserIds = PresenceRepository().onlineUserIds(
@@ -548,6 +558,10 @@ fun InboxScreen(
                                 menuExpanded = false; section = "Moderation"
                                 scope.launch { runCatching { moderationReports = repository.moderationReports() }.onFailure { error = it.message } }
                             })
+                            if (moderatorAccess) DropdownMenuItem(text = { Text("Publish system notice") }, onClick = {
+                                menuExpanded = false
+                                showSystemNoticeDialog = true
+                            })
                         }
                     }
                 }
@@ -642,6 +656,27 @@ fun InboxScreen(
                             }
                         }
                     }
+                } else if (section == "System notifications") {
+                    items(systemNotifications, key = { "system-" + it.id }) { notice ->
+                        InboxSummaryRow(
+                            notice.title, notice.body, Icons.Outlined.MailOutline,
+                            InboxMuted, 0, inboxRelativeTime(notice.createdAt),
+                            unreadDot = !notice.isRead,
+                            onClick = {
+                                if (!notice.isRead) scope.launch {
+                                    runCatching { systemNotificationRepository.markRead(notice.id) }
+                                        .onSuccess {
+                                            systemNotifications = systemNotifications.map {
+                                                if (it.id == notice.id) it.copy(isRead = true) else it
+                                            }
+                                        }.onFailure { error = it.message ?: "Could not mark notice read." }
+                                }
+                            }
+                        )
+                    }
+                    if (systemNotifications.isEmpty()) item {
+                        EmptyInbox("No system notifications", "Important SephLoop announcements will appear here.")
+                    }
                 } else if (section == "Activity") {
                     item(key = "activity-filters") {
                         LazyRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
@@ -683,6 +718,16 @@ fun InboxScreen(
                             (newest.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest.actorUsername?.let { "@$it" } ?: "Someone") + " started following you.",
                             Icons.Outlined.PersonAddAlt1, Color(0xFF2E9BFF), unreadFollows, inboxRelativeTime(newest.createdAt),
                             onClick = { section = "Activity"; activityFilter = "Followers" })
+                    }
+                    if (inboxFilter == "Main" && systemNotifications.isNotEmpty()) item(key = "system-notifications-row") {
+                        val latest = systemNotifications.first()
+                        InboxSummaryRow(
+                            "System notifications", latest.title + ": " + latest.body,
+                            Icons.Outlined.MailOutline, InboxMuted,
+                            0, inboxRelativeTime(latest.createdAt),
+                            unreadDot = systemNotifications.any { !it.isRead },
+                            onClick = { section = "System notifications" }
+                        )
                     }
                     if (inboxFilter == "Main" && (activity.isNotEmpty() || liveNotifications.isNotEmpty())) item(key = "activity-row") {
                         val newest = activity.firstOrNull()
@@ -726,6 +771,39 @@ fun InboxScreen(
         AlertDialog(onDismissRequest = { infoMessage = null }, confirmButton = {
             TextButton(onClick = { infoMessage = null }) { Text("OK") }
         }, text = { Text(message) })
+    }
+    if (showSystemNoticeDialog) {
+        AlertDialog(
+            onDismissRequest = { showSystemNoticeDialog = false },
+            title = { Text("Publish system notice") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = systemNoticeTitle, onValueChange = { systemNoticeTitle = it },
+                        label = { Text("Title") }, singleLine = true)
+                    OutlinedTextField(value = systemNoticeBody, onValueChange = { systemNoticeBody = it },
+                        label = { Text("Message") }, minLines = 3)
+                    Text("This notice will be visible to all SephLoop users.", color = InboxMuted,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = systemNoticeTitle.isNotBlank() && systemNoticeBody.isNotBlank() && !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            runCatching { systemNotificationRepository.publish(systemNoticeTitle, systemNoticeBody) }
+                                .onSuccess {
+                                    showSystemNoticeDialog = false
+                                    systemNoticeTitle = ""; systemNoticeBody = ""
+                                    reload()
+                                    infoMessage = "System notice published."
+                                }.onFailure { error = it.message ?: "Could not publish system notice." }
+                            busy = false
+                        }
+                    }) { Text("Publish") }
+            },
+            dismissButton = { TextButton(onClick = { showSystemNoticeDialog = false }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -1097,6 +1175,7 @@ private fun InboxSummaryRow(
     iconColor: Color,
     unread: Int,
     time: String,
+    unreadDot: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth().height(72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
