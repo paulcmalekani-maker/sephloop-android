@@ -147,7 +147,9 @@ class MainActivity : ComponentActivity() {
         val themePreferences = getSharedPreferences("sephloop_settings", MODE_PRIVATE)
         setContent {
             var selectedTheme by remember {
-                mutableStateOf(themePreferences.getString("app_theme", SephLoopColors.DARK) ?: SephLoopColors.DARK)
+                val saved = themePreferences.getString("app_theme", SephLoopColors.DARK) ?: SephLoopColors.DARK
+                SephLoopColors.setTheme(saved)
+                mutableStateOf(saved)
             }
             SideEffect {
                 SephLoopColors.setTheme(selectedTheme)
@@ -169,6 +171,7 @@ class MainActivity : ComponentActivity() {
                         uploadedVideoId = pendingUploadedVideoId,
                         themeName = selectedTheme,
                         onThemeChanged = { next ->
+                            SephLoopColors.setTheme(next)
                             themePreferences.edit().putString("app_theme", next).apply()
                             selectedTheme = next
                         },
@@ -719,10 +722,15 @@ private fun HomeShell(
                         .height(68.dp)
                         .shadow(18.dp, RoundedCornerShape(34.dp), clip = false),
                     shape = RoundedCornerShape(34.dp),
-                    color = Color(0xD1121218),
+                    color = when (themeName) {
+                        SephLoopColors.WHITE -> Color(0xE0FFFFFF)
+                        SephLoopColors.PEARL -> Color(0xB8FFFFFF)
+                        SephLoopColors.ZAMBEZI -> Color(0xE6FFFFFF)
+                        else -> Color(0xD1121218)
+                    },
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        SephLoopColors.SephGrey.copy(alpha = 0.24f)
+                        SephLoopColors.Divider.copy(alpha = if (themeName == SephLoopColors.DARK) 0.24f else 0.62f)
                     )
                 ) {
                     Row(
