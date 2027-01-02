@@ -48,7 +48,7 @@ object UploadNotifications {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        NotificationManagerCompat.from(context).notify(SUCCESS_ID, notification)
+        runCatching { NotificationManagerCompat.from(context).notify(SUCCESS_ID, notification) }
     }
 
     fun showFailed(context: Context, workId: String) {
@@ -81,7 +81,7 @@ object UploadNotifications {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        NotificationManagerCompat.from(context).notify(FAILURE_ID, notification)
+        runCatching { NotificationManagerCompat.from(context).notify(FAILURE_ID, notification) }
     }
 }
 
