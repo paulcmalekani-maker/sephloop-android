@@ -110,7 +110,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,visibility,status,storage_account_id,storage_key,media_type,playback_storage_key,thumbnail_storage_key")
+        .select("id,visibility,status,storage_account_id,storage_key,media_type,playback_storage_key,playback_renditions,thumbnail_storage_key")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video || video.visibility !== "public") {
@@ -382,6 +382,9 @@ Deno.serve(async (request) => {
         return json(200, { video_id: videoId, status: "published", upload_complete: true });
       }
       if (video.upload_completed_at) {
+        if (video.media_type === "video" && video.status === "processing") {
+          await dispatchVideoWorker(admin, videoId);
+        }
         return json(200, { video_id: videoId, status: video.status, upload_complete: true });
       }
       if (video.status !== "processing") return json(409, { error: "upload_not_active" });
@@ -739,9 +742,20 @@ Deno.serve(async (request) => {
             { expiresIn: 900 },
           )
         : null;
+      const renditionEntries = Object.entries(video.playback_renditions ?? {})
+        .filter(([height, key]) => ["360", "540", "720"].includes(height) && typeof key === "string");
+      const signedRenditions = Object.fromEntries(await Promise.all(renditionEntries.map(async ([height, key]) => [
+        height,
+        await getSignedUrl(
+          storage.client,
+          new GetObjectCommand({ Bucket: storage.bucket, Key: String(key) }),
+          { expiresIn: 900 },
+        ),
+      ])));
       return json(200, {
         video_id: videoId,
         playback_url: playbackUrl,
+        playback_renditions: signedRenditions,
         thumbnail_url: thumbnailUrl,
         expires_in: 900,
       });
