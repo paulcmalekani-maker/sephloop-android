@@ -103,7 +103,7 @@ import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.PresenceRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.discover.CreatorProfileScreen
-import com.sephloop.app.discover.DiscoverScreen
+import com.sephloop.app.friends.FriendsScreen
 import com.sephloop.app.discover.HashtagHubScreen
 import com.sephloop.app.feed.VideoFeedScreen
 import com.sephloop.app.inbox.InboxScreen
@@ -134,7 +134,7 @@ import kotlinx.coroutines.isActive
 import androidx.lifecycle.lifecycleScope
 
 private enum class AppDestination(val label: String) {
-    HOME("Home"), DISCOVER("Discover"), CREATE("Create"), INBOX("Inbox"), PROFILE("Profile")
+    HOME("Home"), FRIENDS("Friends"), CREATE("Create"), INBOX("Inbox"), PROFILE("Profile")
 }
 
 class MainActivity : ComponentActivity() {
@@ -786,7 +786,7 @@ private fun HomeShell(
                             val selected = destination == item
                             val icon = when (item) {
                                 AppDestination.HOME -> Icons.Filled.Home
-                                AppDestination.DISCOVER -> Icons.Filled.Explore
+                                AppDestination.FRIENDS -> Icons.Outlined.PersonAddAlt1
                                 AppDestination.CREATE -> Icons.Filled.Add
                                 AppDestination.INBOX -> Icons.Filled.Inbox
                                 AppDestination.PROFILE -> Icons.Filled.Person
@@ -903,7 +903,7 @@ private fun HomeShell(
                 onUseSound = {
                     if (!isAuthenticated) requestSignIn()
                 },
-                onOpenDiscover = { navigateTo(AppDestination.DISCOVER) },
+                onOpenDiscover = { navigateTo(AppDestination.FRIENDS) },
                 onOpenLive = { liveOpen = true },
                 postedVideoId = postedVideoId,
                 showPostedSuccess = showPostedSuccessBanner,
@@ -912,7 +912,7 @@ private fun HomeShell(
                 onPostedSuccessDismissed = { showPostedSuccessBanner = false }
                 )
             }
-            AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true }, onOpenHashtags = { selectedHashtag = null; navigateTo(AppDestination.DISCOVER); selectedHashtag = it })
+            AppDestination.FRIENDS -> FriendsScreen(onCreatorSelected = { selectedCreator = it }, onRequireSignIn = requestSignIn)
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> if (isAuthenticated) {
                 InboxScreen(

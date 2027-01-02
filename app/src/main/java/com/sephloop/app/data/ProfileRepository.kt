@@ -71,4 +71,15 @@ class ProfileRepository {
                 }
             }
     }
+
+    suspend fun getSuggestedProfiles(excludingUserId: String, maxResults: Int = 30): List<Profile> {
+        return SupabaseClientProvider.client
+            .from("profiles")
+            .select {
+                filter { neq("id", excludingUserId) }
+                limit(maxResults.coerceIn(1, 50).toLong())
+            }
+            .decodeList<Profile>()
+    }
+
 }
