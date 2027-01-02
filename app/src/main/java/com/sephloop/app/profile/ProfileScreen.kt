@@ -470,7 +470,11 @@ fun ProfileScreen(
                             )
                         }
                     }
-                    Text(profile?.username?.let { "@$it" } ?: "", color = ProfileMuted)
+                    Text(
+                        profile?.username?.let { "@$it" } ?: "",
+                        color = ProfileText,
+                        fontWeight = if (SephLoopColors.isZambezi) FontWeight.Bold else FontWeight.Normal
+                    )
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -799,13 +803,13 @@ fun ProfileScreen(
                                                 }
                                                 drawPath(
                                                     triangle,
-                                                    SephLoopColors.SephWhite,
+                                                    SephLoopColors.OnMedia,
                                                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx())
                                                 )
                                             }
                                             Text(
                                                 formatProfileCount(video.viewCount),
-                                                color = SephLoopColors.SephWhite,
+                                                color = SephLoopColors.OnMedia,
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
