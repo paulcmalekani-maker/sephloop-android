@@ -1342,8 +1342,8 @@ fun SharedProfileVideoViewer(
         bookmarked = runCatching { interactions.isBookmarked(video.id, id) }.getOrDefault(false)
     }
 
-    LaunchedEffect(video.id) {
-        if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
+    LaunchedEffect(video.id, playbackUrl) {
+        if (video.mediaType == "video" && playbackUrl.isNullOrBlank() && !loading) {
             try {
                 playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
                 loadError = null
@@ -1457,7 +1457,20 @@ fun SharedProfileVideoViewer(
                         }
                     }
                 )
-                else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
+                else -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
+                    TextButton(onClick = {
+                        playbackRefreshAttempted = false
+                        loadError = null
+                        loading = true
+                        playbackUrl = null
+                    }) {
+                        Text("Retry", color = SephLoopColors.OnMedia)
+                    }
+                }
             }
 
             IconButton(
