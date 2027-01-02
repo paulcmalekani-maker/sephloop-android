@@ -127,10 +127,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.BLACK
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.BLACK
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = 0
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
         handleAuthIntent(intent)
         setContent {
             MaterialTheme(
@@ -141,7 +142,8 @@ class MainActivity : ComponentActivity() {
                     background = SephLoopColors.Black,
                     surface = SephLoopColors.SurfaceBlue,
                     onSurface = SephLoopColors.SephWhite,
-                    onBackground = SephLoopColors.SephWhite
+                    onBackground = SephLoopColors.SephWhite,
+                    error = SephLoopColors.SephPink
                 )
             ) {
                 Surface(
