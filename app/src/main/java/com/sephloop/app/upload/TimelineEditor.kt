@@ -212,7 +212,7 @@ fun TimelineEditorScreen(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             itemsIndexed(clips) { index, clip ->
                 Surface(
-                    color = if (selectedIndex == index) Color(0xFF46202B) else SephLoopColors.SephDarkSoft,
+                    color = if (selectedIndex == index) SephLoopColors.SephPurple.copy(alpha = 0.25f) else SephLoopColors.SephDarkSoft,
                     shape = RoundedCornerShape(10.dp),
                     onClick = {
                         selectedIndex = index
