@@ -96,7 +96,7 @@ Deno.serve(async (request) => {
       }
     }
 
-    const videoColumns = "id,user_id,caption,storage_key,storage_account_id,playback_storage_key,thumbnail_storage_key,duration_seconds,media_type,mime_type,file_size_bytes,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,created_at,sound_id";
+    const videoColumns = "id,user_id,caption,storage_key,storage_account_id,playback_storage_key,thumbnail_storage_key,duration_seconds,media_type,mime_type,file_size_bytes,visibility,status,country_code,language_code,like_count,comment_count,view_count,share_count,bookmark_count,created_at,sound_id";
     let page: Record<string, unknown>[] = [];
     let hasMore = false;
     let nextCursor: string | null = null;
@@ -205,7 +205,7 @@ Deno.serve(async (request) => {
     ];
     const { data: creators, error: creatorsError } = await supabase
       .from("profiles")
-      .select("id,username,display_name,avatar_url")
+      .select("id,username,display_name,avatar_url,is_verified")
       .in("id", creatorIdsOnPage);
     if (creatorsError) throw creatorsError;
     const creatorMap = new Map((creators ?? []).map((creator: { id: string }) => [creator.id, creator]));
