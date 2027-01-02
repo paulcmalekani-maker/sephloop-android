@@ -106,7 +106,9 @@ fun CreatorProfileScreen(
     profile: Profile,
     onBack: () -> Unit,
     onRequireSignIn: () -> Unit,
-    onMessage: () -> Unit = {}
+    onMessage: () -> Unit = {},
+    onOpenHashtag: (String) -> Unit = {},
+    onUseSound: (String) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -501,7 +503,9 @@ fun CreatorProfileScreen(
             currentProfile = profile,
             onDismiss = { selectedVideo = null },
             onDeleteVideo = null,
-            onAddToPlaylist = null
+            onAddToPlaylist = null,
+            onOpenHashtag = onOpenHashtag,
+            onUseSound = onUseSound
         )
     }
 
