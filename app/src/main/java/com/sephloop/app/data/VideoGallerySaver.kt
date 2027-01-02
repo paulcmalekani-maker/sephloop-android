@@ -49,11 +49,11 @@ class VideoGallerySaver {
 
         var lastError: Exception? = null
         for (attempt in 0 until 3) {
-            val signedUrl = if (attempt == 0) firstUrl else {
-                withContext(Dispatchers.IO) { repository.getDownloadUrl(video.id) }
-                    ?: throw IOException("A fresh branded download link is not ready yet.")
-            }
             try {
+                val signedUrl = if (attempt == 0) firstUrl else {
+                    withContext(Dispatchers.IO) { repository.getDownloadUrl(video.id) }
+                        ?: throw IOException("A fresh branded download link is not ready yet.")
+                }
                 val savedUri = withContext(Dispatchers.IO) {
                     val resolver = context.contentResolver
                     val values = ContentValues().apply {
