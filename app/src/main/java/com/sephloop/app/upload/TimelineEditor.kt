@@ -2,6 +2,7 @@
 
 package com.sephloop.app.upload
 
+import com.sephloop.app.ui.SephLoopColors
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -118,11 +119,11 @@ fun TimelineEditorScreen(
         player.seekTo(sourcePositionMs.coerceAtLeast(0L))
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF08090B)).padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark).padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("Cancel", color = Color.White) }
+            TextButton(onClick = onBack) { Text("Cancel", color = SephLoopColors.SephWhite) }
             Spacer(Modifier.weight(1f))
-            Text("Edit video", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("Edit video", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.weight(1f))
             TextButton(enabled = !exporting, onClick = {
                 exporting = true
@@ -143,10 +144,10 @@ fun TimelineEditorScreen(
                         error = e.message ?: "Unable to export this edit."
                     } finally { exporting = false }
                 }
-            }) { Text(if (exporting) "Exporting…" else "Next", color = Color(0xFFFF3158)) }
+            }) { Text(if (exporting) "Exporting…" else "Next", color = SephLoopColors.SephPink) }
         }
 
-        Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f).background(SephLoopColors.SephDark, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx -> PlayerView(ctx).apply { useController = true; this.player = player } },
@@ -163,7 +164,7 @@ fun TimelineEditorScreen(
                     Text(item.text, modifier = Modifier.align(Alignment.Center)
                         .offset(x = maxWidth * item.x, y = maxHeight * item.y)
                         .graphicsLayer(scaleX = item.scale, scaleY = item.scale, rotationZ = item.rotation),
-                        color = Color.White,
+                        color = SephLoopColors.SephWhite,
                         style = MaterialTheme.typography.headlineMedium.copy(fontSize = item.size.sp),
                         fontFamily = when(item.font) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif })
                 }
@@ -178,14 +179,14 @@ fun TimelineEditorScreen(
                     },
                     onDragEnd = {
                         if (!eraseMode && currentPoints.size > 1) {
-                            strokes = strokes + DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd)
+                            strokes = strokes + DrawStroke(currentPoints, SephLoopColors.SephPink, 7f, drawStart, drawEnd)
                         }
                         currentPoints = emptyList()
                     },
                     onDragCancel = { currentPoints = emptyList() }
                 )
             }) {
-                (strokes.filter { previewSecond in it.start..it.end } + listOfNotNull(if (currentPoints.size > 1 && !eraseMode) DrawStroke(currentPoints, Color(0xFFFF3158), 7f, drawStart, drawEnd) else null)).forEach { stroke ->
+                (strokes.filter { previewSecond in it.start..it.end } + listOfNotNull(if (currentPoints.size > 1 && !eraseMode) DrawStroke(currentPoints, SephLoopColors.SephPink, 7f, drawStart, drawEnd) else null)).forEach { stroke ->
                     val p = Path()
                     stroke.points.forEachIndexed { i, point ->
                         val x = point.first * size.width
@@ -197,7 +198,7 @@ fun TimelineEditorScreen(
             }
         }
 
-        Text("Preview position · ${previewSecond.toInt()}s", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+        Text("Preview position · ${previewSecond.toInt()}s", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
         Slider(
             value = previewSecond.coerceIn(0f, timelineDurationSeconds),
             onValueChange = { position ->
@@ -206,12 +207,12 @@ fun TimelineEditorScreen(
             },
             valueRange = 0f..timelineDurationSeconds
         )
-        Text("TIMELINE · ${clips.size} clips", color = Color.White, style = MaterialTheme.typography.labelLarge,
+        Text("TIMELINE · ${clips.size} clips", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             itemsIndexed(clips) { index, clip ->
                 Surface(
-                    color = if (selectedIndex == index) Color(0xFF46202B) else Color(0xFF1B1D22),
+                    color = if (selectedIndex == index) Color(0xFF46202B) else SephLoopColors.SephDarkSoft,
                     shape = RoundedCornerShape(10.dp),
                     onClick = {
                         selectedIndex = index
@@ -219,9 +220,9 @@ fun TimelineEditorScreen(
                     }
                 ) {
                     Column(Modifier.width(104.dp).padding(9.dp)) {
-                        Text("Clip ${index + 1}", color = Color.White)
+                        Text("Clip ${index + 1}", color = SephLoopColors.SephWhite)
                         Text("${clip.start.toInt()}–${clip.end.toInt()}s · ${clip.speed}x",
-                            color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -236,15 +237,15 @@ fun TimelineEditorScreen(
         }
         when (toolTab) {
             "Clips" -> Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
-                Text("Trim start · ${active.start.toInt()}s", color = Color.White)
+                Text("Trim start · ${active.start.toInt()}s", color = SephLoopColors.SephWhite)
                 Slider(value = active.start.coerceIn(0f, (active.end - 0.2f).coerceAtLeast(0f)),
                     onValueChange = { v -> clips = clips.toMutableList().also { it[selectedIndex] = active.copy(start = v) } },
                     valueRange = 0f..(active.video.durationMs / 1000f).coerceAtLeast(0.2f))
-                Text("Trim end · ${active.end.toInt()}s", color = Color.White)
+                Text("Trim end · ${active.end.toInt()}s", color = SephLoopColors.SephWhite)
                 Slider(value = active.end.coerceIn((active.start + 0.2f), active.video.durationMs / 1000f),
                     onValueChange = { v -> clips = clips.toMutableList().also { it[selectedIndex] = active.copy(end = v) } },
                     valueRange = 0f..(active.video.durationMs / 1000f).coerceAtLeast(0.2f))
-                Text("Playback speed · ${active.speed}x", color = Color.White)
+                Text("Playback speed · ${active.speed}x", color = SephLoopColors.SephWhite)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f).forEach { speed ->
                         FilterChip(selected = active.speed == speed, onClick = {
@@ -253,7 +254,7 @@ fun TimelineEditorScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mute clip audio", color = Color.White, modifier = Modifier.weight(1f))
+                    Text("Mute clip audio", color = SephLoopColors.SephWhite, modifier = Modifier.weight(1f))
                     Switch(active.muted, onCheckedChange = { v ->
                         clips = clips.toMutableList().also { it[selectedIndex] = active.copy(muted = v) }
                     })
@@ -266,7 +267,7 @@ fun TimelineEditorScreen(
             }
             "Text" -> Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Text layers · ${textOverlays.size}", color = Color.White, modifier = Modifier.weight(1f))
+                    Text("Text layers · ${textOverlays.size}", color = SephLoopColors.SephWhite, modifier = Modifier.weight(1f))
                     Button(onClick = {
                         val id = nextOverlayId++
                         textOverlays = textOverlays + TextOverlay(id, "Your text", start = 0f, end = timelineDurationSeconds)
@@ -285,35 +286,35 @@ fun TimelineEditorScreen(
                             FilterChip(selectedText.font == i, { textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(font = i) else it } }, { Text(name) })
                         }
                     }
-                    Text("Text size · ${selectedText.size.toInt()}", color = Color.White)
+                    Text("Text size · ${selectedText.size.toInt()}", color = SephLoopColors.SephWhite)
                     Slider(selectedText.size, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(size = v) else it } }, valueRange = 22f..76f)
-                    Text("Timing · ${selectedText.start.toInt()}s – ${selectedText.end.toInt()}s", color = Color.LightGray)
+                    Text("Timing · ${selectedText.start.toInt()}s – ${selectedText.end.toInt()}s", color = SephLoopColors.SephGrey)
                     Slider(selectedText.start.coerceIn(0f, timelineDurationSeconds), { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(start = v.coerceAtMost(it.end)) else it } }, valueRange = 0f..timelineDurationSeconds)
                     Slider(selectedText.end.coerceIn(selectedText.start, timelineDurationSeconds), { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(end = v.coerceAtLeast(it.start)) else it } }, valueRange = 0f..timelineDurationSeconds)
-                    Text("Position X · ${selectedText.x}", color = Color.LightGray)
+                    Text("Position X · ${selectedText.x}", color = SephLoopColors.SephGrey)
                     Slider(selectedText.x, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(x = v) else it } }, valueRange = -0.4f..0.4f)
-                    Text("Position Y · ${selectedText.y}", color = Color.LightGray)
+                    Text("Position Y · ${selectedText.y}", color = SephLoopColors.SephGrey)
                     Slider(selectedText.y, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(y = v) else it } }, valueRange = -0.4f..0.4f)
-                    Text("Scale · ${selectedText.scale}", color = Color.LightGray)
+                    Text("Scale · ${selectedText.scale}", color = SephLoopColors.SephGrey)
                     Slider(selectedText.scale, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(scale = v) else it } }, valueRange = 0.5f..2.5f)
-                    Text("Rotation · ${selectedText.rotation.toInt()}°", color = Color.LightGray)
+                    Text("Rotation · ${selectedText.rotation.toInt()}°", color = SephLoopColors.SephGrey)
                     Slider(selectedText.rotation, { v -> textOverlays = textOverlays.map { if (it.id == selectedText.id) it.copy(rotation = v) else it } }, valueRange = -180f..180f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { val id = nextOverlayId++; textOverlays = textOverlays + selectedText.copy(id = id); selectedTextId = id }) { Text("Duplicate") }
                         TextButton(onClick = { textOverlays = textOverlays.filterNot { it.id == selectedText.id }; selectedTextId = textOverlays.lastOrNull()?.id }) { Text("Delete layer") }
                     }
-                } else Text("Add a text layer to begin.", color = Color.LightGray)
+                } else Text("Add a text layer to begin.", color = SephLoopColors.SephGrey)
                 OutlinedTextField(caption, { caption = it }, label = { Text("Post caption") }, modifier = Modifier.fillMaxWidth())
             }
             "Stickers" -> Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sticker layers · ${stickerOverlays.size}", color = Color.White)
+                Text("Sticker layers · ${stickerOverlays.size}", color = SephLoopColors.SephWhite)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("❤️", "😂", "🔥", "✨", "🌍", "🇿🇲", "💯", "🎉", "👑", "🙌").forEach { item ->
                         Surface(onClick = {
                             val id = nextOverlayId++
                             stickerOverlays = stickerOverlays + StickerOverlay(id, item, start = 0f, end = timelineDurationSeconds)
                             selectedStickerId = id
-                        }, color = Color(0xFF24262B), shape = RoundedCornerShape(12.dp)) {
+                        }, color = SephLoopColors.SephDarkSoft, shape = RoundedCornerShape(12.dp)) {
                             Text(item, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge)
                         }
                     }
@@ -329,30 +330,30 @@ fun TimelineEditorScreen(
                             FilterChip(selectedSticker.motion == i, { stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(motion = i) else it } }, { Text(name) })
                         }
                     }
-                    Text("Timing · ${selectedSticker.start.toInt()}s – ${selectedSticker.end.toInt()}s", color = Color.LightGray)
+                    Text("Timing · ${selectedSticker.start.toInt()}s – ${selectedSticker.end.toInt()}s", color = SephLoopColors.SephGrey)
                     Slider(selectedSticker.start.coerceIn(0f, timelineDurationSeconds), { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(start = v.coerceAtMost(it.end)) else it } }, valueRange = 0f..timelineDurationSeconds)
                     Slider(selectedSticker.end.coerceIn(selectedSticker.start, timelineDurationSeconds), { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(end = v.coerceAtLeast(it.start)) else it } }, valueRange = 0f..timelineDurationSeconds)
-                    Text("Position X · ${selectedSticker.x}", color = Color.LightGray)
+                    Text("Position X · ${selectedSticker.x}", color = SephLoopColors.SephGrey)
                     Slider(selectedSticker.x, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(x = v) else it } }, valueRange = -0.4f..0.4f)
-                    Text("Position Y · ${selectedSticker.y}", color = Color.LightGray)
+                    Text("Position Y · ${selectedSticker.y}", color = SephLoopColors.SephGrey)
                     Slider(selectedSticker.y, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(y = v) else it } }, valueRange = -0.4f..0.4f)
-                    Text("Scale · ${selectedSticker.scale}", color = Color.LightGray)
+                    Text("Scale · ${selectedSticker.scale}", color = SephLoopColors.SephGrey)
                     Slider(selectedSticker.scale, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(scale = v) else it } }, valueRange = 0.5f..3f)
-                    Text("Rotation · ${selectedSticker.rotation.toInt()}°", color = Color.LightGray)
+                    Text("Rotation · ${selectedSticker.rotation.toInt()}°", color = SephLoopColors.SephGrey)
                     Slider(selectedSticker.rotation, { v -> stickerOverlays = stickerOverlays.map { if (it.id == selectedSticker.id) it.copy(rotation = v) else it } }, valueRange = -180f..180f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { val id = nextOverlayId++; stickerOverlays = stickerOverlays + selectedSticker.copy(id = id); selectedStickerId = id }) { Text("Duplicate") }
                         TextButton(onClick = { stickerOverlays = stickerOverlays.filterNot { it.id == selectedSticker.id }; selectedStickerId = stickerOverlays.lastOrNull()?.id }) { Text("Delete layer") }
                     }
-                } else Text("Choose a sticker above to add a new independent layer.", color = Color.LightGray)
-                Text("Each sticker has its own timeline and animation.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                } else Text("Choose a sticker above to add a new independent layer.", color = SephLoopColors.SephGrey)
+                Text("Each sticker has its own timeline and animation.", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.bodySmall)
             }
             "Draw" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Draw on preview", color = Color.White, modifier = Modifier.weight(1f))
+                    Text("Draw on preview", color = SephLoopColors.SephWhite, modifier = Modifier.weight(1f))
                     Switch(drawingEnabled, { drawingEnabled = it })
                 }
-                Text("Drawing timing · ${drawStart.toInt()}s–${drawEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = Color.LightGray)
+                Text("Drawing timing · ${drawStart.toInt()}s–${drawEnd.coerceAtMost(timelineDurationSeconds).toInt()}s", color = SephLoopColors.SephGrey)
                 Slider(drawStart.coerceIn(0f, timelineDurationSeconds), { drawStart = it.coerceAtMost(drawEnd) }, valueRange = 0f..timelineDurationSeconds)
                 Slider(drawEnd.coerceIn(drawStart, timelineDurationSeconds), { drawEnd = it.coerceAtLeast(drawStart) }, valueRange = 0f..timelineDurationSeconds)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -362,14 +363,14 @@ fun TimelineEditorScreen(
                 }
             }
             "Cover" -> Column {
-                Text("Choose cover frame · ${coverSecond.toInt()}s", color = Color.White)
+                Text("Choose cover frame · ${coverSecond.toInt()}s", color = SephLoopColors.SephWhite)
                 Slider(coverSecond.coerceIn(0f, timelineDurationSeconds),
                     { coverSecond = it }, valueRange = 0f..timelineDurationSeconds)
-                Text("The selected frame is saved as the video's cover image.", color = Color.LightGray)
+                Text("The selected frame is saved as the video's cover image.", color = SephLoopColors.SephGrey)
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFFFF3158))
+        if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = SephLoopColors.SephPink)
         Spacer(Modifier.height(8.dp))
     }
 }
