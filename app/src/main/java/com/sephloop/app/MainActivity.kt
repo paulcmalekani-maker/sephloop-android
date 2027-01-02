@@ -111,6 +111,11 @@ import com.sephloop.app.upload.PostMediaReviewScreen
 import com.sephloop.app.upload.PostUploadWorker
 import androidx.work.WorkManager
 import androidx.work.WorkInfo
+import androidx.work.Data
+import java.util.UUID
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.outlined.Refresh
 import com.sephloop.app.upload.CameraStudioScreen
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -451,6 +456,11 @@ private fun HomeShell(
     var showPostReview by remember { mutableStateOf(false) }
     var showCameraStudio by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var uploadStage by remember { mutableStateOf<String?>(null) }
+    var uploadProgress by remember { mutableStateOf(0) }
+    var failedUploadInput by remember { mutableStateOf<Data?>(null) }
+    var postedVideoId by remember { mutableStateOf<String?>(null) }
+    var showPostedSuccessBanner by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -575,6 +585,9 @@ private fun HomeShell(
                     showPostReview = false
                     selectedPostMedia = null
                     selectedCaption = ""
+                    uploadStage = PostUploadWorker.STAGE_PREPARING
+                    uploadProgress = 0
+                    failedUploadInput = null
                     returnToHome()
                 }
             )
@@ -618,23 +631,50 @@ private fun HomeShell(
     }
 
     val networkOnline by NetworkStatus.online.collectAsState()
-    var uploadActive by remember { mutableStateOf(false) }
-    var uploadProgress by remember { mutableStateOf(0f) }
     LaunchedEffect(systemUiView.context) {
-        val workManager = WorkManager.getInstance(systemUiView.context)
+        val context = systemUiView.context.applicationContext
+        val workManager = WorkManager.getInstance(context)
         while (true) {
-            val infos = withContext(Dispatchers.IO) {
-                workManager.getWorkInfosByTag(PostUploadWorker.TAG).get()
+            val workId = PostUploadWorker.activeWorkId(context)
+            if (workId.isNullOrBlank()) {
+                if (uploadStage != "failed") {
+                    uploadStage = null
+                    failedUploadInput = null
+                }
+            } else {
+                val info = runCatching {
+                    withContext(Dispatchers.IO) {
+                        workManager.getWorkInfoById(UUID.fromString(workId)).get()
+                    }
+                }.getOrNull()
+                when (info?.state) {
+                    WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.RUNNING -> {
+                        uploadStage = info.progress.getString(PostUploadWorker.KEY_STAGE)
+                            ?: PostUploadWorker.STAGE_PREPARING
+                        uploadProgress = info.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0)
+                        failedUploadInput = null
+                    }
+                    WorkInfo.State.SUCCEEDED -> {
+                        val completedVideoId = info.outputData.getString(PostUploadWorker.KEY_VIDEO_ID)
+                        if (!completedVideoId.isNullOrBlank()) {
+                            postedVideoId = completedVideoId
+                            showPostedSuccessBanner = true
+                            destinationHistory.clear()
+                            destination = AppDestination.HOME
+                            homeRefreshVersion++
+                        }
+                        PostUploadWorker.clearActiveWork(context, workId)
+                        uploadStage = null
+                        failedUploadInput = null
+                    }
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                        uploadStage = "failed"
+                        failedUploadInput = info.inputData
+                    }
+                    else -> Unit
+                }
             }
-            val active = infos.filter {
-                it.state == WorkInfo.State.ENQUEUED ||
-                    it.state == WorkInfo.State.RUNNING ||
-                    it.state == WorkInfo.State.BLOCKED
-            }
-            uploadActive = active.isNotEmpty()
-            uploadProgress = if (active.isEmpty()) 0f else
-                active.map { it.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0) / 100f }.average().toFloat()
-            delay(750)
+            delay(500)
         }
     }
     Scaffold(
@@ -750,22 +790,6 @@ private fun HomeShell(
                         )
                     }
                 }
-                if (uploadActive) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = SephLoopColors.SephDarkSoft,
-                        contentColor = SephLoopColors.SephWhite
-                    ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            Text("Uploading post…", style = MaterialTheme.typography.labelSmall)
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { uploadProgress },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                color = SephLoopColors.SephPurple
-                            )
-                        }
-                    }
-                }
             }
         when (destination) {
             AppDestination.HOME -> androidx.compose.runtime.key(homeRefreshVersion) {
@@ -777,7 +801,10 @@ private fun HomeShell(
                     if (!isAuthenticated) requestSignIn()
                 },
                 onOpenDiscover = { navigateTo(AppDestination.DISCOVER) },
-                onOpenLive = { liveOpen = true }
+                onOpenLive = { liveOpen = true },
+                postedVideoId = postedVideoId,
+                showPostedSuccess = showPostedSuccessBanner,
+                onPostedSuccessDismissed = { showPostedSuccessBanner = false }
                 )
             }
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true }, onOpenHashtags = { selectedHashtag = null; navigateTo(AppDestination.DISCOVER); selectedHashtag = it })
@@ -816,6 +843,22 @@ private fun HomeShell(
                 it,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
                 color = MaterialTheme.colorScheme.error
+            )
+        }
+        uploadStage?.let { stage ->
+            UploadStatusBanner(
+                stage = stage,
+                progress = uploadProgress,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+                onRetry = {
+                    val input = failedUploadInput
+                    if (stage == "failed" && input != null) {
+                        PostUploadWorker.retry(systemUiView.context, input)
+                        uploadStage = PostUploadWorker.STAGE_PREPARING
+                        uploadProgress = 0
+                        failedUploadInput = null
+                    }
+                }
             )
         }
         }
@@ -907,5 +950,54 @@ private fun PlaceholderScreen(title: String, subtitle: String) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(10.dp))
         Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun UploadStatusBanner(
+    stage: String,
+    progress: Int,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit
+) {
+    val failed = stage == "failed"
+    val uploading = stage == PostUploadWorker.STAGE_UPLOADING
+    val message = when {
+        failed -> "Upload failed. Tap to retry"
+        uploading -> "Uploading video... ${progress.coerceIn(0, 100)}%"
+        else -> "Preparing video..."
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(14.dp))
+            .clickable(enabled = failed, onClick = onRetry),
+        shape = RoundedCornerShape(14.dp),
+        color = SephLoopColors.SephDarkSoft,
+        contentColor = SephLoopColors.SephWhite
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (failed) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, tint = SephLoopColors.SephPink)
+                } else {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = SephLoopColors.SephPurple,
+                        strokeWidth = 2.dp
+                    )
+                }
+                Text(message, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+            }
+            if (!failed) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { if (uploading) progress.coerceIn(0, 100) / 100f else 0.08f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = SephLoopColors.SephPurple,
+                    trackColor = SephLoopColors.SephGrey.copy(alpha = 0.25f)
+                )
+            }
+        }
     }
 }
