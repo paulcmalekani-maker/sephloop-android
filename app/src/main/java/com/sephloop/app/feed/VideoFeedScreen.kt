@@ -155,6 +155,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun VideoFeedScreen(
     onCreatorSelected: (Profile) -> Unit,
+    onOpenHashtag: (String) -> Unit = {},
     onUseSound: (String) -> Unit = {},
     onOpenDiscover: () -> Unit = {},
     onOpenLive: () -> Unit = {},
@@ -343,6 +344,7 @@ fun VideoFeedScreen(
                                 prefetchedPlaybackUrl = prefetchedPlaybackUrls[videos[page].id],
                                 publicMediaDataSourceFactory = publicMediaDataSourceFactory,
                                 onCreatorSelected = onCreatorSelected,
+                                onOpenHashtag = onOpenHashtag,
                                 onUseSound = onUseSound,
                                 onRequireSignIn = onRequireSignIn
                             )
@@ -445,6 +447,7 @@ private fun VideoFeedItem(
     prefetchedPlaybackUrl: String? = null,
     publicMediaDataSourceFactory: DataSource.Factory? = null,
     onCreatorSelected: (Profile) -> Unit,
+    onOpenHashtag: (String) -> Unit,
     onUseSound: (String) -> Unit,
     onRequireSignIn: () -> Unit
 ) {
@@ -943,13 +946,36 @@ private fun VideoFeedItem(
                 }
             }
             if (captionText.isNotBlank()) {
-                Text(
-                    if (!captionExpanded && captionText.length > 85) captionText.take(82).trimEnd() + "… more" else captionText,
-                    modifier = Modifier.clickable { captionExpanded = !captionExpanded },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SephLoopColors.SephWhite,
+                val captionAnnotated = remember(video.id, captionText, captionExpanded) {
+                    val builder = androidx.compose.ui.text.buildAnnotatedString {
+                        val visibleText = if (!captionExpanded && captionText.length > 85) {
+                            captionText.take(82).trimEnd() + "… more"
+                        } else captionText
+                        append(visibleText)
+                        Regex("#[A-Za-z0-9_]{1,30}").findAll(visibleText).forEach { match ->
+                            addStringAnnotation("hashtag", match.value.removePrefix("#"), match.range.first, match.range.last + 1)
+                            addStyle(
+                                androidx.compose.ui.text.SpanStyle(
+                                    color = SephLoopColors.SephPink,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                match.range.first,
+                                match.range.last + 1
+                            )
+                        }
+                    }
+                    builder
+                }
+                androidx.compose.foundation.text.ClickableText(
+                    text = captionAnnotated,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = SephLoopColors.SephWhite),
                     maxLines = if (captionExpanded) Int.MAX_VALUE else 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    onClick = { offset ->
+                        val hashtag = captionAnnotated.getStringAnnotations("hashtag", offset, offset).firstOrNull()
+                        if (hashtag != null) onOpenHashtag(hashtag.item)
+                        else captionExpanded = !captionExpanded
+                    }
                 )
             }
             if (video.mediaType == "video") {
