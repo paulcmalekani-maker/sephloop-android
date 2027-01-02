@@ -461,6 +461,7 @@ private fun HomeShell(
     var failedUploadInput by remember { mutableStateOf<Data?>(null) }
     var postedVideoId by remember { mutableStateOf<String?>(null) }
     var showPostedSuccessBanner by remember { mutableStateOf(false) }
+    var postedSuccessBannerShownForId by remember { mutableStateOf<String?>(null) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -531,6 +532,7 @@ private fun HomeShell(
                         if (!completedVideoId.isNullOrBlank()) {
                             postedVideoId = completedVideoId
                             showPostedSuccessBanner = true
+                            postedSuccessBannerShownForId = null
                             authOpen = false
                             liveOpen = false
                             settingsOpen = false
@@ -817,6 +819,8 @@ private fun HomeShell(
                 onOpenLive = { liveOpen = true },
                 postedVideoId = postedVideoId,
                 showPostedSuccess = showPostedSuccessBanner,
+                postedBannerAlreadyShown = postedSuccessBannerShownForId == postedVideoId,
+                onPostedSuccessShown = { postedSuccessBannerShownForId = postedVideoId },
                 onPostedSuccessDismissed = { showPostedSuccessBanner = false }
                 )
             }
