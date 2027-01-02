@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +49,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
+import com.sephloop.app.data.Profile
+import com.sephloop.app.data.ProfileRepository
 import androidx.core.content.ContextCompat
 import com.sephloop.app.data.EdgeFunctionGateway
 import io.livekit.android.LiveKit
@@ -502,6 +507,10 @@ private fun LiveRoomScreen(
         }
     }
 
+    var hostProfile by remember(connection.token) { mutableStateOf<Profile?>(null) }
+    LaunchedEffect(connection.stream.hostId) {
+        hostProfile = runCatching { ProfileRepository().getProfile(connection.stream.hostId) }.getOrNull()
+    }
     var showEndConfirm by remember(connection.token) { mutableStateOf(false) }
     val mediaShadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 4f)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -533,11 +542,21 @@ private fun LiveRoomScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(shape = CircleShape, color = Color.DarkGray, modifier = Modifier.size(32.dp)) {
-                Box(contentAlignment = Alignment.Center) { Text(connection.stream.title.take(1).uppercase(), color = Color.White) }
+            if (!hostProfile?.avatarUrl.isNullOrBlank()) {
+                AsyncImage(model = hostProfile?.avatarUrl, contentDescription = null, modifier = Modifier.size(32.dp).clip(CircleShape))
+            } else {
+                Surface(shape = CircleShape, color = Color.DarkGray, modifier = Modifier.size(32.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Text((hostProfile?.username ?: connection.stream.title).take(1).uppercase(), color = Color.White) }
+                }
             }
-            Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.labelLarge.copy(shadow = mediaShadow), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-            Surface(color = Color(0xFFFF2E88), shape = RoundedCornerShape(4.dp)) {
+            Text(
+                hostProfile?.displayName?.takeIf { it.isNotBlank() } ?: hostProfile?.username ?: connection.stream.title,
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge.copy(shadow = mediaShadow),
+                maxLines = 1,
+                modifier = Modifier.widthIn(max = 110.dp).weight(1f, fill = false)
+            )
+            Surface(color = if (SephLoopColors.isZambezi) Color(0xFFDE2010) else Color(0xFFFF2E88), shape = RoundedCornerShape(4.dp)) {
                 Box(Modifier.size(width = 42.dp, height = 20.dp), contentAlignment = Alignment.Center) { Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall) }
             }
             Text("◉ ${connection.stream.viewers}", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(shadow = mediaShadow))
