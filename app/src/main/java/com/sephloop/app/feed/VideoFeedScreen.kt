@@ -1,6 +1,11 @@
 package com.sephloop.app.feed
 
 import android.Manifest
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import android.content.pm.PackageManager
 import io.github.jan.supabase.auth.auth
 
@@ -51,12 +56,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -88,6 +95,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -160,7 +168,10 @@ fun VideoFeedScreen(
     onUseSound: (String) -> Unit = {},
     onOpenDiscover: () -> Unit = {},
     onOpenLive: () -> Unit = {},
-    onRequireSignIn: () -> Unit
+    onRequireSignIn: () -> Unit,
+    postedVideoId: String? = null,
+    showPostedSuccess: Boolean = false,
+    onPostedSuccessDismissed: () -> Unit = {}
 ) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var profile by remember { mutableStateOf<Profile?>(null) }
@@ -173,6 +184,7 @@ fun VideoFeedScreen(
     var loadMoreError by remember { mutableStateOf<String?>(null) }
     var loadMoreRetryKey by remember { mutableStateOf(0) }
     var refreshKey by remember { mutableStateOf(0) }
+    var postedBannerVisible by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val networkOnline by NetworkStatus.online.collectAsState()
     val prefetchedPlaybackUrls = remember { mutableStateMapOf<String, String>() }
@@ -194,7 +206,20 @@ fun VideoFeedScreen(
         }
     }
 
-    LaunchedEffect(refreshKey, selectedMode, networkOnline) {
+    LaunchedEffect(postedVideoId, showPostedSuccess) {
+        if (showPostedSuccess && !postedVideoId.isNullOrBlank()) {
+            postedBannerVisible = true
+            delay(4_000)
+            if (postedBannerVisible) {
+                postedBannerVisible = false
+                onPostedSuccessDismissed()
+            }
+        } else {
+            postedBannerVisible = false
+        }
+    }
+
+    LaunchedEffect(refreshKey, selectedMode, networkOnline, postedVideoId) {
         videos = OfflineCache.readFeed(selectedMode)
         loading = true
         error = null
@@ -212,12 +237,19 @@ fun VideoFeedScreen(
                 val loadedProfile = runCatching {
                     userId?.let { ProfileRepository().getProfile(it) }
                 }.getOrNull()
-                val page = VideoFeedRepository().getFeed(selectedMode)
-                Pair(loadedProfile, page)
+                val repository = VideoFeedRepository()
+                val page = repository.getFeed(selectedMode)
+                val postedVideo = if (selectedMode == FeedMode.FOR_YOU && !postedVideoId.isNullOrBlank()) {
+                    runCatching { repository.getVideoById(postedVideoId) }.getOrNull()
+                } else null
+                val orderedVideos = if (postedVideo != null) {
+                    listOf(postedVideo) + page.videos.filterNot { it.id == postedVideo.id }
+                } else page.videos
+                Triple(loadedProfile, page, orderedVideos)
             }
             result.first?.let { profile = it }
-            if (result.second.videos.isNotEmpty() || videos.isEmpty()) {
-                videos = result.second.videos
+            if (result.third.isNotEmpty() || videos.isEmpty()) {
+                videos = result.third
             }
             nextCursor = result.second.nextCursor
             hasMore = result.second.hasMore
@@ -422,6 +454,47 @@ fun VideoFeedScreen(
                             onClick = { loadMoreRetryKey++ },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
                         ) { Text("$message · Retry", color = SephLoopColors.SephWhite) }
+                    }
+                    AnimatedVisibility(
+                        visible = postedBannerVisible,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                            .padding(horizontal = 12.dp)
+                            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp),
+                        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                                .shadow(7.dp, RoundedCornerShape(14.dp))
+                                .pointerInput(postedVideoId) {
+                                    var dragDistance = 0f
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { _, amount -> dragDistance += amount },
+                                        onDragEnd = {
+                                            if (dragDistance < -20f && postedBannerVisible) {
+                                                postedBannerVisible = false
+                                                onPostedSuccessDismissed()
+                                            }
+                                            dragDistance = 0f
+                                        }
+                                    )
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White,
+                            tonalElevation = 0.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Video posted",
+                                    color = Color.Black,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
