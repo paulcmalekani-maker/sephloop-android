@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -987,17 +988,18 @@ fun ProfileScreen(
 
     selectedGalleryVideo?.let { video ->
         ProfileGalleryVideoViewer(
-            video = video,
+            videos = visibleVideos,
+            initialVideo = video,
             currentUserId = userId,
             currentProfile = profile,
             onDismiss = { selectedGalleryVideo = null },
-            onDeleteVideo = {
+            onDeleteVideo = { selected ->
                 selectedGalleryVideo = null
-                pendingDeletion = video
+                pendingDeletion = selected
             },
-            onAddToPlaylist = {
+            onAddToPlaylist = { selected ->
                 selectedGalleryVideo = null
-                videoToAddToPlaylist = video
+                videoToAddToPlaylist = selected
             }
         )
     }
@@ -1304,14 +1306,16 @@ fun ProfileScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileGalleryVideoViewer(
-    video: Video,
+    videos: List<Video>,
+    initialVideo: Video,
     currentUserId: String?,
     currentProfile: Profile?,
     onDismiss: () -> Unit,
-    onDeleteVideo: () -> Unit,
-    onAddToPlaylist: () -> Unit
+    onDeleteVideo: (Video) -> Unit,
+    onAddToPlaylist: (Video) -> Unit
 ) {
     val context = LocalContext.current
+    var video by remember { mutableStateOf(initialVideo) }
     val scope = rememberCoroutineScope()
     val interactions = remember { VideoInteractionRepository() }
     var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
@@ -1369,7 +1373,22 @@ private fun ProfileGalleryVideoViewer(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
-            Modifier.fillMaxSize().background(SephLoopColors.SephDark),
+            Modifier.fillMaxSize().background(SephLoopColors.SephDark)
+                .pointerInput(videos, video.id) {
+                    var verticalDistance = 0f
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { _, dragAmount -> verticalDistance += dragAmount },
+                        onDragEnd = {
+                            if (abs(verticalDistance) > 70f) {
+                                val currentIndex = videos.indexOfFirst { it.id == video.id }
+                                val nextIndex = if (verticalDistance < 0f) currentIndex + 1 else currentIndex - 1
+                                if (nextIndex in videos.indices) video = videos[nextIndex]
+                            }
+                            verticalDistance = 0f
+                        },
+                        onDragCancel = { verticalDistance = 0f }
+                    )
+                },
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -1582,11 +1601,11 @@ private fun ProfileGalleryVideoViewer(
                     if (currentUserId == video.userId) {
                         ProfileVideoOption(Icons.Outlined.Add, "Add to playlist") {
                             showVideoOptions = false
-                            onAddToPlaylist()
+                            onAddToPlaylist(video)
                         }
                         ProfileVideoOption(Icons.Outlined.Delete, "Delete", destructive = true) {
                             showVideoOptions = false
-                            onDeleteVideo()
+                            onDeleteVideo(video)
                         }
                     }
                 }
