@@ -1,5 +1,6 @@
 package com.sephloop.app.live
 
+import com.sephloop.app.ui.SephLoopColors
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -277,8 +278,8 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text("SephLoop LIVE", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                Text("Go live or join creators in real time", color = Color(0xFFB6BDB8))
+                Text("SephLoop LIVE", style = MaterialTheme.typography.headlineMedium, color = SephLoopColors.SephWhite)
+                Text("Go live or join creators in real time", color = SephLoopColors.SephGrey)
             }
             OutlinedButton(onClick = onBack) { Text("Close") }
         }
@@ -316,7 +317,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
         LiveReplayLibraryCard()
         endedReplayUrl?.let { LiveReplayPlayer(it) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text("LIVE now", style = MaterialTheme.typography.titleLarge, color = SephLoopColors.SephWhite)
             androidx.compose.material3.TextButton(onClick = { scope.launch { refreshStreams() } }, enabled = !loading) { Text("Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -349,7 +350,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
         when {
             loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             streams.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("No creators are live right now. Start the first stream!", color = Color(0xFFB6BDB8))
+                Text("No creators are live right now. Start the first stream!", color = SephLoopColors.SephGrey)
             }
             else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(streams, key = { it.id }) { stream ->
@@ -357,8 +358,8 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(color = Color(0xFFE53955), shape = CircleShape) {
-                                        Text("LIVE", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Surface(color = SephLoopColors.SephPink, shape = CircleShape) {
+                                        Text("LIVE", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text("${stream.viewers} watching", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                 }
@@ -371,7 +372,7 @@ fun LiveHubScreen(onBack: () -> Unit, initialStreamId: String? = null) {
                 }
             }
         }
-        Text("LIVE access is controlled by SephLoop. Hosts publish audio/video; viewers join with receive-only permissions.", color = Color(0xFF858E88), style = MaterialTheme.typography.bodySmall)
+        Text("LIVE access is controlled by SephLoop. Hosts publish audio/video; viewers join with receive-only permissions.", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -494,15 +495,15 @@ private fun LiveRoomScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(connection.stream.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
-                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = Color(0xFFB9C0BB))
+                Text(connection.stream.title, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.titleLarge)
+                Text(if (isHost) "You are hosting" else if (canPublish) "You are a guest" else if (connection.role == "muted_guest") "Guest · muted" else if (isModerator) "You are moderating" else "Watching LIVE", color = SephLoopColors.SephGrey)
             }
             if (isHost) OutlinedButton(onClick = onShare) { Text("Share invite") }
-            Surface(color = Color(0xFFE53955), shape = CircleShape) {
-                Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White)
+            Surface(color = SephLoopColors.SephPink, shape = CircleShape) {
+                Text("LIVE", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = SephLoopColors.SephWhite)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
@@ -516,10 +517,10 @@ private fun LiveRoomScreen(
                 modifier = Modifier.fillMaxSize()
             )
             if (videoTrack == null) {
-                Text(if (connected) "Waiting for video…" else status, color = Color.White)
+                Text(if (connected) "Waiting for video…" else status, color = SephLoopColors.SephWhite)
             }
         }
-        Text(status, color = Color(0xFFB9C0BB), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(status, color = SephLoopColors.SephGrey, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         errorMessage?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
         }
