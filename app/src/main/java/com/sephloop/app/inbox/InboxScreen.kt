@@ -1217,7 +1217,7 @@ private fun ConversationRow(
             if (isOnline) {
                 Box(Modifier.align(Alignment.BottomEnd).size(12.dp)
                     .background(Color(0xFF20C76A), CircleShape)
-                    .border(2.dp, SephLoopColors.Black, CircleShape))
+                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape))
             }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
