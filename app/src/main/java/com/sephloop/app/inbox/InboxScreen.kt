@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
@@ -70,6 +71,7 @@ private val InboxCard get() = SephLoopColors.DarkSurface
 private val InboxAccent get() = SephLoopColors.Primary
 private val InboxMuted get() = SephLoopColors.SephGrey
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(
     onCreatorSelected: (Profile) -> Unit = {},
@@ -494,7 +496,12 @@ fun InboxScreen(
                     }
                 }
             }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 94.dp)) {
+            PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { scope.launch { reload() } },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 94.dp)) {
                 if (showSearch) item(key = "search") {
                     OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                         singleLine = true, placeholder = { Text("Search messages and people") })
@@ -621,6 +628,7 @@ fun InboxScreen(
                         ConversationRow(conversation, currentUserId ?: "", onClick = { scope.launch { openConversation(conversation) } })
                     }
                     error?.let { message -> item(key = "error") { Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
+                }
                 }
             }
         }
