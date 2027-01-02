@@ -102,7 +102,7 @@ class PostUploadWorker(
                     }
                     if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                         prefs.edit().remove(ticketKey).apply()
-                        return@withContext Result.failure()
+                        return@withContext terminalFailure()
                     }
                     return@withContext Result.retry()
                 }
