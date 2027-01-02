@@ -908,7 +908,7 @@ private fun VideoFeedItem(
                     modifier = Modifier.clickable {
                         onCreatorSelected(Profile(id = creator.id, username = creator.username, displayName = creator.displayName, avatarUrl = creator.avatarUrl))
                     },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)),
                     fontWeight = FontWeight.Bold,
                     color = SephLoopColors.SephWhite
                 )
@@ -1060,7 +1060,7 @@ private fun VideoFeedItem(
                         Icons.Filled.Favorite,
                         contentDescription = "Like",
                         tint = if (liked) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
-                        modifier = Modifier.size(37.dp)
+                        modifier = Modifier.size(37.dp).graphicsLayer { scaleX = likeScale; scaleY = likeScale }
                     )
                 }
                 Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
@@ -1100,7 +1100,7 @@ private fun VideoFeedItem(
             Text(
                 formatFeedCount(video.shareCount),
                 color = SephLoopColors.SephWhite,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)),
                 fontWeight = FontWeight.Bold
             )
             if (video.mediaType == "video") {
