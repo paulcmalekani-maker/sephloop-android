@@ -61,10 +61,10 @@ import kotlinx.coroutines.flow.collect
 import io.github.jan.supabase.realtime.PostgresAction
 import java.time.Instant
 
-private val InboxBg = SephLoopColors.Black
-private val InboxCard = SephLoopColors.DarkSurface
-private val InboxAccent = SephLoopColors.Primary
-private val InboxMuted = SephLoopColors.SephGrey
+private val InboxBg get() = SephLoopColors.Black
+private val InboxCard get() = SephLoopColors.DarkSurface
+private val InboxAccent get() = SephLoopColors.Primary
+private val InboxMuted get() = SephLoopColors.SephGrey
 
 @Composable
 fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) -> Unit = {}) {
