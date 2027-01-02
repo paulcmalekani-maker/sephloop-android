@@ -1534,7 +1534,6 @@ private fun ProfileGalleryVideoViewer(
                     tint = SephLoopColors.OnMedia, modifier = Modifier.align(Alignment.Center).size(58.dp))
             }
         }
-    }
 
     if (showVideoOptions) {
         ModalBottomSheet(
@@ -1608,6 +1607,7 @@ private fun ProfileGalleryVideoViewer(
                 Spacer(Modifier.height(18.dp))
             }
         }
+    }
 
     if (showComments) {
         CommentSectionSheet(
