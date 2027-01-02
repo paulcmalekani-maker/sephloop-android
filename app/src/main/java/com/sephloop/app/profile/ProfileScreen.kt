@@ -1327,6 +1327,9 @@ fun SharedProfileVideoViewer(
     val scope = rememberCoroutineScope()
     val interactions = remember { VideoInteractionRepository() }
     var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var imageUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl ?: video.playbackUrl) }
+    var imageLoading by remember(video.id) { mutableStateOf(video.mediaType == "image" && video.thumbnailUrl.isNullOrBlank() && video.playbackUrl.isNullOrBlank()) }
+    var imageRetryKey by remember(video.id) { mutableStateOf(0) }
     var loadError by remember(video.id) { mutableStateOf<String?>(null) }
     var loading by remember(video.id) { mutableStateOf(video.mediaType == "video" && video.playbackUrl.isNullOrBlank()) }
     var liked by remember(video.id) { mutableStateOf(false) }
@@ -1370,6 +1373,20 @@ fun SharedProfileVideoViewer(
         if (!creatorId.isNullOrBlank() && creatorId != id) {
             followStatus = runCatching { FollowRepository().getStatus(id, creatorId) }
                 .getOrDefault(FollowStatus.NONE)
+        }
+    }
+
+    LaunchedEffect(video.id, video.mediaType, imageRetryKey) {
+        if (video.mediaType != "image") return@LaunchedEffect
+        imageLoading = true
+        try {
+            imageUrl = withContext(Dispatchers.IO) {
+                VideoPlaybackRepository().refreshThumbnailUrl(video.id)
+            }
+        } catch (_: Exception) {
+            // Keep the existing image URL if a refresh is temporarily unavailable.
+        } finally {
+            imageLoading = false
         }
     }
 
@@ -1496,8 +1513,18 @@ fun SharedProfileVideoViewer(
             contentAlignment = Alignment.Center
         ) {
             when {
+                video.mediaType == "image" && imageLoading -> CircularProgressIndicator(color = ProfileAccent)
+                video.mediaType == "image" && imageUrl.isNullOrBlank() -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("This photo is unavailable.", color = SephLoopColors.OnMedia)
+                    TextButton(onClick = { imageRetryKey++ }) {
+                        Text("Retry", color = SephLoopColors.OnMedia)
+                    }
+                }
                 video.mediaType == "image" -> AsyncImage(
-                    video.thumbnailUrl ?: video.playbackUrl,
+                    model = imageUrl,
                     contentDescription = video.caption ?: "Post image",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
