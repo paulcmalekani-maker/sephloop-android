@@ -816,9 +816,11 @@ private fun VideoFeedItem(
                         onTap = {
                             if (player.isPlaying) {
                                 player.pause()
+                                discPlaying = false
                                 showPausedIndicator = true
                             } else {
                                 player.play()
+                                discPlaying = true
                                 showPausedIndicator = false
                             }
                         },
@@ -827,6 +829,7 @@ private fun VideoFeedItem(
                             if (userId == null) {
                                 onRequireSignIn()
                             } else if (!liked) {
+                                likePopped = true
                                 scope.launch {
                                     runCatching {
                                         liked = repository.toggleLike(video.id, userId)
@@ -969,7 +972,7 @@ private fun VideoFeedItem(
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = 10.dp, bottom = 78.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             video.creator?.let { creator ->
                 Box(
@@ -1005,16 +1008,21 @@ private fun VideoFeedItem(
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
-                                .clip(CircleShape).background(SephLoopColors.SephPink)
+                                .clip(CircleShape).background(SephLoopColors.SephGradient)
                                 .clickable(enabled = !followBusy) {
                                     val userId = currentUserId
                                     if (userId == null) onRequireSignIn()
                                     else {
                                         followBusy = true
                                         scope.launch {
-                                            try { followingCreator = FollowRepository().toggleFollow(userId, creator.id) }
-                                            catch (_: Exception) { }
-                                            finally { followBusy = false }
+                                            try {
+                                                followingCreator = FollowRepository().toggleFollow(userId, creator.id)
+                                                if (followingCreator) {
+                                                    showFollowCheck = true
+                                                    delay(1000L)
+                                                    showFollowCheck = false
+                                                }
+                                            } catch (_: Exception) { } finally { followBusy = false }
                                         }
                                     }
                                 },
@@ -1044,6 +1052,7 @@ private fun VideoFeedItem(
                         scope.launch {
                             try {
                                 liked = repository.toggleLike(video.id, userId)
+                                likePopped = true
                                 likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
                             } catch (_: Exception) { } finally { actionBusy = false }
                         }
