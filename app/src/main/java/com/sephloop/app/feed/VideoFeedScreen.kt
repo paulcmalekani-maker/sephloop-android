@@ -1096,7 +1096,8 @@ private fun VideoFeedItem(
             }
             if (video.mediaType == "video") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(soundScrollState).clickable { onUseSound(video.soundId ?: "") },
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(soundScrollState)
+                        .clickable(enabled = !video.soundId.isNullOrBlank()) { onUseSound(video.soundId.orEmpty()) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -1351,9 +1352,10 @@ private fun VideoFeedItem(
                         drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.35f), radius = size.minDimension * 0.31f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                     }
                     if (!video.creator?.avatarUrl.isNullOrBlank()) {
-                        AsyncImage(model = video.creator?.avatarUrl, contentDescription = "Open sound", modifier = Modifier.size(21.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                    } else {
-                        Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = SephLoopColors.SephWhite, modifier = Modifier.size(20.dp))
+                        AsyncImage(model = video.creator?.avatarUrl, contentDescription = "Sound creator", modifier = Modifier.size(21.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    }
+                    Canvas(Modifier.size(5.dp)) {
+                        drawCircle(SephLoopColors.SephWhite)
                     }
                     Text("♪", color = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.CenterStart)
                         .offset(x = (-13).dp, y = (-10f * noteRise).dp)
