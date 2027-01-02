@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowCompat
 import com.sephloop.app.notifications.PushTokenRepository
+import com.sephloop.app.notifications.UploadNotifications
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import android.view.ViewGroup
@@ -522,7 +523,10 @@ private fun HomeShell(
     var postedSuccessBannerShownForId by remember { mutableStateOf<String?>(null) }
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        systemUiView.context.getSharedPreferences("sephloop_settings", MODE_PRIVATE)
+            .edit().putBoolean("upload_notifications_permission_prompted", true).apply()
+    }
     LaunchedEffect(destination) {
         if (destination != AppDestination.HOME && postedVideoId != null) {
             postedVideoId = null
@@ -530,8 +534,11 @@ private fun HomeShell(
         }
     }
     LaunchedEffect(Unit) {
+        val appContext = com.sephloop.app.SephLoopApplication.context
+        val notificationPrefs = appContext.getSharedPreferences("sephloop_settings", MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(com.sephloop.app.SephLoopApplication.context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !notificationPrefs.getBoolean("upload_notifications_permission_prompted", false)
         ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         runCatching { PushTokenRepository.syncIfConfigured() }
     }
@@ -588,6 +595,7 @@ private fun HomeShell(
                     WorkInfo.State.SUCCEEDED -> {
                         val completedVideoId = info.outputData.getString(PostUploadWorker.KEY_VIDEO_ID)
                         if (!completedVideoId.isNullOrBlank()) {
+                            UploadNotifications.showPublished(context, completedVideoId)
                             postedVideoId = completedVideoId
                             showPostedSuccessBanner = true
                             postedSuccessBannerShownForId = null
@@ -607,6 +615,7 @@ private fun HomeShell(
                     WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
                         uploadStage = "failed"
                         failedUploadWorkId = workId
+                        UploadNotifications.showFailed(context, workId)
                     }
                     else -> Unit
                 }
