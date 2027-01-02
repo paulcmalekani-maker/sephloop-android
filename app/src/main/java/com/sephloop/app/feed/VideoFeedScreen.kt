@@ -57,6 +57,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -356,7 +360,7 @@ fun VideoFeedScreen(
                     )
                     Row(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                            .padding(start = 12.dp, end = 12.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -900,7 +904,7 @@ private fun VideoFeedItem(
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth(0.70f)
-                .padding(start = 12.dp, end = 8.dp, bottom = 82.dp),
+                .padding(start = 12.dp, end = 8.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             video.creator?.let { creator ->
@@ -975,7 +979,7 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 10.dp, bottom = 78.dp),
+                .padding(end = 10.dp, bottom = 100.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
