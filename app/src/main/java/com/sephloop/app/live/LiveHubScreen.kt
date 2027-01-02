@@ -608,7 +608,7 @@ internal fun LiveReplayControls(streamId: String, isHost: Boolean) {
                 put("action", "list_replays")
                 put("stream_id", streamId)
             })
-            val replay = result["replay"]?.jsonObject
+            val replay = result["replay"] as? JsonObject
             if (replay != null) {
                 replayId = replay.string("id")
                 status = replay.string("status")
