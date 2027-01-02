@@ -576,11 +576,11 @@ private fun VideoFeedItem(
                     }
                 }
                 val readyUrl = downloadUrl
-                    ?: throw IllegalStateException("The original media is still being prepared. Please try again shortly.")
+                    ?: throw IllegalStateException("The branded video download is still being prepared. Please try again shortly.")
 
                 downloadStage = "saving"
                 val isImage = video.mediaType == "image"
-                val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
+                val mime = if (isImage) video.mimeType ?: "image/jpeg" else "video/mp4"
                 val extension = when (mime) {
                     "image/png" -> "png"
                     "image/webp" -> "webp"
