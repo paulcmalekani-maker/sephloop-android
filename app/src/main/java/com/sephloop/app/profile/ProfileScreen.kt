@@ -1412,7 +1412,7 @@ fun SharedProfileVideoViewer(
                     contentScale = ContentScale.Crop
                 )
                 loading -> CircularProgressIndicator(color = ProfileAccent)
-                loadError != null -> Column(
+                loadError != null || player == null -> Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1425,7 +1425,7 @@ fun SharedProfileVideoViewer(
                         playbackRetryKey++
                     }) { Text("Retry", color = SephLoopColors.OnMedia) }
                 }
-                player != null -> com.sephloop.app.video.SharedVideoSurface(
+                else -> com.sephloop.app.video.SharedVideoSurface(
                     player = player,
                     modifier = Modifier.fillMaxSize(),
                     onTap = { playing = !playing },
@@ -1444,21 +1444,6 @@ fun SharedProfileVideoViewer(
                         }
                     }
                 )
-                else -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
-                    TextButton(onClick = {
-                        playbackRefreshAttempted = false
-                        loadError = null
-                        loading = true
-                        playbackUrl = null
-                        playbackRetryKey++
-                    }) {
-                        Text("Retry", color = SephLoopColors.OnMedia)
-                    }
-                }
             }
 
             IconButton(
