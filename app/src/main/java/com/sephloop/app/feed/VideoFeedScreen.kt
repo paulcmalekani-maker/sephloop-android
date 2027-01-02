@@ -98,6 +98,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -906,7 +908,7 @@ private fun VideoFeedItem(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(15.dp))
-                    Text(video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound - SephLoop", style = MaterialTheme.typography.labelMedium, color = SephLoopColors.SephWhite, maxLines = 1)
+                    Text(video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound - SephLoop", style = MaterialTheme.typography.labelMedium.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), color = SephLoopColors.SephWhite, maxLines = 1)
                 }
             }
             Text(
@@ -1041,7 +1043,7 @@ private fun VideoFeedItem(
                         modifier = Modifier.size(37.dp)
                     )
                 }
-                Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
@@ -1050,7 +1052,7 @@ private fun VideoFeedItem(
                 ) {
                     FeedCommentIcon()
                 }
-                Text(formatFeedCount(commentCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(formatFeedCount(commentCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
             }
             IconButton(
                 enabled = !actionBusy,
@@ -1121,10 +1123,10 @@ private fun VideoFeedItem(
                     }
                     Text("♪", color = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.CenterStart)
                         .offset(x = (-13).dp, y = (-10f * noteRise).dp)
-                        .graphicsLayer { alpha = 1f - noteRise })
+                        .graphicsLayer { alpha = if (discPlaying) 1f - noteRise else 0f })
                     Text("♫", color = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.CenterStart)
                         .offset(x = (-8).dp, y = (-8f * secondNoteRise).dp)
-                        .graphicsLayer { alpha = 1f - secondNoteRise })
+                        .graphicsLayer { alpha = if (discPlaying) 1f - secondNoteRise else 0f })
                 }
             }
         }
