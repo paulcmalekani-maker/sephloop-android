@@ -524,7 +524,7 @@ private fun VideoFeedItem(
     var likePopped by remember(video.id) { mutableStateOf(false) }
     var savePopped by remember(video.id) { mutableStateOf(false) }
     var followingCreator by remember(video.id) { mutableStateOf(false) }
-    var showFollowCheck by remember(video.id) { mutableStateOf(false) }
+    var showFollowCheck by remember(video.id) { mutableStateOf(false) }\n    var showFollowButton by remember(video.id) { mutableStateOf(true) }
     var discPlaying by remember(video.id) { mutableStateOf(active) }
     var followBusy by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
@@ -532,7 +532,7 @@ private fun VideoFeedItem(
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
     val likeScale by animateFloatAsState(if (likePopped) 1.18f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "like-pop")
-    val saveScale by animateFloatAsState(if (savePopped) 1.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "save-pop")
+    val saveScale by animateFloatAsState(if (savePopped) 1.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "save-pop")\n    val followScale by animateFloatAsState(if (showFollowButton) 1f else 0f, spring(stiffness = Spring.StiffnessMedium), label = "follow-disappear")
     LaunchedEffect(likePopped) { if (likePopped) { delay(140L); likePopped = false } }
     LaunchedEffect(savePopped) { if (savePopped) { delay(140L); savePopped = false } }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
@@ -692,7 +692,7 @@ private fun VideoFeedItem(
                 bookmarked = repository.isBookmarked(video.id, userId)
                 reposted = CreatorProfileRepository().isReposted(userId, video.id)
                 video.creator?.let { creator ->
-                    if (creator.id != userId) followingCreator = FollowRepository().isFollowing(userId, creator.id)
+                    if (creator.id != userId) {\n                        followingCreator = FollowRepository().isFollowing(userId, creator.id)\n                        showFollowButton = !followingCreator\n                    }
                 }
             }
         } catch (_: Exception) {
@@ -1004,7 +1004,7 @@ private fun VideoFeedItem(
                     } else {
                         Text(creator.username.take(1).uppercase(), color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
                     }
-                    if (currentUserId != creator.id && (!followingCreator || showFollowCheck)) {
+                    if (currentUserId != creator.id && showFollowButton) {
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
