@@ -1353,7 +1353,7 @@ fun SharedProfileVideoViewer(
         if (video.mediaType == "video") playbackUrl?.let { url ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(url))
-                repeatMode = Player.REPEAT_MODE_OFF
+                repeatMode = Player.REPEAT_MODE_ONE
                 playWhenReady = true
                 prepare()
             }
@@ -1398,7 +1398,21 @@ fun SharedProfileVideoViewer(
                 player != null -> com.sephloop.app.video.SharedVideoSurface(
                     player = player,
                     modifier = Modifier.fillMaxSize(),
-                    onTap = { playing = !playing }
+                    onTap = { playing = !playing },
+                    onDoubleTap = {
+                        val id = currentUserId
+                        if (id != null && !actionBusy && !liked) {
+                            actionBusy = true
+                            scope.launch {
+                                try {
+                                    liked = interactions.toggleLike(video.id, id)
+                                    if (liked) likeCount = (likeCount + 1).coerceAtLeast(0)
+                                } finally {
+                                    actionBusy = false
+                                }
+                            }
+                        }
+                    }
                 )
                 else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.OnMedia)
             }
