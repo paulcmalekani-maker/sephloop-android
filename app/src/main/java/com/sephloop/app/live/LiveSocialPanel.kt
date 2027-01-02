@@ -52,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,6 +90,7 @@ private data class LiveHeartEvent(val id: Int, val emoji: String)
 @Composable
 fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onShare: () -> Unit = {}, onEndLive: () -> Unit = {}, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
     val canModerate = isHost || isModerator
+    val commentShadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 1.5f), 3f)
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
     val commentListState = rememberLazyListState()
@@ -187,8 +190,12 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             draft = ""
             refreshComments()
             notice = null
-        } catch (_: Exception) {
-            notice = "Comment could not be sent."
+        } catch (e: Exception) {
+            notice = if (e.message?.contains("live_slow_mode") == true) {
+                "Please wait before commenting again."
+            } else {
+                "Comment could not be sent."
+            }
         } finally { busy = false }
     }
 
@@ -263,9 +270,9 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                             }
                         }
                         Spacer(Modifier.width(7.dp))
-                        Text(comment.displayName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(comment.displayName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyMedium.copy(shadow = commentShadow))
                         Spacer(Modifier.width(5.dp))
-                        Text(comment.body, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2)
+                        Text(comment.body, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium.copy(shadow = commentShadow))
                     }
                 }
             }
