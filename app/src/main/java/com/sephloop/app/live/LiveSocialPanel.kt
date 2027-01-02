@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -511,8 +512,10 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             }
         }
     }
+}
+
 @Composable
-private fun FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> Unit) {
+private fun BoxScope.FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> Unit) {
     val progress = remember(event.id) { Animatable(0f) }
     LaunchedEffect(event.id) {
         progress.animateTo(1f, animationSpec = tween(durationMillis = 1450))
@@ -540,6 +543,4 @@ private fun FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> Unit) {
             }
             .shadow(5.dp)
     )
-}
-
 }
