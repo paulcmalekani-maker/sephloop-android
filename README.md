@@ -19,13 +19,13 @@ Each post contains exactly one original media file:
 - An optional caption and audience visibility (public, followers or private).
 - The Android app uploads the original media unchanged. Server-side FFmpeg creates playback versions and a separate branded download; it does not alter the stored original.
 
-The Android app uploads the selected file directly to private B2 using a short-lived signed URL. The video-upload-v2 Edge Function verifies the stored object and publishes the post immediately after verification. The original file is used for video playback and downloads; photo posts use the original image for display and download.
+The Android app uploads the selected file directly to private B2 using a short-lived signed URL. The original is never overwritten. Photos can publish after verification. Videos are intended to remain in processing until the server creates the playback renditions, thumbnail (when needed) and separate branded download. The updated upload coordinator is committed to main but is not deployed yet; until the Railway worker is connected and that Edge Function update is deployed, the live upload path still uses the original video for playback and downloads.
 
 Posts remain in the existing public.videos table so likes, comments, views, bookmarks, sharing, visibility policies and creator galleries continue to use the existing social model. The media_type column distinguishes video and image. Photos and videos appear in the main feed and the creator's Posts gallery.
 
-The current client uses `video-upload-v2`. Verified video uploads create a processing job. The worker generates playback renditions, a thumbnail when needed, and a separate branded download. Supabase tracks processing status and retries. The old video-upload and platform-video-upload-native routes return HTTP 410. The Railway worker still needs its deployment and secrets before jobs can run.
+The current main-branch source uses `video-upload-v2` to create a processing job after a video upload is verified. Supabase has the job queue, retry controls, storage reservation, output verification and atomic completion/failure functions. The separate `video-processing` Edge Function is deployed. The Railway worker still needs to be connected and given its environment variables, and the updated `video-upload-v2` function must then be deployed before new videos use this pipeline.
 
-Existing published videos keep their previous playback asset references for compatibility. New posts do not create processed playback copies. Downloads use the original source file.
+When enabled, the worker will create 360p/540p/720p playback renditions (without enlarging smaller sources), a thumbnail when no custom cover was supplied, and a separate original-resolution branded MP4. The branded copy has the small moving logo/name/creator watermark and a three-second black ending card. The original remains clean and unchanged. Existing published videos keep their current playback references.
 
 ## Supabase project
 
@@ -71,7 +71,7 @@ Add sephloop://auth to Supabase Dashboard → Authentication → URL Configurati
 
 ## Feed and creator profiles
 
-The video-feed Edge Function returns signed original-media URLs and creator metadata for For You, Following, Friends, Trending, Profile and Saved modes. New photo posts and video posts use the same social interactions and privacy checks.
+The video-feed Edge Function returns signed media URLs and creator metadata for For You, Following, Friends, Trending, Profile and Saved modes. Once the worker pipeline is enabled, new videos use the processed playback rendition; existing videos remain compatible with their current media references. New photo posts and video posts use the same social interactions and privacy checks.
 
 Creator profile galleries show published posts. A post is visible only when its audience and creator privacy rules permit access.
 
@@ -94,14 +94,16 @@ The FFmpeg worker source and Dockerfile live in the separate `sephloop-ffmpeg-wo
 - [x] Original single-video post uploads.
 - [x] Original single-photo post uploads.
 - [x] Direct B2 transfer with signed URLs and object verification.
-- [x] Immediate publication after upload verification.
-- [x] Original-file video playback and downloads for new posts.
+- [x] Photo publication after upload verification.
+- [ ] Enable delayed video publication after FFmpeg outputs are verified.
+- [ ] Use processed playback renditions and branded downloads for new videos.
 - [x] Original-photo display and downloads.
 - [x] Feed and creator-gallery support for both media types.
 - [x] Existing likes, comments, views, bookmarks, sharing and audience visibility.
-- [x] FFmpeg processing queue and branded-download asset tracking installed in Supabase.
-- [x] Legacy worker-dependent upload routes retired.
+- [x] FFmpeg processing queue, storage reservation and branded-download asset tracking installed in Supabase.
+- [x] Authenticated processing coordinator Edge Function deployed.
 - [x] Separate FFmpeg worker repository created with Docker deployment and build-time syntax checks.
+- [ ] Connect the Railway worker and deploy the updated upload coordinator.
 - [x] Manual-only GitHub Actions workflow retained.
 - [ ] Build and test the Android app on a real device.
 - [ ] Run end-to-end photo and video upload, feed, profile, interaction and download tests with authenticated accounts.
