@@ -16,7 +16,6 @@ import com.sephloop.app.notifications.PushTokenRepository
 import com.sephloop.app.notifications.UploadNotifications
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import android.view.ViewGroup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -93,10 +92,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import com.sephloop.app.auth.AuthScreen
 import com.sephloop.app.auth.PasswordResetScreen
 import com.sephloop.app.data.NetworkStatus
