@@ -387,6 +387,7 @@ private fun HomeShell(
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var homeRefreshVersion by remember { mutableStateOf(0) }
+    val destinationHistory = remember { mutableStateListOf<AppDestination>() }
     LaunchedEffect(uploadedVideoId) {
         if (!uploadedVideoId.isNullOrBlank()) {
             destinationHistory.clear()
@@ -395,7 +396,6 @@ private fun HomeShell(
             onUploadedVideoDeepLinkConsumed()
         }
     }
-    val destinationHistory = remember { mutableStateListOf<AppDestination>() }
     val navigateTo: (AppDestination) -> Unit = { next ->
         if (next != destination) {
             destinationHistory.add(destination)
