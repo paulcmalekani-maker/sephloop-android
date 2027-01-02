@@ -12,6 +12,7 @@ import {
   getStorageConnection,
   markStorageObjectsDeleted,
   releaseStorageReservation,
+  reserveStorageCapacity,
 } from "../_shared/b2-storage.ts";
 
 const json = (status: number, body: unknown) =>
@@ -19,6 +20,15 @@ const json = (status: number, body: unknown) =>
     status,
     headers: { "Content-Type": "application/json" },
   });
+
+function safeEqual(left: string, right: string): boolean {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index++) difference |= a[index] ^ b[index];
+  return difference === 0;
+}
 
 function isUuid(value: unknown): value is string {
   return typeof value === "string" &&
@@ -38,7 +48,7 @@ function outputKeys(storageKey: string) {
 }
 
 function retryDelayMs(attempts: number) {
-  return Math.min(15 * 60_000, 30_000 * (2 ** Math.max(0, attempts - 1)));
+  return Math.min(4 * 60_000, 30_000 * (2 ** Math.max(0, attempts - 1)));
 }
 
 async function createAdminClient() {
@@ -107,18 +117,23 @@ async function claimJob(admin: ReturnType<typeof createClient>) {
   }
   if (!reservationId) {
     const requestedBytes = Math.ceil(Number(video.file_size_bytes || 0) * 2.5 + 10 * 1024 * 1024);
-    const { data: reserved, error: reserveError } = await admin.rpc("reserve_b2_storage_for_account", {
-      p_storage_account_id: video.storage_account_id,
-      p_requested_bytes: requestedBytes,
-      p_video_id: video.id,
-      p_expires_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-    });
-    if (reserveError || !reserved) {
-      const message = reserveError?.message || "Could not reserve storage for processed video files.";
-      await failClaim(admin, job, video, message);
+    const reserved = await reserveStorageCapacity(
+      admin,
+      requestedBytes,
+      video.id,
+      new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+    );
+    if (reserved.storage_account_id !== video.storage_account_id) {
+      await releaseStorageReservation(admin, reserved.reservation_id);
+      await failClaim(
+        admin,
+        job,
+        video,
+        "The storage allocator selected a different account from the original video.",
+      );
       return null;
     }
-    reservationId = String(reserved);
+    reservationId = reserved.reservation_id;
     const { error: saveReservationError } = await admin.from("video_processing_jobs")
       .update({ output_reservation_id: reservationId, updated_at: new Date().toISOString() })
       .eq("id", job.id);
@@ -338,8 +353,9 @@ async function failJob(admin: ReturnType<typeof createClient>, body: any) {
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
-  const expectedToken = Deno.env.get("FFMPEG_WORKER_TOKEN");
-  if (!expectedToken || request.headers.get("x-worker-token") !== expectedToken) {
+  const expectedToken = Deno.env.get("FFMPEG_WORKER_TOKEN") ?? "";
+  const suppliedToken = request.headers.get("x-worker-token") ?? "";
+  if (!expectedToken || !safeEqual(suppliedToken, expectedToken)) {
     return json(401, { error: "unauthorized" });
   }
 
