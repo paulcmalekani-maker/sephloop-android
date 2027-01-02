@@ -263,6 +263,17 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 Text("♥", color = Color.White, fontSize = 28.sp)
             }
             TextButton(onClick = {
+                scope.launch {
+                    runCatching {
+                        gateway.invoke("live-social", buildJsonObject {
+                            put("action", "send_gift")
+                            put("stream_id", streamId)
+                            put("gift_code", "star")
+                        })
+                    }.onFailure { notice = "Gift could not be sent." }
+                }
+            }) { Text("☆", color = Color.White, fontSize = 26.sp) }
+            TextButton(onClick = {
                 if (canModerate) showManage = true else showMore = true
             }) { Text("⋯", color = Color.White, fontSize = 25.sp) }
         }
@@ -296,6 +307,24 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                                         }.onFailure { notice = "Could not update comment delay." }
                                     }
                                 }) { Text(if (delaySeconds == seconds) "✓ ${seconds}s" else "${seconds}s") }
+                            }
+                        }
+                        Text("Moderators", style = MaterialTheme.typography.titleSmall)
+                        moderators.forEach { moderatorId ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(moderatorId.take(12), style = MaterialTheme.typography.bodySmall)
+                                if (isHost) TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "remove_moderator")
+                                                put("stream_id", streamId)
+                                                put("user_id", moderatorId)
+                                            })
+                                            refreshModeration()
+                                        }.onFailure { notice = "Could not remove moderator." }
+                                    }
+                                }) { Text("Remove") }
                             }
                         }
                         Text("Banned viewers", style = MaterialTheme.typography.titleSmall)
@@ -333,6 +362,40 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                                     }.onFailure { notice = "Could not add moderator." }
                                 }
                             }, enabled = moderatorUserId.length == 36) { Text("Add moderator") }
+                        }
+                        Text("Recent comments", style = MaterialTheme.typography.titleSmall)
+                        comments.forEach { comment ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(comment.userId.take(8), style = MaterialTheme.typography.labelSmall)
+                                    Text(comment.body, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "hide_comment")
+                                                put("stream_id", streamId)
+                                                put("comment_id", comment.id)
+                                            })
+                                            refreshComments()
+                                        }.onFailure { notice = "Could not hide comment." }
+                                    }
+                                }) { Text("Hide") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            gateway.invoke("live-social", buildJsonObject {
+                                                put("action", "ban_user")
+                                                put("stream_id", streamId)
+                                                put("user_id", comment.userId)
+                                                put("reason", "Removed by the host")
+                                            })
+                                            refreshModeration()
+                                        }.onFailure { notice = "Could not block viewer." }
+                                    }
+                                }) { Text("Ban") }
+                            }
                         }
                         guestRequests.filter { it.status == "pending" }.forEach { request ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
