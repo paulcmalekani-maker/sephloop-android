@@ -1,4 +1,9 @@
 package com.sephloop.app.profile
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.storage.storage
@@ -100,6 +105,7 @@ import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoDownloadRepository
+import com.sephloop.app.data.VideoGallerySaver
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.feed.CommentSectionSheet
 import com.sephloop.app.data.VideoPlaybackRepository
@@ -1341,6 +1347,8 @@ fun SharedProfileVideoViewer(
         }
     }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
+    var downloadProgress by remember(video.id) { mutableStateOf(0f) }
+    var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
     var notice by remember(video.id) { mutableStateOf<String?>(null) }
     var showVideoOptions by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
@@ -1399,6 +1407,66 @@ fun SharedProfileVideoViewer(
         }
     )
 
+
+    fun startVideoDownload() {
+        if (downloadBusy) return
+        downloadBusy = true
+        downloadProgress = 0f
+        downloadStage = "preparing"
+        notice = "Preparing branded download…"
+        scope.launch {
+            try {
+                VideoGallerySaver().save(context, video) { downloaded, total ->
+                    scope.launch(Dispatchers.Main) {
+                        if (downloadBusy) {
+                            downloadStage = "saving"
+                            downloadProgress = if (total > 0L) {
+                                (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            notice = if (total > 0L) {
+                                "Saving to gallery… ${(downloadProgress * 100).toInt()}%"
+                            } else "Saving to gallery…"
+                        }
+                    }
+                }
+                downloadProgress = 1f
+                downloadStage = "saved"
+                notice = if (video.mediaType == "image") "Photo saved to your gallery."
+                    else "Branded video saved to your gallery."
+            } catch (exception: kotlinx.coroutines.CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                downloadStage = "error"
+                notice = exception.message ?: "Unable to save this media. Please try again."
+            } finally {
+                downloadBusy = false
+            }
+        }
+    }
+
+    val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVideoDownload()
+        else {
+            downloadStage = "error"
+            notice = "Allow storage access to save media on this Android version."
+        }
+    }
+
+    fun requestVideoDownload() {
+        if (currentUserId == null) {
+            notice = "Sign in to download this media."
+        } else if (
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED
+        ) {
+            legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            startVideoDownload()
+        }
+    }
 
     BackHandler(onBack = onDismiss)
     Box(
@@ -1679,40 +1747,17 @@ fun SharedProfileVideoViewer(
                     Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.OnMedia,
                         style = MaterialTheme.typography.labelSmall)
                 }
-                IconButton(enabled = !downloadBusy, onClick = {
-                    if (downloadBusy) return@IconButton
-                    downloadBusy = true
-                    notice = "Preparing download…"
-                    scope.launch {
-                        try {
-                            val url = withContext(Dispatchers.IO) {
-                                VideoDownloadRepository().getDownloadUrl(video.id)
-                            } ?: throw IllegalStateException("The original media is not ready yet. Try again shortly.")
-                            val isImage = video.mediaType == "image"
-                            val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
-                            val ext = when (mime) {
-                                "image/png" -> "png"; "image/webp" -> "webp"; "image/jpeg" -> "jpg"
-                                "video/webm" -> "webm"; "video/quicktime" -> "mov"; else -> "mp4"
-                            }
-                            val request = DownloadManager.Request(Uri.parse(url))
-                                .setTitle("SephLoop media")
-                                .setDescription("Saving to your gallery")
-                                .setMimeType(mime)
-                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                .setDestinationInExternalPublicDir(
-                                    if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES,
-                                    "SephLoop/SephLoop-${video.id}.$ext"
-                                )
-                            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                            manager.enqueue(request)
-                            notice = "Download started. Check your notifications."
-                        } catch (e: Exception) {
-                            notice = e.message ?: "Unable to download this post."
-                        } finally { downloadBusy = false }
-                    }
-                }) {
-                    if (downloadBusy) CircularProgressIndicator(Modifier.size(22.dp), color = SephLoopColors.OnMedia, strokeWidth = 2.dp)
-                    else Icon(Icons.Outlined.Download, contentDescription = "Download", tint = SephLoopColors.OnMedia, modifier = Modifier.size(32.dp))
+                IconButton(enabled = !downloadBusy, onClick = { requestVideoDownload() }) {
+                    if (downloadBusy) CircularProgressIndicator(
+                        Modifier.size(22.dp),
+                        color = SephLoopColors.OnMedia,
+                        strokeWidth = 2.dp
+                    ) else Icon(
+                        Icons.Outlined.Download,
+                        contentDescription = "Download",
+                        tint = SephLoopColors.OnMedia,
+                        modifier = Modifier.size(32.dp)
+                    )
                 }
                 IconButton(onClick = { showVideoOptions = true }) {
                     FeedProfileShareIcon()
@@ -1740,6 +1785,19 @@ fun SharedProfileVideoViewer(
                     }
                 }
                 notice?.let { Text(it, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall) }
+                if (downloadStage == "preparing" || downloadStage == "saving") {
+                    LinearProgressIndicator(
+                        progress = { if (downloadStage == "saving") downloadProgress else 0.12f },
+                        modifier = Modifier.fillMaxWidth(0.72f),
+                        color = SephLoopColors.MediaAccent,
+                        trackColor = SephLoopColors.SephGrey.copy(alpha = 0.25f)
+                    )
+                }
+                if (downloadStage == "error") {
+                    TextButton(onClick = { requestVideoDownload() }) {
+                        Text("Retry download", color = SephLoopColors.OnMedia)
+                    }
+                }
             }
             if (video.mediaType == "video" && !playing) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = "Play video",
@@ -1764,46 +1822,23 @@ fun SharedProfileVideoViewer(
                         showVideoOptions = false
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: ${video.caption.orEmpty()}")
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                buildString {
+                                    append("Watch this on SephLoop.")
+                                    video.caption?.takeIf { it.isNotBlank() }?.let {
+                                        append("\n\n")
+                                        append(it)
+                                    }
+                                    append("\n\nsephloop://video/${video.id}")
+                                }
+                            )
                         }
                         runCatching { context.startActivity(Intent.createChooser(send, "Share video")) }
                     }
-                    ProfileVideoOption(Icons.Outlined.Download, "Save video") {
+                    ProfileVideoOption(Icons.Outlined.Download, "Save media") {
                         showVideoOptions = false
-                        val id = currentUserId
-                        if (id == null) {
-                            notice = "Sign in to save this video."
-                        } else {
-                            downloadBusy = true
-                            notice = "Preparing download…"
-                            scope.launch {
-                                try {
-                                    val url = withContext(Dispatchers.IO) {
-                                        VideoDownloadRepository().getDownloadUrl(video.id)
-                                    } ?: throw IllegalStateException("The original media is not ready yet. Try again shortly.")
-                                    val isImage = video.mediaType == "image"
-                                    val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
-                                    val ext = when (mime) {
-                                        "image/png" -> "png"; "image/webp" -> "webp"; "image/jpeg" -> "jpg"
-                                        "video/webm" -> "webm"; "video/quicktime" -> "mov"; else -> "mp4"
-                                    }
-                                    val request = DownloadManager.Request(Uri.parse(url))
-                                        .setTitle("SephLoop media")
-                                        .setDescription("Saving to your gallery")
-                                        .setMimeType(mime)
-                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                        .setDestinationInExternalPublicDir(
-                                            if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES,
-                                            "SephLoop/SephLoop-${video.id}.$ext"
-                                        )
-                                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                    manager.enqueue(request)
-                                    notice = "Download started. Check your notifications."
-                                } catch (e: Exception) {
-                                    notice = e.message ?: "Unable to download this post."
-                                } finally { downloadBusy = false }
-                            }
-                        }
+                        requestVideoDownload()
                     }
                     if (currentUserId == video.userId && onAddToPlaylist != null && onDeleteVideo != null) {
                         ProfileVideoOption(Icons.Outlined.Add, "Add to playlist") {
