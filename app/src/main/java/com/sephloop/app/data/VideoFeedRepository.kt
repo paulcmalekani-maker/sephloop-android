@@ -34,6 +34,8 @@ class VideoFeedRepository {
             put("limit", pageSize.coerceIn(1, 20))
             if (cursor != null) put("cursor", cursor)
             if (profileId != null) put("profile_id", profileId)
+            // Signed-in For You uses server ranking; guests use the public chronological feed.
+            if (mode == FeedMode.FOR_YOU) put("personalized", true)
         }
         try {
             val response = EdgeFunctionGateway().invoke("video-feed", payload)
