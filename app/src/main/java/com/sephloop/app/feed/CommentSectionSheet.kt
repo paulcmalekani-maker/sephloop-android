@@ -322,12 +322,7 @@ fun CommentSectionSheet(
                         }
                     )
 
-                    repliesByParent[comment.id].orEmpty()
-                        .sortedWith(
-                            compareByDescending<VideoComment> { if (sortBy == "top") it.likeCount else 0L }
-                                .thenByDescending { it.createdAt }
-                        )
-                        .forEach { reply ->
+                    collectCommentReplies(comment.id, repliesByParent, sortBy).forEach { reply ->
                             CommentRow(
                                 comment = reply,
                                 author = authors[reply.userId],
@@ -521,7 +516,7 @@ fun CommentSectionSheet(
                                                 repository.editComment(editTarget.id, userId, cleanText)
                                                 false
                                             } else {
-                                                val parentId = replyTarget?.let { it.parentId ?: it.id }
+                                                val parentId = replyTarget?.id
                                                 repository.addComment(video.id, userId, cleanText, parentId)
                                                 OfflineCache.readComments(video.id).any {
                                                     it.body == cleanText && it.pendingSync
@@ -787,6 +782,31 @@ private fun CommentRow(
         }
     }
 }
+private fun collectCommentReplies(
+    parentId: String,
+    repliesByParent: Map<String?, List<VideoComment>>,
+    sortBy: String
+): List<VideoComment> {
+    val result = mutableListOf<VideoComment>()
+    val visited = mutableSetOf<String>()
+
+    fun visit(currentParentId: String) {
+        val children = repliesByParent[currentParentId].orEmpty().sortedWith(
+            compareByDescending<VideoComment> { if (sortBy == "top") it.likeCount else 0L }
+                .thenByDescending { it.createdAt }
+        )
+        children.forEach { child ->
+            if (visited.add(child.id)) {
+                result += child
+                visit(child.id)
+            }
+        }
+    }
+
+    visit(parentId)
+    return result
+}
+
 private fun String.toCommentAge(): String {
     return runCatching {
         val created = java.time.Instant.parse(this)
