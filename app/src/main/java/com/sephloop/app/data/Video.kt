@@ -8,7 +8,8 @@ data class VideoCreator(
     val id: String,
     val username: String,
     @SerialName("display_name") val displayName: String? = null,
-    @SerialName("avatar_url") val avatarUrl: String? = null
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("is_verified") val isVerified: Boolean = false
 )
 
 @Serializable
@@ -32,6 +33,7 @@ data class Video(
     @SerialName("comment_count") val commentCount: Long = 0,
     @SerialName("view_count") val viewCount: Long = 0,
     @SerialName("share_count") val shareCount: Long = 0,
+    @SerialName("bookmark_count") val bookmarkCount: Long = 0,
     @SerialName("created_at") val createdAt: String,
     val creator: VideoCreator? = null
 )
