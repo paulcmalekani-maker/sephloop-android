@@ -48,7 +48,7 @@ object SephLoopColors {
         zambezi -> Color(0xFFF6F7F4)
         else -> Color(0xFFF5F5F7)
     }
-    val SephWhite: Color get() = if (isDark) Color(0xFFFFFFFF) else Color(0xFF111116).let { if (zambezi) Color(0xFF111111) else it }
+    val SephWhite: Color get() = when { isDark -> Color(0xFFFFFFFF); pearl -> Color(0xFF17131F); zambezi -> Color(0xFF111111); else -> Color(0xFF111116) }
     val SephGrey: Color get() = when {
         isDark -> Color(0xFF9A9AA3)
         pearl -> Color(0xFF6F6A7D)
