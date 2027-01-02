@@ -697,8 +697,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                     visibleVideos.chunked(3).forEach { rowVideos ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             rowVideos.forEach { video ->
-                                Box(Modifier.weight(1f).padding(bottom = 2.dp).aspectRatio(0.62f)
-                                    .clip(RoundedCornerShape(3.dp)).background(ProfileSurface)
+                                Box(Modifier.weight(1f).aspectRatio(0.75f)
+                                    .background(ProfileSurface)
                                     .clickable { selectedGalleryVideo = video }) {
                                     if (!video.thumbnailUrl.isNullOrBlank()) AsyncImage(
                                         video.thumbnailUrl, "Video thumbnail", Modifier.fillMaxSize(),
@@ -706,22 +706,34 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Outlined.VideoLibrary, null, tint = ProfileMuted)
                                     }
-                                    Row(
-                                        Modifier.align(Alignment.BottomStart)
-                                            .background(SephLoopColors.SephDark.copy(alpha = .6f))
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        if (video.mediaType == "video") Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(12.dp))
-                                        Text(video.viewCount.toString(), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (selectedTab == CreatorTab.VIDEOS) {
-                                        IconButton(onClick = { videoToAddToPlaylist = video }, modifier = Modifier.align(Alignment.TopStart)) {
-                                            Icon(Icons.Outlined.Add, contentDescription = "Add to playlist", tint = SephLoopColors.SephWhite)
-                                        }
-                                        IconButton(onClick = { pendingDeletion = video }, modifier = Modifier.align(Alignment.TopEnd)) {
-                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Video options", tint = SephLoopColors.SephWhite)
+                                    if (video.mediaType == "video") {
+                                        Row(
+                                            Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Canvas(Modifier.size(14.dp)) {
+                                                val triangle = Path().apply {
+                                                    moveTo(size.width * 0.18f, size.height * 0.10f)
+                                                    lineTo(size.width * 0.84f, size.height * 0.50f)
+                                                    lineTo(size.width * 0.18f, size.height * 0.90f)
+                                                    close()
+                                                }
+                                                drawPath(
+                                                    triangle,
+                                                    SephLoopColors.SephWhite,
+                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx())
+                                                )
+                                            }
+                                            Text(
+                                                formatProfileCount(video.viewCount),
+                                                color = SephLoopColors.SephWhite,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.95f), Offset(0f, 1.dp.toPx()), 3.dp.toPx())
+                                                )
+                                            )
                                         }
                                     }
                                 }
@@ -788,7 +800,20 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     )
 
     selectedGalleryVideo?.let { video ->
-        ProfileGalleryVideoViewer(video = video, currentUserId = userId, currentProfile = profile, onDismiss = { selectedGalleryVideo = null })
+        ProfileGalleryVideoViewer(
+            video = video,
+            currentUserId = userId,
+            currentProfile = profile,
+            onDismiss = { selectedGalleryVideo = null },
+            onDeleteVideo = {
+                selectedGalleryVideo = null
+                pendingDeletion = video
+            },
+            onAddToPlaylist = {
+                selectedGalleryVideo = null
+                videoToAddToPlaylist = video
+            }
+        )
     }
 
     managePlaylist?.let { playlist ->
@@ -1061,7 +1086,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         AlertDialog(
             onDismissRequest = { if (!deletingVideo) pendingDeletion = null },
             title = { Text("Delete this video?") },
-            text = { Text("The video and its stored media will be permanently deleted.") },
+            text = { Text("This video will be permanently deleted.") },
             confirmButton = {
                 TextButton(enabled = !deletingVideo, onClick = {
                     deletingVideo = true
@@ -1069,11 +1094,11 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         try {
                             VideoUploadRepository().deleteVideo(video.id)
                             videos = videos.filterNot { it.id == video.id }
-                            pendingDeletion = null; notice = "Video deleted."
+                            pendingDeletion = null; notice = "Video deleted"
                         } catch (e: Exception) { error = e.message ?: "Unable to delete video." }
                         finally { deletingVideo = false }
                     }
-                }) { Text(if (deletingVideo) "Deleting…" else "Delete") }
+                }) { Text(if (deletingVideo) "Deleting…" else "Delete", color = SephLoopColors.SephPink) }
             },
             dismissButton = { TextButton(onClick = { pendingDeletion = null }) { Text("Cancel") } }
         )
@@ -1088,7 +1113,9 @@ private fun ProfileGalleryVideoViewer(
     video: Video,
     currentUserId: String?,
     currentProfile: Profile?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDeleteVideo: () -> Unit,
+    onAddToPlaylist: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1105,6 +1132,7 @@ private fun ProfileGalleryVideoViewer(
     var actionBusy by remember(video.id) { mutableStateOf(false) }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
     var notice by remember(video.id) { mutableStateOf<String?>(null) }
+    var showVideoOptions by remember(video.id) { mutableStateOf(false) }
 
     LaunchedEffect(video.id, currentUserId) {
         val id = currentUserId ?: return@LaunchedEffect
@@ -1269,14 +1297,8 @@ private fun ProfileGalleryVideoViewer(
                     if (downloadBusy) CircularProgressIndicator(Modifier.size(22.dp), color = SephLoopColors.SephWhite, strokeWidth = 2.dp)
                     else Icon(Icons.Outlined.Download, contentDescription = "Download", tint = SephLoopColors.SephWhite, modifier = Modifier.size(32.dp))
                 }
-                IconButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: ${video.caption.orEmpty()}")
-                    }
-                    runCatching { context.startActivity(Intent.createChooser(send, "Share video")) }
-                }) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share video", tint = SephLoopColors.SephWhite, modifier = Modifier.size(30.dp))
+                IconButton(onClick = { showVideoOptions = true }) {
+                    FeedProfileShareIcon()
                 }
             }
 
@@ -1305,6 +1327,80 @@ private fun ProfileGalleryVideoViewer(
         }
     }
 
+    if (showVideoOptions) {
+        ModalBottomSheet(
+            onDismissRequest = { showVideoOptions = false },
+            containerColor = SephLoopColors.DarkSurface,
+            contentColor = SephLoopColors.SephWhite
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Video options", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    ProfileVideoOption(Icons.Outlined.Share, "Share") {
+                        showVideoOptions = false
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: ${video.caption.orEmpty()}")
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(send, "Share video")) }
+                    }
+                    ProfileVideoOption(Icons.Outlined.Download, "Save video") {
+                        showVideoOptions = false
+                        val id = currentUserId
+                        if (id == null) {
+                            notice = "Sign in to save this video."
+                        } else {
+                            downloadBusy = true
+                            notice = "Preparing download…"
+                            scope.launch {
+                                try {
+                                    val url = withContext(Dispatchers.IO) {
+                                        VideoDownloadRepository().getDownloadUrl(video.id)
+                                    } ?: throw IllegalStateException("The original media is not ready yet. Try again shortly.")
+                                    val isImage = video.mediaType == "image"
+                                    val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
+                                    val ext = when (mime) {
+                                        "image/png" -> "png"; "image/webp" -> "webp"; "image/jpeg" -> "jpg"
+                                        "video/webm" -> "webm"; "video/quicktime" -> "mov"; else -> "mp4"
+                                    }
+                                    val request = DownloadManager.Request(Uri.parse(url))
+                                        .setTitle("SephLoop media")
+                                        .setDescription("Saving to your gallery")
+                                        .setMimeType(mime)
+                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                        .setDestinationInExternalPublicDir(
+                                            if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES,
+                                            "SephLoop/SephLoop-${video.id}.$ext"
+                                        )
+                                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                    manager.enqueue(request)
+                                    notice = "Download started. Check your notifications."
+                                } catch (e: Exception) {
+                                    notice = e.message ?: "Unable to download this post."
+                                } finally { downloadBusy = false }
+                            }
+                        }
+                    }
+                    if (currentUserId == video.userId) {
+                        ProfileVideoOption(Icons.Outlined.Add, "Add to playlist") {
+                            showVideoOptions = false
+                            onAddToPlaylist()
+                        }
+                        ProfileVideoOption(Icons.Outlined.Delete, "Delete", destructive = true) {
+                            showVideoOptions = false
+                            onDeleteVideo()
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
     if (showComments) {
         CommentSectionSheet(
             video = video,
@@ -1316,6 +1412,57 @@ private fun ProfileGalleryVideoViewer(
             onCountChanged = { delta -> commentCount = (commentCount + delta).coerceAtLeast(0) }
         )
     }
+}
+
+@Composable
+private fun ProfileVideoOption(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.width(76.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape)
+                .background(if (destructive) SephLoopColors.SephWhite else SephLoopColors.SephDarkSoft),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label,
+                tint = if (destructive) SephLoopColors.SephPink else SephLoopColors.SephWhite,
+                modifier = Modifier.size(24.dp))
+        }
+        Text(label, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun FeedProfileShareIcon() {
+    Canvas(Modifier.size(30.dp)) {
+        val path = Path().apply {
+            moveTo(size.width * 0.12f, size.height * 0.82f)
+            cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
+        }
+        drawPath(path, SephLoopColors.SephWhite,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.12f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val head = Path().apply {
+            moveTo(size.width * 0.58f, size.height * 0.04f)
+            lineTo(size.width * 0.94f, size.height * 0.26f)
+            lineTo(size.width * 0.61f, size.height * 0.48f)
+            close()
+        }
+        drawPath(head, SephLoopColors.SephWhite)
+    }
+}
+
+private fun formatProfileCount(value: Long): String = when {
+    value >= 1_000_000 -> java.text.DecimalFormat("0.0").format(value / 1_000_000.0) + "M"
+    value >= 10_000 -> java.text.DecimalFormat("0.0").format(value / 1_000.0) + "K"
+    else -> value.toString()
 }
 
 @Composable
