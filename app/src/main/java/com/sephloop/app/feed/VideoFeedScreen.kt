@@ -1022,7 +1022,7 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
-                .fillMaxWidth(0.70f)
+                .fillMaxWidth(0.72f)
                 .padding(start = 12.dp, end = 8.dp, bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -1045,7 +1045,7 @@ private fun VideoFeedItem(
                     Text(
                         "@${creator.username}",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
+                            fontSize = 16.sp,
                             shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
                         ),
                         fontWeight = FontWeight.Bold,
@@ -1101,14 +1101,18 @@ private fun VideoFeedItem(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(15.dp))
-                    Text(video.soundId?.let { "Original sound · SephLoop" } ?: "Original sound - SephLoop", style = MaterialTheme.typography.labelMedium.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), color = SephLoopColors.SephWhite, maxLines = 1)
+                    Text(
+                        "Original sound - ${video.creator?.username ?: "SephLoop"}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
+                        ),
+                        color = SephLoopColors.SephWhite,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
             }
-            Text(
-                if (video.mediaType == "image") "${formatFeedCount(video.viewCount.toLong())} views · Photo" else "${formatFeedCount(video.viewCount.toLong())} views · ${video.durationSeconds.toInt()} sec",
-                style = MaterialTheme.typography.labelSmall,
-                color = SephLoopColors.SephGrey
-            )
             if (video.mediaType == "video" && playbackRefreshInProgress) Text("Preparing video…", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
             if (video.mediaType == "video") playbackError?.let { message ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1146,19 +1150,15 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 10.dp, bottom = 100.dp),
+                .padding(end = 16.dp, bottom = 100.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             video.creator?.let { creator ->
                 Box(
                     modifier = Modifier.size(48.dp)
-                        .border(
-                            width = 2.dp,
-                            brush = SephLoopColors.SephGradient,
-                            shape = CircleShape
-                        )
-                        .padding(2.dp)
+                        .border(1.5.dp, SephLoopColors.SephWhite, CircleShape)
+                        .padding(1.5.dp)
                         .background(SephLoopColors.SephDarkSoft, CircleShape)
                         .clickable {
                             onCreatorSelected(Profile(
@@ -1182,11 +1182,12 @@ private fun VideoFeedItem(
                     }
                     if (currentUserId != creator.id && (showFollowButton || followingCreator)) {
                         Box(
-                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp * followScale)
-                                .shadow(8.dp, CircleShape)
-                                .border(1.dp, SephLoopColors.SephWhite, CircleShape)
+                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 9.dp).size(18.dp)
+                                .shadow(5.dp, CircleShape)
+                                .border(1.dp, SephLoopColors.SephDark, CircleShape)
                                 .clip(CircleShape)
                                 .then(if (followingCreator) Modifier.background(SephLoopColors.SephWhite) else Modifier.background(SephLoopColors.SephGradient))
+                                .graphicsLayer { scaleX = followScale; scaleY = followScale }
                                 .graphicsLayer { scaleX = followScale; scaleY = followScale }
                                 .clickable(enabled = !followBusy) {
                                     val userId = currentUserId
@@ -1217,7 +1218,7 @@ private fun VideoFeedItem(
                                 if (followingCreator) Icons.Outlined.Check else Icons.Filled.Add,
                                 contentDescription = if (followingCreator) "Following" else "Follow",
                                 tint = if (followingCreator) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                         }
                     }
@@ -1247,7 +1248,7 @@ private fun VideoFeedItem(
                         Icons.Filled.Favorite,
                         contentDescription = "Like",
                         tint = if (liked) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
-                        modifier = Modifier.size(37.dp).graphicsLayer { scaleX = likeScale; scaleY = likeScale }
+                        modifier = Modifier.size(34.dp).graphicsLayer { scaleX = likeScale; scaleY = likeScale }
                     )
                 }
                 Text(formatFeedCount(likeCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
@@ -1302,46 +1303,27 @@ private fun VideoFeedItem(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
-                    enabled = !downloadBusy,
                     modifier = Modifier.size(46.dp),
-                    onClick = {
-                        if (currentUserId == null) {
-                            onRequireSignIn()
-                        } else if (
-                            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.WRITE_EXTERNAL_STORAGE
-                            ) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                        } else {
-                            startVideoDownload()
-                        }
-                    }
+                    onClick = { showShareSheet = true }
                 ) {
-                    if (downloadBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(23.dp),
-                            color = SephLoopColors.SephWhite,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            Icons.Outlined.Download,
-                            contentDescription = "Download video",
-                            tint = SephLoopColors.SephWhite,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
+                    FeedShareIcon()
                 }
+                Text(
+                    formatFeedCount(video.shareCount),
+                    color = SephLoopColors.SephWhite,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
+                    ),
+                    fontWeight = FontWeight.Bold
+                )
             }
             if (video.mediaType == "video") {
                 val discTransition = rememberInfiniteTransition(label = "sound-disc")
                 val discRotation by discTransition.animateFloat(
                     initialValue = 0f,
                     targetValue = 360f,
-                    animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
+                    animationSpec = infiniteRepeatable(tween(5000, easing = LinearEasing)),
                     label = "sound-disc-rotation"
                 )
                 val noteRise by discTransition.animateFloat(
@@ -1357,7 +1339,7 @@ private fun VideoFeedItem(
                     label = "sound-second-note-rise"
                 )
                 Box(
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(40.dp)
                         .border(1.dp, SephLoopColors.SephGradient, CircleShape)
                         .clip(CircleShape)
                         .background(SephLoopColors.SephDark)
@@ -1487,8 +1469,8 @@ private fun VideoFeedItem(
 
 
 private fun formatFeedCount(value: Long): String = when {
-    value >= 1_000_000 -> "${value / 1_000_000}M"
-    value >= 1_000 -> "${value / 1_000}K"
+    value >= 1_000_000 -> java.text.DecimalFormat("0.0").format(value / 1_000_000.0) + "M"
+    value >= 10_000 -> java.text.DecimalFormat("0.0").format(value / 1_000.0) + "K"
     else -> value.toString()
 }
 
