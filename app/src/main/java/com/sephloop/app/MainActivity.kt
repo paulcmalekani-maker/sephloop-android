@@ -409,6 +409,7 @@ private fun HomeShell(
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var profileVideoViewerOpen by remember { mutableStateOf(false) }
+    var inboxUnreadCount by remember { mutableIntStateOf(0) }
     var homeRefreshVersion by remember { mutableStateOf(0) }
     val destinationHistory = remember { mutableStateListOf<AppDestination>() }
     LaunchedEffect(uploadedVideoId) {
@@ -792,12 +793,28 @@ private fun HomeShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = item.label,
-                                            tint = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
-                                            modifier = Modifier.size(24.dp)
-                                        )
+                                        Box {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = item.label,
+                                                tint = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                            if (item == AppDestination.INBOX && inboxUnreadCount > 0) {
+                                                Box(
+                                                    Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-5).dp)
+                                                        .size(16.dp).clip(CircleShape).background(SephLoopColors.SephPink),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        inboxUnreadCount.coerceAtMost(99).toString(),
+                                                        color = Color.White,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
                                             text = item.label,
                                             color = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
@@ -865,7 +882,8 @@ private fun HomeShell(
                     onOpenLive = { streamId ->
                         pendingLiveId = streamId
                         liveOpen = true
-                    }
+                    },
+                    onUnreadCountChanged = { inboxUnreadCount = it }
                 )
             } else {
                 GuestFeatureScreen(
