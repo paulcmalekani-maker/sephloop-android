@@ -1436,7 +1436,10 @@ private fun ProfileVideoOption(
     ) {
         Box(
             Modifier.size(48.dp).clip(CircleShape)
-                .background(if (destructive) SephLoopColors.SephWhite else SephLoopColors.SephDarkSoft),
+                .background(
+                    if (destructive) SephLoopColors.SephGrey.copy(alpha = 0.28f)
+                    else SephLoopColors.SephDarkSoft
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = label,
@@ -1449,7 +1452,7 @@ private fun ProfileVideoOption(
 
 @Composable
 private fun FeedProfileShareIcon() {
-    Canvas(Modifier.size(30.dp)) {
+    Canvas(Modifier.size(34.dp)) {
         val path = Path().apply {
             moveTo(size.width * 0.12f, size.height * 0.82f)
             cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
