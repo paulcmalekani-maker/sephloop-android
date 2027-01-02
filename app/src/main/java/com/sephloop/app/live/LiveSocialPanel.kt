@@ -1,6 +1,7 @@
 package com.sephloop.app.live
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import coil.compose.AsyncImage
+import com.sephloop.app.data.ProfileRepository
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -58,7 +61,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-private data class LiveChatComment(val id: String, val userId: String, val body: String)
+private data class LiveChatComment(val id: String, val userId: String, val body: String, val displayName: String = "", val avatarUrl: String? = null)
 private data class LiveGuestRequest(val id: String, val guestId: String, val status: String, val isMuted: Boolean)
 
 @Composable
@@ -84,7 +87,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
             put("action", "list_comments")
             put("stream_id", streamId)
         })
-        comments = result["comments"]?.jsonArray?.mapNotNull { item ->
+        val rawComments = result["comments"]?.jsonArray?.mapNotNull { item ->
             runCatching {
                 val value = item.jsonObject
                 LiveChatComment(
@@ -94,6 +97,15 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 )
             }.getOrNull()
         }.orEmpty().takeLast(6)
+        val profiles = runCatching { ProfileRepository().getProfiles(rawComments.map { it.userId }) }
+            .getOrDefault(emptyList()).associateBy { it.id }
+        comments = rawComments.map { comment ->
+            val profile = profiles[comment.userId]
+            comment.copy(
+                displayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: profile?.username ?: "Viewer",
+                avatarUrl = profile?.avatarUrl
+            )
+        }
     }
 
     suspend fun refreshModeration() {
@@ -209,15 +221,18 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 items(comments.takeLast(6), key = { it.id }) { comment ->
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!comment.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(model = comment.avatarUrl, contentDescription = null, modifier = Modifier.size(28.dp).clip(CircleShape))
+                        } else {
                             Surface(color = Color(0x55333333), shape = CircleShape, modifier = Modifier.size(28.dp)) {
-                                Box(contentAlignment = Alignment.Center) { Text(comment.userId.take(1).uppercase(), color = Color.White, fontSize = 11.sp) }
+                                Box(contentAlignment = Alignment.Center) { Text(comment.displayName.take(1).uppercase(), color = Color.White, fontSize = 11.sp) }
                             }
-                            Spacer(Modifier.width(7.dp))
-                            Text(comment.userId.take(8), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text(comment.body, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 35.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(comment.displayName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Spacer(Modifier.width(5.dp))
+                        Text(comment.body, color = Color.White, fontSize = 13.sp, maxLines = 2)
                     }
                 }
             }
