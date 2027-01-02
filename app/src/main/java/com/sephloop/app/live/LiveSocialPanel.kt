@@ -32,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Send
@@ -351,7 +352,12 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape))
-                    Text(if (showManage) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (showManage) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = { showMore = false; showManage = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                     if (showManage) {
                         if (isHost) {
                             TextButton(onClick = onShare) { Text("Share invite") }
