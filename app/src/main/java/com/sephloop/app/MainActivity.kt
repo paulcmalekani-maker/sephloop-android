@@ -245,7 +245,7 @@ private fun LoadingScreen() {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF050308)),
+            .background(SephLoopColors.SephDark),
         contentAlignment = Alignment.Center
     ) {
         val splashGlowSize = maxWidth * 0.82f
@@ -259,8 +259,8 @@ private fun LoadingScreen() {
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0x397B00FF),
-                            Color(0x187B00FF),
+                            SephLoopColors.SephPurple.copy(alpha = 0.22f),
+                            SephLoopColors.SephPurple.copy(alpha = 0.09f),
                             Color.Transparent
                         ),
                         radius = 900f
@@ -280,7 +280,7 @@ private fun LoadingScreen() {
                 modifier = Modifier
                     .size(splashLogoSize)
                     .clip(CircleShape)
-                    .background(Color(0xFF050308)),
+                    .background(SephLoopColors.SephDark),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -313,7 +313,7 @@ private fun LoadingScreen() {
                 Spacer(Modifier.width(9.dp))
                 Text(
                     text = "In The",
-                    color = Color(0xFFB8A9C9),
+                    color = SephLoopColors.SephGrey,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(bottom = 5.dp)
@@ -323,7 +323,7 @@ private fun LoadingScreen() {
                 text = "Loop.",
                 style = TextStyle(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(Color(0xFF8A00FF), Color(0xFFFF2E88))
+                        colors = listOf(SephLoopColors.SephPurple, SephLoopColors.SephPink)
                     ),
                     fontSize = 64.sp,
                     fontWeight = FontWeight.Bold
@@ -335,9 +335,9 @@ private fun LoadingScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text("Never", color = Color(0xFFFF2E88), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Never", color = SephLoopColors.SephPink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(5.dp))
-                Text("Out Of The", color = Color(0xFFCFCFCF), fontSize = 16.sp)
+                Text("Out Of The", color = SephLoopColors.SephGrey, fontSize = 16.sp)
                 Spacer(Modifier.width(5.dp))
                 Text("Loop.", color = Color(0xFF9D2BFF), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
@@ -357,7 +357,7 @@ private fun LoadingScreen() {
                         .fillMaxSize()
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF8A00FF), Color(0xFFFF2E88))
+                                listOf(SephLoopColors.SephPurple, SephLoopColors.SephPink)
                             )
                         )
                 )
