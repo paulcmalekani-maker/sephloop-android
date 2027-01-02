@@ -427,7 +427,15 @@ fun InboxScreen(
                             busy = false
                         }
                     }
-                  MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
+                }
+            }
+            if (busy) CircularProgressIndicator()
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        return
+    }
+
+    MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
         var inboxFilter by remember { mutableStateOf("Main") }
         var menuExpanded by remember { mutableStateOf(false) }
         val requests = conversations.filter { it.status == "pending" && it.requestedBy != currentUserId }
@@ -608,11 +616,7 @@ fun InboxScreen(
             }
         }
     }
- filteredLive.isEmpty()) item { EmptyInbox("No activity yet", "Likes, comments, replies, new followers and LIVE activity will show here.") }
-            }
-        }
-    }
-    }
+
 
     storySelected?.let { story ->
         InboxStoryViewer(story = story, onDismiss = { storySelected = null }, onCreatorSelected = {
