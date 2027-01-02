@@ -1224,7 +1224,13 @@ private fun VideoFeedItem(
 }
 
 
-private fun formatFeedCount(value: Long): String = when {\n    value >= 1_000_000 -> "${value / 1_000_000}M"\n    value >= 1_000 -> "${value / 1_000}K"\n    else -> value.toString()\n}\n\nprivate fun String.toCommentAge(): String {
+private fun formatFeedCount(value: Long): String = when {
+    value >= 1_000_000 -> "${value / 1_000_000}M"
+    value >= 1_000 -> "${value / 1_000}K"
+    else -> value.toString()
+}
+
+private fun String.toCommentAge(): String {
     return runCatching {
         val created = java.time.Instant.parse(this)
         val seconds = java.time.Duration.between(created, java.time.Instant.now()).seconds.coerceAtLeast(0)
