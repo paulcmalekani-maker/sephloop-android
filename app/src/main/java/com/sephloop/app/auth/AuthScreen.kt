@@ -127,29 +127,31 @@ fun AuthScreen(
     Box(modifier = modifier.fillMaxSize().background(AuthBgMiddle)) {
         // Fixed background lighting; the form scrolls independently above it.
         Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.verticalGradient(listOf(AuthBgTop, AuthBgMiddle, AuthBgBottom)))
-            drawCircle(
-                Brush.radialGradient(listOf(Color(0x99FF2E9E), Color(0x668B2CFF), Color.Transparent)),
-                radius = size.width * 0.72f,
-                center = androidx.compose.ui.geometry.Offset(size.width * 1.02f, size.height * 0.02f)
-            )
-            drawCircle(
-                Brush.radialGradient(listOf(Color(0x667B2CFF), Color(0x33D633FF), Color.Transparent)),
-                radius = size.width * 0.60f,
-                center = androidx.compose.ui.geometry.Offset(-size.width * 0.06f, size.height * 0.42f)
-            )
-            drawCircle(
-                Brush.radialGradient(listOf(Color(0x66FF2E9E), Color(0x668B2CFF), Color.Transparent)),
-                radius = size.width * 0.72f,
-                center = androidx.compose.ui.geometry.Offset(size.width * 0.43f, size.height * 1.02f)
-            )
-            val dots = listOf(
-                0.78f to 0.10f, 0.91f to 0.17f, 0.69f to 0.24f,
-                0.08f to 0.28f, 0.13f to 0.52f, 0.23f to 0.12f
-            )
-            dots.forEach { (x, y) ->
-                drawCircle(Color(0x80F3E8FF), radius = 1.dp.toPx(),
-                    center = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y))
+            drawRect(SephLoopColors.BackgroundBrush)
+            if (SephLoopColors.isDark) {
+                            drawCircle(
+                                Brush.radialGradient(listOf(Color(0x99FF2E9E), Color(0x668B2CFF), Color.Transparent)),
+                                radius = size.width * 0.72f,
+                                center = androidx.compose.ui.geometry.Offset(size.width * 1.02f, size.height * 0.02f)
+                            )
+                            drawCircle(
+                                Brush.radialGradient(listOf(Color(0x667B2CFF), Color(0x33D633FF), Color.Transparent)),
+                                radius = size.width * 0.60f,
+                                center = androidx.compose.ui.geometry.Offset(-size.width * 0.06f, size.height * 0.42f)
+                            )
+                            drawCircle(
+                                Brush.radialGradient(listOf(Color(0x66FF2E9E), Color(0x668B2CFF), Color.Transparent)),
+                                radius = size.width * 0.72f,
+                                center = androidx.compose.ui.geometry.Offset(size.width * 0.43f, size.height * 1.02f)
+                            )
+                            val dots = listOf(
+                                0.78f to 0.10f, 0.91f to 0.17f, 0.69f to 0.24f,
+                                0.08f to 0.28f, 0.13f to 0.52f, 0.23f to 0.12f
+                            )
+                            dots.forEach { (x, y) ->
+                                drawCircle(Color(0x80F3E8FF), radius = 1.dp.toPx(),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y))
+                            }
             }
         })
 
@@ -567,18 +569,18 @@ private fun AuthPrimaryButton(
         if (busy) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = AuthWhite,
+                color = Color.White,
                 strokeWidth = 2.dp
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text, color = AuthWhite, fontSize = 19.sp,
+                Text(text, color = Color.White, fontSize = 19.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
                 Spacer(Modifier.width(10.dp))
                 androidx.compose.material3.Icon(
                     Icons.Outlined.ArrowForward,
                     contentDescription = null,
-                    tint = AuthWhite,
+                    tint = Color.White,
                     modifier = Modifier.size(21.dp)
                 )
             }
