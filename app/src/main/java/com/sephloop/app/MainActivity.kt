@@ -613,14 +613,14 @@ private fun HomeShell(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(62.dp)
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                        .height(64.dp)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AppDestination.entries.forEach { item ->
                         val selected = destination == item
-                        val tint = if (selected) Color.White else Color(0xFF8A8A8A)
+                        val tint = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey
                         val icon = when (item) {
                             AppDestination.HOME -> Icons.Filled.Home
                             AppDestination.DISCOVER -> Icons.Filled.Explore
@@ -651,29 +651,29 @@ private fun HomeShell(
                             ) {
                                 if (item == AppDestination.CREATE) {
                                     Box(
-                                        modifier = Modifier.size(width = 64.dp, height = 48.dp),
+                                        modifier = Modifier.size(width = 52.dp, height = 36.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(
-                                            Modifier.size(width = 64.dp, height = 42.dp)
-                                                .offset(x = 6.dp)
-                                                .background(SephLoopColors.Secondary, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                            Modifier.size(width = 48.dp, height = 30.dp)
+                                                .offset(x = 4.dp)
+                                                .background(SephLoopColors.SephPink, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                                         )
                                         Box(
-                                            Modifier.size(width = 64.dp, height = 42.dp)
-                                                .offset(x = (-6).dp)
-                                                .background(SephLoopColors.Primary, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                            Modifier.size(width = 48.dp, height = 30.dp)
+                                                .offset(x = (-4).dp)
+                                                .background(SephLoopColors.SephPurple, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                                         )
                                         Box(
-                                            Modifier.size(width = 64.dp, height = 42.dp)
-                                                .background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                            Modifier.size(width = 44.dp, height = 30.dp)
+                                                .background(SephLoopColors.SephWhite, androidx.compose.foundation.shape.RoundedCornerShape(9.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = icon,
                                                 contentDescription = "Create",
                                                 tint = Color.Black,
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(25.dp)
                                             )
                                         }
                                     }
