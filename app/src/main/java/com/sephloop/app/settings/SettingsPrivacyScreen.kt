@@ -69,7 +69,7 @@ fun SettingsPrivacyScreen(
         loaded = true
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)) {
         Row(
             Modifier.fillMaxWidth().background(Bg).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
