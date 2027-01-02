@@ -70,16 +70,16 @@ fun SettingsPrivacyScreen(
         loaded = true
     }
 
-    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush).statusBarsPadding().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().background(Bg).padding(horizontal = 8.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().background(Bg).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { if (page == SettingsPage.HOME) onBack() else page = SettingsPage.HOME }) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Ink)
             }
             Column(Modifier.weight(1f)) {
-                Text(page.title, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(page.title, color = Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (page == SettingsPage.HOME) Text("Manage your account and experience", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -87,7 +87,7 @@ fun SettingsPrivacyScreen(
         when (page) {
             SettingsPage.HOME -> Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 SettingsSection("ACCOUNT") {
                     SettingsRow(Icons.Outlined.PersonOutline, "Account", "Account information and account controls") { page = SettingsPage.ACCOUNT }
@@ -277,8 +277,8 @@ fun SettingsPrivacyScreen(
 
 @Composable
 private fun SettingsDetail(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
@@ -292,9 +292,9 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 @Composable
 private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(SephLoopColors.SephDarkSoft, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).background(SephLoopColors.SephDarkSoft, CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Accent, modifier = Modifier.size(19.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -306,7 +306,7 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 @Composable
 private fun SettingsSwitch(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, color = Ink, fontWeight = FontWeight.Medium)
             subtitle?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
@@ -316,7 +316,7 @@ private fun SettingsSwitch(title: String, subtitle: String?, checked: Boolean, e
 }
 @Composable
 private fun SettingsInfo(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(14.dp),
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(title, color = Ink, fontWeight = FontWeight.SemiBold)
         Text(body, color = Muted, style = MaterialTheme.typography.bodySmall)
