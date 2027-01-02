@@ -90,6 +90,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.FollowRepository
+import com.sephloop.app.data.FollowStatus
 import com.sephloop.app.data.FollowRequest
 import com.sephloop.app.data.OfflineCache
 import com.sephloop.app.data.NetworkStatus
@@ -1319,6 +1320,8 @@ fun SharedProfileVideoViewer(
     var liked by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var reposted by remember(video.id) { mutableStateOf(false) }
+    var followStatus by remember(video.id) { mutableStateOf(FollowStatus.NONE) }
+    var followBusy by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount.toLong()) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount.toLong()) }
     var bookmarkCount by remember(video.id) { mutableStateOf(video.bookmarkCount.toLong()) }
@@ -1348,6 +1351,11 @@ fun SharedProfileVideoViewer(
         liked = runCatching { interactions.isLiked(video.id, id) }.getOrDefault(false)
         bookmarked = runCatching { interactions.isBookmarked(video.id, id) }.getOrDefault(false)
         reposted = runCatching { CreatorProfileRepository().isReposted(id, video.id) }.getOrDefault(false)
+        val creatorId = video.creator?.id
+        if (!creatorId.isNullOrBlank() && creatorId != id) {
+            followStatus = runCatching { FollowRepository().getStatus(id, creatorId) }
+                .getOrDefault(FollowStatus.NONE)
+        }
     }
 
     LaunchedEffect(video.id, playbackUrl, playbackRetryKey) {
@@ -1484,6 +1492,92 @@ fun SharedProfileVideoViewer(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
+                val creator = video.creator
+                if (creator != null && currentUserId != creator.id) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier.size(42.dp).clip(CircleShape)
+                                .background(SephLoopColors.SephDarkSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!creator.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = creator.avatarUrl,
+                                    contentDescription = "Open @${creator.username}",
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Text(creator.username.take(1).uppercase(), color = SephLoopColors.OnMedia,
+                                    fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        IconButton(
+                            enabled = !followBusy,
+                            onClick = {
+                                val id = currentUserId
+                                if (id == null) {
+                                    notice = "Sign in to follow @${creator.username}."
+                                    return@IconButton
+                                }
+                                followBusy = true
+                                scope.launch {
+                                    try {
+                                        val repository = FollowRepository()
+                                        val nextStatus = withContext(Dispatchers.IO) {
+                                            when (followStatus) {
+                                                FollowStatus.FOLLOWING -> {
+                                                    repository.unfollow(id, creator.id)
+                                                    FollowStatus.NONE
+                                                }
+                                                FollowStatus.REQUESTED -> {
+                                                    repository.cancelRequest(id, creator.id)
+                                                    FollowStatus.NONE
+                                                }
+                                                FollowStatus.NONE -> repository.followOrRequest(id, creator.id)
+                                            }
+                                        }
+                                        followStatus = nextStatus
+                                        notice = when (nextStatus) {
+                                            FollowStatus.FOLLOWING -> "Following @${creator.username}."
+                                            FollowStatus.REQUESTED -> "Follow request sent to @${creator.username}."
+                                            FollowStatus.NONE -> "You are no longer following @${creator.username}."
+                                        }
+                                    } catch (exception: Exception) {
+                                        notice = exception.message ?: "Unable to update follow status."
+                                    } finally {
+                                        followBusy = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                when (followStatus) {
+                                    FollowStatus.FOLLOWING -> Icons.Outlined.Check
+                                    FollowStatus.REQUESTED -> Icons.Outlined.PersonAddAlt1
+                                    FollowStatus.NONE -> Icons.Outlined.PersonAddAlt1
+                                },
+                                contentDescription = when (followStatus) {
+                                    FollowStatus.FOLLOWING -> "Following @${creator.username}"
+                                    FollowStatus.REQUESTED -> "Cancel follow request to @${creator.username}"
+                                    FollowStatus.NONE -> "Follow @${creator.username}"
+                                },
+                                tint = if (followStatus == FollowStatus.FOLLOWING) SephLoopColors.MediaAccent
+                                    else SephLoopColors.OnMedia,
+                                modifier = Modifier.size(25.dp)
+                            )
+                        }
+                        Text(
+                            when (followStatus) {
+                                FollowStatus.FOLLOWING -> "Following"
+                                FollowStatus.REQUESTED -> "Requested"
+                                FollowStatus.NONE -> "Follow"
+                            },
+                            color = SephLoopColors.OnMedia,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(enabled = !actionBusy, onClick = {
                         val id = currentUserId
