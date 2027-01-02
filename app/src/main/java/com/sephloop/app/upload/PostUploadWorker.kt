@@ -35,7 +35,7 @@ class PostUploadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val uriText = inputData.getString(KEY_URI) ?: return@withContext Result.failure()
+        val uriText = inputData.getString(KEY_URI) ?: return@withContext terminalFailure()
         val uri = Uri.parse(uriText)
         val caption = inputData.getString(KEY_CAPTION).orEmpty()
         val visibility = inputData.getString(KEY_VISIBILITY) ?: "public"
@@ -184,7 +184,7 @@ class PostUploadWorker(
 
             if (permanentFailure || runAttemptCount >= MAX_RETRY_ATTEMPTS) {
                 prefs.edit().remove(ticketKey).apply()
-                Result.failure()
+                terminalFailure()
             } else {
                 Result.retry()
             }
