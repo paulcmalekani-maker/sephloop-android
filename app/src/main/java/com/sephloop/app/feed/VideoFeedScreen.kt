@@ -39,7 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import android.content.Intent
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas\nimport androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,7 +87,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.Path\nimport androidx.compose.ui.graphics.StrokeCap\nimport androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -505,7 +505,7 @@ private fun VideoFeedItem(
 
     var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
     var liked by remember(video.id) { mutableStateOf(false) }
-    var followingCreator by remember(video.id) { mutableStateOf(false) }
+    var followingCreator by remember(video.id) { mutableStateOf(false) }\n    var showFollowCheck by remember(video.id) { mutableStateOf(false) }\n    var discPlaying by remember(video.id) { mutableStateOf(active) }
     var followBusy by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var reposted by remember(video.id) { mutableStateOf(false) }
@@ -698,7 +698,7 @@ private fun VideoFeedItem(
     }
 
     LaunchedEffect(active, currentUserId, player, video.id) {
-        if (active) player?.play() else player?.pause()
+        if (active) { player?.play(); discPlaying = true } else { player?.pause(); discPlaying = false }
         if (!active || player == null || currentUserId == null) return@LaunchedEffect
 
         var lastPositionMs = player.currentPosition.coerceAtLeast(0L)
@@ -866,7 +866,7 @@ private fun VideoFeedItem(
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth(0.70f)
-                .padding(start = 12.dp, end = 8.dp, bottom = 18.dp),
+                .padding(start = 12.dp, end = 8.dp, bottom = 82.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             video.creator?.let { creator ->
@@ -942,7 +942,7 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 10.dp, bottom = 14.dp),
+                .padding(end = 10.dp, bottom = 78.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -977,7 +977,7 @@ private fun VideoFeedItem(
                     } else {
                         Text(creator.username.take(1).uppercase(), color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
                     }
-                    if (currentUserId != creator.id) {
+                    if (currentUserId != creator.id && (!followingCreator || showFollowCheck)) {
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
@@ -1039,7 +1039,7 @@ private fun VideoFeedItem(
                     modifier = Modifier.size(46.dp),
                     onClick = { showComments = true }
                 ) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, "Comments", tint = SephLoopColors.SephWhite, modifier = Modifier.size(35.dp))
+                    FeedCommentIcon()
                 }
                 Text(formatFeedCount(commentCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -1064,7 +1064,7 @@ private fun VideoFeedItem(
                 modifier = Modifier.size(46.dp),
                 onClick = { showShareSheet = true }
             ) {
-                Icon(Icons.Outlined.Share, "Share", tint = SephLoopColors.SephWhite, modifier = Modifier.size(34.dp))
+                FeedShareIcon()
             }
             Text(
                 formatFeedCount(video.shareCount),
@@ -1073,22 +1073,30 @@ private fun VideoFeedItem(
                 fontWeight = FontWeight.Bold
             )
             if (video.mediaType == "video") {
+                val discTransition = rememberInfiniteTransition(label = "sound-disc")
+                val discRotation by discTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
+                    label = "sound-disc-rotation"
+                )
                 Box(
                     modifier = Modifier.size(42.dp)
                         .border(1.dp, SephLoopColors.SephGradient, CircleShape)
                         .clip(CircleShape)
-                        .background(SephLoopColors.SephDarkSoft),
+                        .background(SephLoopColors.SephDark)
+                        .graphicsLayer { rotationZ = if (discPlaying) discRotation else 0f }
+                        .clickable { onUseSound(video.soundId ?: "") },
                     contentAlignment = Alignment.Center
                 ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.55f), radius = size.minDimension * 0.39f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                        drawCircle(color = SephLoopColors.SephGrey.copy(alpha = 0.35f), radius = size.minDimension * 0.31f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                    }
                     if (!video.creator?.avatarUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = video.creator?.avatarUrl,
-                            contentDescription = "Open sound",
-                            modifier = Modifier.size(25.dp).clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
+                        AsyncImage(model = video.creator?.avatarUrl, contentDescription = "Open sound", modifier = Modifier.size(21.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                     } else {
-                        Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = SephLoopColors.SephWhite, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.MusicNote, contentDescription = "Original sound", tint = SephLoopColors.SephWhite, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -1215,4 +1223,49 @@ private fun String.toCommentAge(): String {
                 .withZone(java.time.ZoneId.systemDefault()).format(created)
         }
     }.getOrDefault("")
+}
+
+
+@Composable
+private fun FeedCommentIcon() {
+    Canvas(Modifier.size(width = 35.dp, height = 34.dp)) {
+        val bubble = Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.08f)
+            quadraticTo(size.width * 0.08f, 0f, size.width * 0.24f, 0f)
+            lineTo(size.width * 0.84f, 0f)
+            quadraticTo(size.width, 0f, size.width, size.height * 0.18f)
+            lineTo(size.width, size.height * 0.68f)
+            quadraticTo(size.width, size.height * 0.84f, size.width * 0.82f, size.height * 0.84f)
+            lineTo(size.width * 0.34f, size.height * 0.84f)
+            lineTo(size.width * 0.08f, size.height)
+            lineTo(size.width * 0.12f, size.height * 0.78f)
+            quadraticTo(0f, size.height * 0.72f, 0f, size.height * 0.58f)
+            lineTo(0f, size.height * 0.18f)
+            quadraticTo(0f, size.height * 0.08f, size.width * 0.08f, size.height * 0.08f)
+            close()
+        }
+        drawPath(bubble, SephLoopColors.SephWhite)
+        val dotY = size.height * 0.42f
+        listOf(0.34f, 0.52f, 0.70f).forEach { x ->
+            drawCircle(SephLoopColors.SephDark, radius = size.minDimension * 0.055f, center = androidx.compose.ui.geometry.Offset(size.width * x, dotY))
+        }
+    }
+}
+
+@Composable
+private fun FeedShareIcon() {
+    Canvas(Modifier.size(width = 35.dp, height = 35.dp)) {
+        val path = Path().apply {
+            moveTo(size.width * 0.12f, size.height * 0.82f)
+            cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
+        }
+        drawPath(path, SephLoopColors.SephWhite, style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val head = Path().apply {
+            moveTo(size.width * 0.58f, size.height * 0.04f)
+            lineTo(size.width * 0.94f, size.height * 0.26f)
+            lineTo(size.width * 0.61f, size.height * 0.48f)
+            close()
+        }
+        drawPath(head, SephLoopColors.SephWhite)
+    }
 }
