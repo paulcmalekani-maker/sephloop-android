@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -1476,6 +1477,32 @@ fun SharedProfileVideoViewer(
     )
 
 
+    fun handleDoubleTapLike() {
+        val id = currentUserId
+        if (id == null) {
+            notice = "Sign in to like this video."
+        } else if (!actionBusy && !liked) {
+            actionBusy = true
+            likePopped = true
+            scope.launch {
+                try {
+                    val wasLiked = liked
+                    val nowLiked = withContext(Dispatchers.IO) {
+                        interactions.toggleLike(video.id, id)
+                    }
+                    liked = nowLiked
+                    if (nowLiked != wasLiked) {
+                        likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
+                    }
+                } catch (exception: Exception) {
+                    notice = exception.message ?: "Unable to update your like. Please try again."
+                } finally {
+                    actionBusy = false
+                }
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(video.id, lifecycleOwner) {
@@ -1634,7 +1661,9 @@ fun SharedProfileVideoViewer(
                 video.mediaType == "image" -> AsyncImage(
                     model = imageUrl,
                     contentDescription = video.caption ?: "Post image",
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().pointerInput(video.id) {
+                        detectTapGestures(onDoubleTap = { handleDoubleTapLike() })
+                    },
                     contentScale = ContentScale.Crop,
                     onError = {
                         if (!imageRefreshAttempted) {
@@ -1662,31 +1691,7 @@ fun SharedProfileVideoViewer(
                     player = player,
                     modifier = Modifier.fillMaxSize(),
                     onTap = { playing = !playing },
-                    onDoubleTap = {
-                        val id = currentUserId
-                        if (id == null) {
-                            notice = "Sign in to like this video."
-                        } else if (!actionBusy && !liked) {
-                            actionBusy = true
-                            likePopped = true
-                            scope.launch {
-                                try {
-                                    val wasLiked = liked
-                                    val nowLiked = withContext(Dispatchers.IO) {
-                                        interactions.toggleLike(video.id, id)
-                                    }
-                                    liked = nowLiked
-                                    if (nowLiked != wasLiked) {
-                                        likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
-                                    }
-                                } catch (exception: Exception) {
-                                    notice = exception.message ?: "Unable to update your like. Please try again."
-                                } finally {
-                                    actionBusy = false
-                                }
-                            }
-                        }
-                    }
+                    onDoubleTap = { handleDoubleTapLike() }
                 )
             }
 
