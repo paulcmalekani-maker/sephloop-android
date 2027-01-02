@@ -36,17 +36,27 @@ import com.sephloop.app.data.Sound
 import com.sephloop.app.data.SoundRepository
 
 @Composable
-fun SoundLibraryScreen(onBack: () -> Unit, onSoundSelected: (Sound) -> Unit) {
+fun SoundLibraryScreen(
+    onBack: () -> Unit,
+    onSoundSelected: (Sound) -> Unit,
+    initialSoundId: String? = null
+) {
     val context = LocalContext.current
     var sounds by remember { mutableStateOf<List<Sound>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var playingSoundId by remember { mutableStateOf<String?>(null) }
+    var selectedSoundId by remember(initialSoundId) { mutableStateOf(initialSoundId) }
     val player = remember { ExoPlayer.Builder(context).build() }
     DisposableEffect(player) { onDispose { player.release() } }
 
     LaunchedEffect(Unit) {
-        try { sounds = SoundRepository().list() }
+        try {
+            val loaded = SoundRepository().list()
+            sounds = if (initialSoundId.isNullOrBlank()) loaded else {
+                loaded.sortedByDescending { it.id == initialSoundId }
+            }
+        }
         catch (exception: Exception) { error = exception.message ?: "Unable to load sounds." }
         finally { loading = false }
     }
@@ -68,11 +78,13 @@ fun SoundLibraryScreen(onBack: () -> Unit, onSoundSelected: (Sound) -> Unit) {
         sounds.forEach { sound ->
             androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = SephLoopColors.DarkSurface,
+                color = if (selectedSoundId == sound.id) SephLoopColors.ElevatedSurface else SephLoopColors.DarkSurface,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onSoundSelected(sound) }.padding(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { selectedSoundId = sound.id; onSoundSelected(sound) }
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -93,7 +105,7 @@ fun SoundLibraryScreen(onBack: () -> Unit, onSoundSelected: (Sound) -> Unit) {
                             playingSoundId = sound.id
                         }
                     }) { Text(if (playingSoundId == sound.id && player.isPlaying) "Pause" else "Preview") }
-                    Button(onClick = { player.pause(); onSoundSelected(sound) }) { Text("Use") }
+                    Button(onClick = { selectedSoundId = sound.id; player.pause(); onSoundSelected(sound) }) { Text("Use") }
                 }
             }
         }
