@@ -535,6 +535,7 @@ private fun VideoFeedItem(
     var reposted by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
+    var bookmarkCount by remember(video.id) { mutableStateOf(video.bookmarkCount) }
     val likeScale by animateFloatAsState(if (likePopped) 1.18f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "like-pop")
     val saveScale by animateFloatAsState(if (savePopped) 1.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "save-pop")
     val followScale by animateFloatAsState(if (showFollowButton) 1f else 0f, spring(stiffness = Spring.StiffnessMedium), label = "follow-disappear")
@@ -907,15 +908,39 @@ private fun VideoFeedItem(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             video.creator?.let { creator ->
-                Text(
-                    "@${creator.username}",
+                Row(
                     modifier = Modifier.clickable {
-                        onCreatorSelected(Profile(id = creator.id, username = creator.username, displayName = creator.displayName, avatarUrl = creator.avatarUrl))
+                        onCreatorSelected(
+                            Profile(
+                                id = creator.id,
+                                username = creator.username,
+                                displayName = creator.displayName,
+                                avatarUrl = creator.avatarUrl,
+                                isVerified = creator.isVerified
+                            )
+                        )
                     },
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)),
-                    fontWeight = FontWeight.Bold,
-                    color = SephLoopColors.SephWhite
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "@${creator.username}",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = SephLoopColors.SephWhite
+                    )
+                    if (creator.isVerified) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = "Verified creator",
+                            tint = SephLoopColors.SephWhite,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
             if (captionText.isNotBlank()) {
                 Text(
@@ -1092,22 +1117,44 @@ private fun VideoFeedItem(
                 }
                 Text(formatFeedCount(commentCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
             }
-            IconButton(
-                enabled = !actionBusy,
-                modifier = Modifier.size(46.dp),
-                onClick = {
-                    val userId = currentUserId
-                    if (userId == null) onRequireSignIn()
-                    else {
-                        actionBusy = true
-                        scope.launch {
-                            try { bookmarked = repository.toggleBookmark(video.id, userId); savePopped = true }
-                            catch (_: Exception) { } finally { actionBusy = false }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                IconButton(
+                    enabled = !actionBusy,
+                    modifier = Modifier.size(46.dp),
+                    onClick = {
+                        val userId = currentUserId
+                        if (userId == null) onRequireSignIn()
+                        else {
+                            actionBusy = true
+                            scope.launch {
+                                try {
+                                    bookmarked = repository.toggleBookmark(video.id, userId)
+                                    bookmarkCount = (bookmarkCount + if (bookmarked) 1 else -1).coerceAtLeast(0)
+                                    savePopped = true
+                                } catch (_: Exception) {
+                                } finally {
+                                    actionBusy = false
+                                }
+                            }
                         }
                     }
+                ) {
+                    Icon(
+                        Icons.Filled.Bookmark,
+                        contentDescription = "Save",
+                        tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
+                        modifier = Modifier.size(32.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale }
+                    )
                 }
-            ) {
-                Icon(Icons.Filled.Bookmark, "Save", tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite, modifier = Modifier.size(32.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale })
+                Text(
+                    formatFeedCount(bookmarkCount),
+                    color = SephLoopColors.SephWhite,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
+                    ),
+                    fontWeight = FontWeight.Bold
+                )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
