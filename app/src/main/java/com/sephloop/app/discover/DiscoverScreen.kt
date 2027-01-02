@@ -81,7 +81,7 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 
 @Composable
-fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit = {}) {
+fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit = {}, onOpenHashtags: (String?) -> Unit = {}) {
     var query by remember { mutableStateOf("") }
     var recentSearches by remember { mutableStateOf(OfflineCache.readRecentSearches()) }
     var results by remember { mutableStateOf<List<Profile>>(emptyList()) }
@@ -179,6 +179,17 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 cursorColor = SephLoopColors.Primary
             )
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TextButton(onClick = { onOpenHashtags(null) }) {
+                Text("# Hashtags", color = SephLoopColors.SephPurple, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+            TextButton(onClick = { onOpenHashtags("sephloop") }) {
+                Text("#SephLoop", color = SephLoopColors.SephPink, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+        }
         when {
             loading && results.isEmpty() -> CircularProgressIndicator()
             error != null && query.isNotBlank() && results.isEmpty() -> {
