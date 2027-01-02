@@ -1130,12 +1130,12 @@ private fun VideoFeedItem(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         if (stage == "saved") Icon(Icons.Outlined.Check, contentDescription = null, tint = SephLoopColors.OnMedia)
                         else if (stage == "error") Icon(Icons.Outlined.Close, contentDescription = null, tint = SephLoopColors.SephPink)
-                        else CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.SephPurple, strokeWidth = 2.dp)
+                        else CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.MediaAccent, strokeWidth = 2.dp)
                         Text(when (stage) { "preparing" -> "Preparing original media"; "saving" -> "Saving to your gallery"; "saved" -> "Original media saved"; else -> "Download couldn't be completed" }, color = SephLoopColors.OnMedia, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                     }
                     if (stage == "preparing" || stage == "saving") {
                         Text(if (stage == "preparing") "Preparing your original file…" else "Your original file is being saved.", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
-                        androidx.compose.material3.LinearProgressIndicator(progress = { if (stage == "saving") downloadProgress else 0.35f }, modifier = Modifier.fillMaxWidth(), color = SephLoopColors.SephPurple, trackColor = SephLoopColors.SephGrey.copy(alpha = 0.25f))
+                        androidx.compose.material3.LinearProgressIndicator(progress = { if (stage == "saving") downloadProgress else 0.35f }, modifier = Modifier.fillMaxWidth(), color = SephLoopColors.MediaAccent, trackColor = SephLoopColors.SephGrey.copy(alpha = 0.25f))
                     }
                     downloadMessage?.takeIf { stage == "error" }?.let { Text(it, color = SephLoopColors.SephPink, style = MaterialTheme.typography.labelSmall) }
                 }
@@ -1217,7 +1217,7 @@ private fun VideoFeedItem(
                             Icon(
                                 if (followingCreator) Icons.Outlined.Check else Icons.Filled.Add,
                                 contentDescription = if (followingCreator) "Following" else "Follow",
-                                tint = if (followingCreator) SephLoopColors.SephPurple else SephLoopColors.OnMedia,
+                                tint = if (followingCreator) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
                                 modifier = Modifier.size(12.dp)
                             )
                         }
@@ -1247,7 +1247,7 @@ private fun VideoFeedItem(
                     Icon(
                         Icons.Filled.Favorite,
                         contentDescription = "Like",
-                        tint = if (liked) SephLoopColors.SephPurple else SephLoopColors.OnMedia,
+                        tint = if (liked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
                         modifier = Modifier.size(34.dp).shadow(3.dp, CircleShape).graphicsLayer { scaleX = likeScale; scaleY = likeScale }
                     )
                 }
@@ -1287,7 +1287,7 @@ private fun VideoFeedItem(
                     Icon(
                         Icons.Filled.Bookmark,
                         contentDescription = "Save",
-                        tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.OnMedia,
+                        tint = if (bookmarked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
                         modifier = Modifier.size(30.dp).shadow(3.dp, CircleShape).graphicsLayer { scaleX = saveScale; scaleY = saveScale }
                     )
                 }
@@ -1433,7 +1433,7 @@ private fun VideoFeedItem(
                                 showShareSheet = false
                             }
                         }) {
-                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.SephPurple else SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.MediaAccent else SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
                         }
                         Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
@@ -1455,7 +1455,7 @@ private fun VideoFeedItem(
                                 startVideoDownload()
                             }
                         }) {
-                            if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.SephPurple, strokeWidth = 2.dp)
+                            if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.MediaAccent, strokeWidth = 2.dp)
                             else Icon(Icons.Outlined.Download, "Download", tint = SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
                         }
                         Text("Download", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
