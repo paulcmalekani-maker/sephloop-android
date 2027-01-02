@@ -464,6 +464,12 @@ private fun HomeShell(
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(destination) {
+        if (destination != AppDestination.HOME && postedVideoId != null) {
+            postedVideoId = null
+            showPostedSuccessBanner = false
+        }
+    }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(com.sephloop.app.SephLoopApplication.context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
