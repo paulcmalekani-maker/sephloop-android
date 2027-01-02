@@ -2,6 +2,12 @@ package com.sephloop.app.discover
 import io.github.jan.supabase.auth.auth
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -717,22 +723,20 @@ fun CreatorProfileScreen(
                     ) { Text("Share profile", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
                 OutlinedButton(
-                    onClick = ::shareProfile,
+                    onClick = {
+                        if (currentUserId == profile.id) showQr = true else shareProfile()
+                    },
                     modifier = Modifier.size(46.dp),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(0.dp),
                     border = BorderStroke(1.dp, divider)
                 ) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share profile", tint = mainText, modifier = Modifier.size(22.dp))
-                }
-                OutlinedButton(
-                    onClick = { showQr = true },
-                    modifier = Modifier.size(46.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    border = BorderStroke(1.dp, divider)
-                ) {
-                    Icon(Icons.Outlined.QrCode2, contentDescription = "Profile QR code", tint = mainText, modifier = Modifier.size(22.dp))
+                    Icon(
+                        if (currentUserId == profile.id) Icons.Outlined.QrCode2 else Icons.Outlined.Share,
+                        contentDescription = if (currentUserId == profile.id) "Profile QR code" else "Share profile",
+                        tint = mainText,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
 
@@ -789,7 +793,7 @@ fun CreatorProfileScreen(
                 }
             }
         }
-        HorizontalDivider(color = divider, thickness = 1.dp)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
 
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
