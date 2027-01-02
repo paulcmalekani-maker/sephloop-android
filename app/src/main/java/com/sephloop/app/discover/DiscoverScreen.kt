@@ -493,7 +493,7 @@ fun CreatorProfileScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF000000))
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
