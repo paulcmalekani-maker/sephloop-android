@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,8 +50,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.realtime.broadcastFlow
@@ -312,13 +311,12 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     }
 
     if (showMore || showManage) {
-        Dialog(onDismissRequest = { showMore = false; showManage = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ModalBottomSheet(
+            onDismissRequest = { showMore = false; showManage = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape))
                     Text(if (showManage) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
                     if (showManage) {
@@ -508,7 +506,6 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                         }) { Text("Request guest seat") }
                     }
                     TextButton(onClick = { showMore = false; showManage = false }) { Text("Close") }
-                }
             }
         }
     }
