@@ -65,6 +65,7 @@ class PostUploadWorker(
                 val status = repository.getUploadStatus(savedVideoId)
                 if (status.status == "published") {
                     prefs.edit().remove(ticketKey).apply()
+                    clearSavedUploadInput(applicationContext, workKey)
                     cancelUploadNotification()
                     setProgress(
                         Data.Builder()
@@ -90,6 +91,7 @@ class PostUploadWorker(
                     )
                     if (waitForProcessing(repository, savedVideoId)) {
                         prefs.edit().remove(ticketKey).apply()
+                        clearSavedUploadInput(applicationContext, workKey)
                         cancelUploadNotification()
                         setProgress(
                             Data.Builder()
@@ -159,6 +161,7 @@ class PostUploadWorker(
 
             if (waitForProcessing(repository, ticket.videoId)) {
                 prefs.edit().remove(ticketKey).apply()
+                clearSavedUploadInput(applicationContext, workKey)
                 cancelUploadNotification()
                 setProgress(
                     Data.Builder()
@@ -258,6 +261,7 @@ class PostUploadWorker(
         private const val KEY_VISIBILITY = "visibility"
         private const val KEY_WORK_KEY = "work_key"
         private const val PREFS = "sephloop_upload_resume"
+        private const val INPUT_PREFIX = "retry_input_"
         private const val MAX_RETRY_ATTEMPTS = 7
 
         fun enqueue(
@@ -289,16 +293,41 @@ class PostUploadWorker(
             }
         }
 
-        fun retry(context: Context, originalInput: Data): UUID {
+        fun retry(context: Context, failedWorkId: String): UUID? {
+            val appContext = context.applicationContext
+            val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val oldKey = "${INPUT_PREFIX}$failedWorkId"
+            val uri = prefs.getString("${oldKey}_uri", null) ?: return null
+            val caption = prefs.getString("${oldKey}_caption", "").orEmpty()
+            val visibility = prefs.getString("${oldKey}_visibility", "public") ?: "public"
             val workId = UUID.randomUUID()
             val input = Data.Builder()
-                .putString(KEY_URI, originalInput.getString(KEY_URI))
-                .putString(KEY_CAPTION, originalInput.getString(KEY_CAPTION).orEmpty())
-                .putString(KEY_VISIBILITY, originalInput.getString(KEY_VISIBILITY) ?: "public")
+                .putString(KEY_URI, uri)
+                .putString(KEY_CAPTION, caption)
+                .putString(KEY_VISIBILITY, visibility)
                 .putString(KEY_WORK_KEY, workId.toString())
                 .build()
-            enqueueWork(context, workId, input)
+            enqueueWork(appContext, workId, input)
+            prefs.edit().remove("${oldKey}_uri").remove("${oldKey}_caption")
+                .remove("${oldKey}_visibility").apply()
             return workId
+        }
+
+        private fun saveUploadInput(context: Context, workId: UUID, input: Data) {
+            val key = "${INPUT_PREFIX}$workId"
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString("${key}_uri", input.getString(KEY_URI))
+                .putString("${key}_caption", input.getString(KEY_CAPTION).orEmpty())
+                .putString("${key}_visibility", input.getString(KEY_VISIBILITY) ?: "public")
+                .apply()
+        }
+
+        private fun clearSavedUploadInput(context: Context, workKey: String) {
+            val key = "${INPUT_PREFIX}$workKey"
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().remove("${key}_uri").remove("${key}_caption")
+                .remove("${key}_visibility").apply()
         }
 
         private fun enqueueWork(context: Context, workId: UUID, input: Data) {
@@ -314,6 +343,7 @@ class PostUploadWorker(
                 .addTag(TAG)
                 .build()
 
+            saveUploadInput(context, workId, input)
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY_ACTIVE_WORK_ID, workId.toString()).apply()
 
