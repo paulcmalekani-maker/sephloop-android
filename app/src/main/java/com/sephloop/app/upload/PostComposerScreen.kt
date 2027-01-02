@@ -27,6 +27,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import io.github.jan.supabase.auth.auth
+import com.sephloop.app.data.HashtagRepository
+import com.sephloop.app.data.Hashtag
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.ui.SephLoopColors
@@ -114,6 +116,15 @@ fun PostMediaReviewScreen(
     val context = LocalContext.current
     var uploading by remember(media.uri) { mutableStateOf(false) }
     var error by remember(media.uri) { mutableStateOf<String?>(null) }
+    var hashtagSuggestions by remember { mutableStateOf<List<Hashtag>>(emptyList()) }
+    LaunchedEffect(caption) {
+        val match = Regex("(?:^|\\\\s)#([A-Za-z0-9_]{0,30})$").find(caption)
+        val term = match?.groupValues?.getOrNull(1)
+        if (term != null) {
+            kotlinx.coroutines.delay(180)
+            hashtagSuggestions = runCatching { withContext(Dispatchers.IO) { HashtagRepository().search(term, 8) } }.getOrDefault(emptyList())
+        } else hashtagSuggestions = emptyList()
+    }
     val player = remember(media.uri, media.mediaType) {
         if (media.mediaType != "video") null else ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(media.uri))
@@ -166,6 +177,22 @@ fun PostMediaReviewScreen(
             value = caption, onValueChange = onCaptionChange, modifier = Modifier.fillMaxWidth(),
             label = { Text("Caption (optional)") }, minLines = 3, enabled = !uploading
         )
+        if (hashtagSuggestions.isNotEmpty()) {
+            Text("HASHTAG SUGGESTIONS", color = SephLoopColors.SephPurple,
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                hashtagSuggestions.take(4).forEach { hashtag ->
+                    AssistChip(
+                        onClick = {
+                            val prefix = caption.substringBeforeLast("#")
+                            onCaptionChange(prefix + "#" + hashtag.tag + " ")
+                            hashtagSuggestions = emptyList()
+                        },
+                        label = { Text("#${hashtag.tag}") }
+                    )
+                }
+            }
+        }
         Text("Who can view this post?", fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("public", "followers", "private").forEach { option ->
