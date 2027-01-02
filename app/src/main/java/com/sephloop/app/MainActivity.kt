@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
         handleAuthIntent(intent)
-        val themePreferences = getSharedPreferences("sephloop_settings", MODE_PRIVATE)
+        val themePreferences = getSharedPreferences("sephloop_settings", android.content.Context.MODE_PRIVATE)
         setContent {
             var selectedTheme by remember {
                 val saved = themePreferences.getString("app_theme", SephLoopColors.DARK) ?: SephLoopColors.DARK
@@ -524,7 +524,7 @@ private fun HomeShell(
     var signOutError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        systemUiView.context.getSharedPreferences("sephloop_settings", MODE_PRIVATE)
+        systemUiView.context.getSharedPreferences("sephloop_settings", android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("upload_notifications_permission_prompted", true).apply()
     }
     LaunchedEffect(destination) {
@@ -535,7 +535,7 @@ private fun HomeShell(
     }
     LaunchedEffect(Unit) {
         val appContext = com.sephloop.app.SephLoopApplication.context
-        val notificationPrefs = appContext.getSharedPreferences("sephloop_settings", MODE_PRIVATE)
+        val notificationPrefs = appContext.getSharedPreferences("sephloop_settings", android.content.Context.MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             !notificationPrefs.getBoolean("upload_notifications_permission_prompted", false)
