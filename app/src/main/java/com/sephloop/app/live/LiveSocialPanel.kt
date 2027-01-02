@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,6 +67,8 @@ import com.sephloop.app.ui.SephLoopColors
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import com.sephloop.app.data.EdgeFunctionGateway
 import com.sephloop.app.data.SupabaseClientProvider
@@ -253,7 +256,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         if (comments.isNotEmpty()) {
             LazyColumn(
                 state = commentListState,
@@ -282,6 +285,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
         hearts.forEach { heart ->
             FloatingLiveHeart(
                 event = heart,
+                riseDistance = maxHeight * 0.4f,
                 onFinished = { hearts.remove(heart) }
             )
         }
@@ -559,7 +563,9 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
 }
 
 @Composable
-private fun BoxScope.FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> Unit) {
+private fun BoxScope.FloatingLiveHeart(event: LiveHeartEvent, riseDistance: Dp, onFinished: () -> Unit) {
+    val density = LocalDensity.current
+    val riseDistancePx = with(density) { riseDistance.toPx() }
     val progress = remember(event.id) { Animatable(0f) }
     LaunchedEffect(event.id) {
         progress.animateTo(1f, animationSpec = tween(durationMillis = 1450))
@@ -589,7 +595,7 @@ private fun BoxScope.FloatingLiveHeart(event: LiveHeartEvent, onFinished: () -> 
             .offset(x = (-(event.id % 3) * 20).dp)
             .graphicsLayer {
                 alpha = 1f - progress.value
-                translationY = -progress.value * 260f
+                translationY = -progress.value * riseDistancePx
                 translationX = sin(progress.value * 6.28f) * 16f
                 scaleX = 0.85f + progress.value * 0.25f
                 scaleY = 0.85f + progress.value * 0.25f
