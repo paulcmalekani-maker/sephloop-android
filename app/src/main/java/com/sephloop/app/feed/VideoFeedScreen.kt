@@ -808,13 +808,6 @@ private fun VideoFeedItem(
     }
 
     var showPausedIndicator by remember(video.id) { mutableStateOf(false) }
-    LaunchedEffect(showPausedIndicator) {
-        if (showPausedIndicator) {
-            delay(850)
-            showPausedIndicator = false
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize().background(SephLoopColors.VideoBackground)) {
         if (player != null) {
             AndroidView(
