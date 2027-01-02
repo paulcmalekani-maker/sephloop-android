@@ -1151,7 +1151,7 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 100.dp),
+                .padding(end = 16.dp, bottom = 124.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
