@@ -37,6 +37,43 @@ function extensionFor(mime: string) {
   return extensions[mime] ?? "bin";
 }
 
+async function dispatchVideoWorker(admin: any, videoId: string): Promise<boolean> {
+  const workerUrl = Deno.env.get("FFMPEG_WORKER_URL")?.trim().replace(/\/+$/, "");
+  const workerToken = Deno.env.get("FFMPEG_WORKER_TOKEN");
+  if (!workerUrl || !workerToken) {
+    console.warn("FFmpeg worker is not configured; the processing job remains queued.");
+    return false;
+  }
+  const { data: shouldDispatch, error: throttleError } = await admin.rpc(
+    "touch_video_processing_dispatch",
+    { p_video_id: videoId },
+  );
+  if (throttleError) {
+    console.error("Video worker dispatch check failed", throttleError);
+    return false;
+  }
+  if (!shouldDispatch) return false;
+  try {
+    const response = await fetch(`${workerUrl}/process`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-worker-token": workerToken,
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) {
+      console.error("Video worker dispatch returned", response.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Video worker dispatch failed", error);
+    return false;
+  }
+}
+
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -98,9 +135,20 @@ Deno.serve(async (request) => {
             { expiresIn: 900 },
           )
         : null;
+      const renditionEntries = Object.entries(video.playback_renditions ?? {})
+        .filter(([height, key]) => ["360", "540", "720"].includes(height) && typeof key === "string");
+      const signedRenditions = Object.fromEntries(await Promise.all(renditionEntries.map(async ([height, key]) => [
+        height,
+        await getSignedUrl(
+          storage.client,
+          new GetObjectCommand({ Bucket: storage.bucket, Key: String(key) }),
+          { expiresIn: 900 },
+        ),
+      ])));
       return json(200, {
         video_id: videoId,
         playback_url: playbackUrl,
+        playback_renditions: signedRenditions,
         thumbnail_url: thumbnailUrl,
         expires_in: 900,
       });
@@ -265,6 +313,9 @@ Deno.serve(async (request) => {
         return json(200, { video_id: videoId, status: "published", upload_complete: true });
       }
       if (video.upload_completed_at) {
+        if (video.media_type === "video" && video.status === "processing") {
+          await dispatchVideoWorker(admin, videoId);
+        }
         return json(200, { video_id: videoId, status: video.status, upload_complete: true });
       }
       if (video.status !== "processing" || !video.storage_account_id || !video.storage_reservation_id) {
@@ -407,12 +458,12 @@ Deno.serve(async (request) => {
         .from("videos")
         .update({
           upload_completed_at: completedAt,
-          status: "published",
-          playback_storage_key: video.media_type === "video" ? video.storage_key : null,
+          status: video.media_type === "image" ? "published" : "processing",
+          playback_storage_key: null,
           thumbnail_storage_key: video.media_type === "image" ? video.storage_key : video.thumbnail_storage_key,
           thumbnail_key: video.media_type === "image" ? video.storage_key : video.thumbnail_storage_key,
           processing_error: null,
-          processing_completed_at: completedAt,
+          processing_completed_at: video.media_type === "image" ? completedAt : null,
         })
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
@@ -424,11 +475,14 @@ Deno.serve(async (request) => {
       if (!updatedVideo) {
         const { data: current } = await admin
           .from("videos")
-          .select("status,upload_completed_at")
+          .select("status,upload_completed_at,media_type")
           .eq("id", videoId)
           .eq("user_id", userData.user.id)
           .maybeSingle();
         if (!current?.upload_completed_at) return json(409, { error: "upload_state_changed" });
+        if (current.media_type === "video" && current.status === "processing") {
+          await dispatchVideoWorker(admin, videoId);
+        }
         return json(200, {
           video_id: videoId,
           status: current.status,
@@ -437,7 +491,10 @@ Deno.serve(async (request) => {
         });
       }
 
-      // The original media object is published directly. No worker or rendered copy is needed.
+      if (video.media_type === "video") {
+        await dispatchVideoWorker(admin, videoId);
+        return json(200, { video_id: videoId, status: "processing", upload_complete: true });
+      }
       return json(200, { video_id: videoId, status: "published", upload_complete: true });
     }
 
@@ -446,11 +503,14 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: statusError } = await supabase
         .from("videos")
-        .select("id,status,upload_completed_at,processing_error,processing_completed_at")
+        .select("id,status,upload_completed_at,processing_error,processing_completed_at,media_type")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
       if (statusError || !video) return json(404, { error: "video_not_found" });
+      if (video.media_type === "video" && video.upload_completed_at && video.status === "processing") {
+        await dispatchVideoWorker(admin, videoId);
+      }
       return json(200, {
         video_id: videoId,
         status: video.status,
@@ -465,7 +525,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,storage_key,storage_account_id,storage_reservation_id,playback_storage_key,playback_renditions,thumbnail_storage_key")
         .eq("id", videoId)
         .eq("user_id", userData.user.id)
         .maybeSingle();
@@ -494,6 +554,12 @@ Deno.serve(async (request) => {
         .eq("video_id", videoId)
         .neq("status", "deleted");
       if (inventoryError) throw inventoryError;
+      const { data: downloadAsset, error: downloadAssetError } = await admin
+        .from("video_download_assets")
+        .select("object_key,storage_account_id")
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (downloadAssetError) throw downloadAssetError;
 
       const objectsByAccount = new Map<string, string[]>();
       const addObject = (accountId: string | null, key: unknown) => {
@@ -508,6 +574,10 @@ Deno.serve(async (request) => {
       addObject(video.storage_account_id, video.storage_key);
       addObject(video.storage_account_id, video.playback_storage_key);
       addObject(video.storage_account_id, video.thumbnail_storage_key);
+      for (const key of Object.values(video.playback_renditions ?? {})) {
+        addObject(video.storage_account_id, key);
+      }
+      addObject(downloadAsset?.storage_account_id ?? video.storage_account_id, downloadAsset?.object_key);
       for (const sound of sounds ?? []) addObject(sound.storage_account_id, sound.audio_storage_key);
 
       try {
@@ -574,17 +644,50 @@ Deno.serve(async (request) => {
           .maybeSingle();
         if (followError || !follow) return json(403, { error: "video_access_denied" });
       }
+      if (video.status === "processing") {
+        return json(200, { video_id: videoId, ready: false, status: "preparing" });
+      }
+      if (video.status === "failed") {
+        return json(200, {
+          video_id: videoId, ready: false, status: "failed",
+          message: "This post could not be prepared for download. Please try uploading it again.",
+        });
+      }
       if (video.status !== "published") return json(409, { error: "video_not_ready" });
-      if (!video.storage_account_id) return json(503, { error: "storage_location_missing" });
 
-      const storage = await getStorageConnection(admin, video.storage_account_id);
-      const mime = String(video.mime_type ?? (video.media_type === "image" ? "image/jpeg" : "video/mp4"));
-      const extension = extensionFor(mime);
+      let downloadKey = video.storage_key;
+      let downloadAccountId = video.storage_account_id;
+      let mime = String(video.mime_type ?? (video.media_type === "image" ? "image/jpeg" : "video/mp4"));
+      if (video.media_type === "video") {
+        const { data: asset, error: assetError } = await admin
+          .from("video_download_assets")
+          .select("storage_account_id,object_key,status,content_type,last_error")
+          .eq("video_id", videoId)
+          .maybeSingle();
+        if (assetError) throw assetError;
+        if (!asset || asset.status === "pending" || asset.status === "processing") {
+          return json(200, { video_id: videoId, ready: false, status: "preparing" });
+        }
+        if (asset.status === "failed") {
+          return json(200, {
+            video_id: videoId, ready: false, status: "failed",
+            message: "The branded download could not be prepared. Please try again later.",
+          });
+        }
+        if (asset.status !== "ready") return json(409, { error: "download_not_ready" });
+        downloadKey = asset.object_key;
+        downloadAccountId = asset.storage_account_id;
+        mime = asset.content_type;
+      }
+      if (!downloadAccountId) return json(503, { error: "storage_location_missing" });
+
+      const storage = await getStorageConnection(admin, downloadAccountId);
+      const extension = video.media_type === "video" ? "mp4" : extensionFor(mime);
       const downloadUrl = await getSignedUrl(
         storage.client,
         new GetObjectCommand({
           Bucket: storage.bucket,
-          Key: video.storage_key,
+          Key: downloadKey,
           ResponseContentType: mime,
           ResponseContentDisposition: `attachment; filename="SephLoop-${video.id}.${extension}"`,
         }),
@@ -602,7 +705,7 @@ Deno.serve(async (request) => {
       if (!isUuid(videoId)) return json(400, { error: "invalid_video_id" });
       const { data: video, error: selectError } = await supabase
         .from("videos")
-        .select("id,user_id,visibility,status,storage_account_id,storage_key,media_type,playback_storage_key,thumbnail_storage_key")
+        .select("id,user_id,visibility,status,storage_account_id,storage_key,media_type,playback_storage_key,playback_renditions,thumbnail_storage_key")
         .eq("id", videoId)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
