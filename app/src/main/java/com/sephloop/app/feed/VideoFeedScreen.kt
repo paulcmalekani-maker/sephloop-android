@@ -1403,7 +1403,7 @@ private fun VideoFeedItem(
                 label = "sound-second-note-rise"
             )
             Box(
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.CenterHorizontally)
                     .padding(end = 16.dp, bottom = 124.dp)
                     .size(40.dp)
                     .border(1.dp, SephLoopColors.SephGradient, CircleShape)
