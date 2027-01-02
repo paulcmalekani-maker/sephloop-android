@@ -12,11 +12,13 @@ class PresenceRepository {
 
     suspend fun setOnline(online: Boolean) {
         val userId = client.auth.currentSessionOrNull()?.user?.id ?: return
-        client.from("user_presence").insert(JsonArray(listOf(buildJsonObject {
+        client.from("user_presence").upsert(JsonArray(listOf(buildJsonObject {
             put("user_id", userId)
             put("is_online", online)
             put("last_seen_at", Instant.now().toString())
-        })), upsert = true, onConflict = "user_id")
+        }))) {
+            onConflict = "user_id"
+        }
     }
 
     suspend fun onlineUserIds(userIds: Collection<String>): Set<String> {
