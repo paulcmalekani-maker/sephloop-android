@@ -65,9 +65,18 @@ class PostUploadWorker(
                 }
                 if (status.uploadComplete) {
                     repository.completeUpload(savedVideoId)
-                    prefs.edit().remove(ticketKey).apply()
-                    setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
-                    return@withContext Result.success()
+                    if (waitForProcessing(repository, savedVideoId)) {
+                        prefs.edit().remove(ticketKey).apply()
+                        applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
+                        setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
+                        return@withContext Result.success()
+                    }
+                    if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
+                        prefs.edit().remove(ticketKey).apply()
+                        applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
+                        return@withContext Result.failure()
+                    }
+                    return@withContext Result.retry()
                 }
             }
 
@@ -96,10 +105,18 @@ class PostUploadWorker(
                 }
             }
             repository.completeUpload(ticket.videoId)
-            prefs.edit().remove(ticketKey).apply()
-            applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
-            setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
-            Result.success()
+            if (waitForProcessing(repository, ticket.videoId)) {
+                prefs.edit().remove(ticketKey).apply()
+                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
+                setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
+                Result.success()
+            } else if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
+                prefs.edit().remove(ticketKey).apply()
+                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
+                Result.failure()
+            } else {
+                Result.retry()
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
