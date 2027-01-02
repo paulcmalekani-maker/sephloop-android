@@ -483,8 +483,9 @@ fun CreatorProfileScreen(
     var creatorVideos by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
     var creatorReposts by remember(profile.id) { mutableStateOf<List<Video>>(emptyList()) }
     var videosLoading by remember(profile.id) { mutableStateOf(true) }
-    var followerCount by remember(profile.id) { mutableStateOf(0) }
-    var followingCount by remember(profile.id) { mutableStateOf(0) }
+    var creatorFollowers by remember(profile.id) { mutableStateOf<List<com.sephloop.app.profile.CreatorPerson>>(emptyList()) }
+    var creatorFollowing by remember(profile.id) { mutableStateOf<List<com.sephloop.app.profile.CreatorPerson>>(emptyList()) }
+    var peopleDialog by remember { mutableStateOf<String?>(null) }
     var selectedVideo by remember { mutableStateOf<Video?>(null) }
     var showQr by remember { mutableStateOf(false) }
     var followError by remember { mutableStateOf<String?>(null) }
@@ -512,10 +513,10 @@ fun CreatorProfileScreen(
                 }
                 runCatching { CreatorProfileRepository().loadReposted(profile.id) }
                     .onSuccess { creatorReposts = it }
-                runCatching { CreatorProfileRepository().loadPeople(profile.id, true).size }
-                    .onSuccess { followerCount = it }
-                runCatching { CreatorProfileRepository().loadPeople(profile.id, false).size }
-                    .onSuccess { followingCount = it }
+                runCatching { CreatorProfileRepository().loadPeople(profile.id, true) }
+                    .onSuccess { creatorFollowers = it }
+                runCatching { CreatorProfileRepository().loadPeople(profile.id, false) }
+                    .onSuccess { creatorFollowing = it }
             }
             if (userId != null && userId != profile.id) {
                 followStatus = runCatching { FollowRepository().getStatus(userId, profile.id) }
@@ -629,9 +630,9 @@ fun CreatorProfileScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                CreatorPublicStat(followingCount.toLong(), "Following", mainText, muted)
+                CreatorPublicStat(creatorFollowing.size.toLong(), "Following", mainText, muted) { peopleDialog = "Following" }
                 Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
-                CreatorPublicStat(followerCount.toLong(), "Followers", mainText, muted)
+                CreatorPublicStat(creatorFollowers.size.toLong(), "Followers", mainText, muted) { peopleDialog = "Followers" }
                 Box(Modifier.padding(horizontal = 15.dp).width(1.dp).height(24.dp).background(divider))
                 CreatorPublicStat(creatorVideos.sumOf { it.likeCount }, "Likes", mainText, muted)
             }
@@ -861,6 +862,43 @@ fun CreatorProfileScreen(
         )
     }
 
+    peopleDialog?.let { section ->
+        val people = if (section == "Followers") creatorFollowers else creatorFollowing
+        Dialog(onDismissRequest = { peopleDialog = null }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = card) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(section, color = mainText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Spacer(Modifier.height(10.dp))
+                    if (people.isEmpty()) {
+                        Text("No ${section.lowercase()} to show yet.", color = muted)
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                            items(people, key = { it.profile.id }) { person ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = person.profile.avatarUrl,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(40.dp).clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(person.profile.displayName ?: person.profile.username, color = mainText, fontWeight = FontWeight.SemiBold)
+                                        Text("@${person.profile.username}", color = muted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { peopleDialog = null }, modifier = Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Close") }
+                }
+            }
+        }
+    }
+
     if (showQr) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { showQr = false }) {
             Surface(
@@ -909,9 +947,13 @@ private fun CreatorPublicStat(
     count: Long,
     label: String,
     mainText: Color,
-    muted: Color
+    muted: Color,
+    onClick: () -> Unit = {}
 ) {
-    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+    Column(
+        modifier = Modifier.clickable(onClick = onClick),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+    ) {
         Text(
             when {
                 count < 10_000 -> count.toString()
