@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Bookmark
@@ -51,7 +50,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -661,13 +659,11 @@ private fun VideoFeedItem(
     var downloadProgress by remember(video.id) { mutableStateOf(0f) }
     var downloadMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var showComments by remember(video.id) { mutableStateOf(false) }
-    var showShareSheet by remember(video.id) { mutableStateOf(false) }
     var commentingProfile by remember(video.id) { mutableStateOf<Profile?>(null) }
 
     fun startVideoDownload() {
         if (downloadBusy) return
         downloadBusy = true
-        showShareSheet = false
         downloadStage = "preparing"
         downloadProgress = 0f
         downloadMessage = null
@@ -785,7 +781,6 @@ private fun VideoFeedItem(
                     ?: "The original media could not be saved to your gallery."
             } finally {
                 downloadBusy = false
-                showShareSheet = false
             }
         }
     }
@@ -1303,16 +1298,39 @@ private fun VideoFeedItem(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
+                    enabled = !actionBusy,
                     modifier = Modifier.size(46.dp),
-                    onClick = { showShareSheet = true }
+                    onClick = {
+                        val userId = currentUserId
+                        if (userId == null) onRequireSignIn()
+                        else {
+                            actionBusy = true
+                            scope.launch {
+                                try {
+                                    CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
+                                    reposted = !reposted
+                                } catch (error: Exception) {
+                                    downloadStage = "error"
+                                    downloadMessage = error.message ?: "Could not repost this video."
+                                } finally {
+                                    actionBusy = false
+                                }
+                            }
+                        }
+                    }
                 ) {
-                    FeedShareIcon()
+                    Icon(
+                        Icons.Outlined.Repeat,
+                        contentDescription = if (reposted) "Remove repost" else "Repost",
+                        tint = if (reposted) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
+                        modifier = Modifier.size(30.dp).shadow(3.dp, CircleShape)
+                    )
                 }
                 Text(
-                    formatFeedCount(video.shareCount),
+                    if (reposted) "Reposted" else "Repost",
                     color = SephLoopColors.OnMedia,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
                     ),
                     fontWeight = FontWeight.Bold
@@ -1430,68 +1448,6 @@ private fun VideoFeedItem(
         )
     }
 
-    if (showShareSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showShareSheet = false },
-            containerColor = SephLoopColors.DarkSurface,
-            contentColor = SephLoopColors.SephWhite,
-            dragHandle = {
-                androidx.compose.material3.BottomSheetDefaults.DragHandle(
-                    color = SephLoopColors.SephGrey,
-                    width = 36.dp,
-                    height = 4.dp
-                )
-            }
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text("Share video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SephLoopColors.SephWhite)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(onClick = {
-                            showShareSheet = false
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: " + (video.caption ?: ""))
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share video")) }
-                        }) {
-                            Icon(Icons.Outlined.Share, "Share", tint = SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
-                        }
-                        Text("Share", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(onClick = {
-                            val userId = currentUserId
-                            if (userId == null) onRequireSignIn()
-                            else scope.launch {
-                                runCatching {
-                                    CreatorProfileRepository().toggleRepost(userId, video.id, reposted)
-                                    reposted = !reposted
-                                }.onFailure {
-                                    downloadStage = "error"
-                                    downloadMessage = it.message ?: "Could not repost this video."
-                                }
-                                showShareSheet = false
-                            }
-                        }) {
-                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.MediaAccent else SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
-                        }
-                        Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
-                    }
-
-                }
-                Spacer(Modifier.height(18.dp))
-            }
-        }
-    }
-
 }
 
 
@@ -1543,20 +1499,3 @@ private fun FeedCommentIcon() {
     }
 }
 
-@Composable
-private fun FeedShareIcon() {
-    Canvas(Modifier.size(width = 34.dp, height = 34.dp).shadow(3.dp, CircleShape)) {
-        val path = Path().apply {
-            moveTo(size.width * 0.12f, size.height * 0.82f)
-            cubicTo(size.width * 0.12f, size.height * 0.35f, size.width * 0.42f, size.height * 0.18f, size.width * 0.76f, size.height * 0.25f)
-        }
-        drawPath(path, SephLoopColors.OnMedia, style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val head = Path().apply {
-            moveTo(size.width * 0.58f, size.height * 0.04f)
-            lineTo(size.width * 0.94f, size.height * 0.26f)
-            lineTo(size.width * 0.61f, size.height * 0.48f)
-            close()
-        }
-        drawPath(head, SephLoopColors.OnMedia)
-    }
-}
