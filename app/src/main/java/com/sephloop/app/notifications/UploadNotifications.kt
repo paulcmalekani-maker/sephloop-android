@@ -31,7 +31,7 @@ object UploadNotifications {
     fun showPublished(context: Context, videoId: String) {
         if (!canPost(context)) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString("last_published_video", null) == videoId) return
+        if (prefs.getString("last_published_post", null) == videoId) return
         prefs.edit().putString("last_published_video", videoId).apply()
 
         val openApp = PendingIntent.getActivity(
@@ -42,8 +42,8 @@ object UploadNotifications {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_more)
-            .setContentTitle("Your post is live")
-            .setContentText("Your video has been published on SephLoop.")
+            .setContentTitle("Your post has been published")
+            .setContentText("Your post is now live on SephLoop.")
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
