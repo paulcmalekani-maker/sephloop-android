@@ -117,6 +117,7 @@ import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -1528,40 +1529,51 @@ fun SharedProfileVideoViewer(
         var lastPositionMs = player.currentPosition.coerceAtLeast(0L)
         var lastObservedPositionMs = lastPositionMs
         var unreportedWatchMs = 0L
-        while (isActive) {
-            if (
-                player.isPlaying &&
-                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            ) {
-                val positionMs = player.currentPosition.coerceAtLeast(0L)
-                val durationMs = player.duration.takeIf { it > 0L }
-                    ?: (video.durationSeconds * 1_000.0).toLong()
-                if (lastObservedPositionMs > positionMs + 1_500L) {
-                    val finalSegmentMs = (durationMs - lastObservedPositionMs).coerceAtLeast(0L)
-                    val watchedMs = unreportedWatchMs + finalSegmentMs
-                    if (watchedMs > 0L) {
-                        runCatching {
-                            interactions.recordWatch(video.id, watchedMs / 1_000.0, completed = true)
-                        }
-                    }
-                    unreportedWatchMs = 0L
-                    lastPositionMs = positionMs
-                } else {
-                    unreportedWatchMs += (positionMs - lastPositionMs).coerceIn(0L, 2_500L)
-                    lastPositionMs = positionMs
-                    if (unreportedWatchMs >= 10_000L) {
-                        runCatching {
-                            interactions.recordWatch(video.id, unreportedWatchMs / 1_000.0)
+        try {
+            while (isActive) {
+                if (
+                    player.isPlaying &&
+                    lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    val positionMs = player.currentPosition.coerceAtLeast(0L)
+                    val durationMs = player.duration.takeIf { it > 0L }
+                        ?: (video.durationSeconds * 1_000.0).toLong()
+                    if (lastObservedPositionMs > positionMs + 1_500L) {
+                        val finalSegmentMs = (durationMs - lastObservedPositionMs).coerceAtLeast(0L)
+                        val watchedMs = unreportedWatchMs + finalSegmentMs
+                        if (watchedMs > 0L) {
+                            runCatching {
+                                interactions.recordWatch(video.id, watchedMs / 1_000.0, completed = true)
+                            }
                         }
                         unreportedWatchMs = 0L
+                        lastPositionMs = positionMs
+                    } else {
+                        unreportedWatchMs += (positionMs - lastPositionMs).coerceIn(0L, 2_500L)
+                        lastPositionMs = positionMs
+                        if (unreportedWatchMs >= 10_000L) {
+                            runCatching {
+                                interactions.recordWatch(video.id, unreportedWatchMs / 1_000.0)
+                            }
+                            unreportedWatchMs = 0L
+                        }
+                    }
+                    lastObservedPositionMs = positionMs
+                } else {
+                    lastPositionMs = player.currentPosition.coerceAtLeast(0L)
+                    lastObservedPositionMs = lastPositionMs
+                }
+                delay(2_000L)
+            }
+        } finally {
+            val pendingWatchMs = unreportedWatchMs
+            if (pendingWatchMs > 0L) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        interactions.recordWatch(video.id, pendingWatchMs / 1_000.0)
                     }
                 }
-                lastObservedPositionMs = positionMs
-            } else {
-                lastPositionMs = player.currentPosition.coerceAtLeast(0L)
-                lastObservedPositionMs = lastPositionMs
             }
-            delay(2_000L)
         }
     }
 
