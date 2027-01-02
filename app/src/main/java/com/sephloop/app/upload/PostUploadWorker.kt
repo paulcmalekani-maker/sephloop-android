@@ -111,17 +111,36 @@ class PostUploadWorker(
         }
     }
 
+    private suspend fun waitForProcessing(repository: VideoUploadRepository, videoId: String): Boolean {
+        setForeground(createForegroundInfo(100, preparing = true))
+        repeat(12) { attempt ->
+            val status = repository.getUploadStatus(videoId)
+            when (status.status) {
+                "published" -> return true
+                "failed" -> throw IllegalStateException(
+                    status.processingError ?: "SephLoop could not prepare this video."
+                )
+            }
+            if (attempt < 11) delay(5_000)
+        }
+        return false
+    }
+
     private fun retryOrFail(): Result =
         if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
 
-    private fun createForegroundInfo(progress: Int = 0): ForegroundInfo {
+    private fun createForegroundInfo(progress: Int = 0, preparing: Boolean = false): ForegroundInfo {
         val notification: Notification = NotificationCompat.Builder(applicationContext, "sephloop_uploads")
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("Uploading your post")
-            .setContentText(if (progress > 0) "$progress% uploaded" else "SephLoop will keep uploading in the background.")
+            .setContentTitle(if (preparing) "Preparing your video" else "Uploading your post")
+            .setContentText(
+                if (preparing) "Creating playback versions and your branded download."
+                else if (progress > 0) "$progress% uploaded"
+                else "SephLoop will keep uploading in the background."
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(100, progress, progress <= 0)
+            .setProgress(if (preparing) 0 else 100, if (preparing) 0 else progress, preparing || progress <= 0)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(UPLOAD_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
