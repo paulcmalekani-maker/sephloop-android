@@ -96,6 +96,7 @@ import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -170,6 +171,13 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(notice) {
+        if (notice == "Video deleted") {
+            delay(2500L)
+            if (notice == "Video deleted") notice = null
+        }
+    }
 
     suspend fun loadAll() {
         val id = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
@@ -312,6 +320,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             onSecondary = SephLoopColors.SephWhite
         )
     ) {
+    Box(Modifier.fillMaxSize().background(ProfileBackground)) {
     Column(
         modifier = Modifier.fillMaxSize().background(ProfileBackground)
             .verticalScroll(rememberScrollState()).padding(bottom = 18.dp)
@@ -542,7 +551,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                     }
                 }
 
-                if (notice != null) Text(notice.orEmpty(), color = SephLoopColors.SephWhite,
+                if (notice != null && notice != "Video deleted") Text(notice.orEmpty(), color = SephLoopColors.SephWhite,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 if (error != null) Text(error.orEmpty(), color = SephLoopColors.SephPink,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -1110,6 +1119,14 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
             },
             dismissButton = { TextButton(onClick = { pendingDeletion = null }) { Text("Cancel") } }
         )
+    }
+    if (notice == "Video deleted") {
+        Snackbar(
+            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            containerColor = SephLoopColors.DarkSurface,
+            contentColor = SephLoopColors.SephWhite
+        ) { Text("Video deleted") }
+    }
     }
     }
 }
