@@ -60,22 +60,27 @@ async function createAdminClient() {
   });
 }
 
+async function cleanupFailedOutputs(admin: ReturnType<typeof createClient>, video: any, reservationId: string | null) {
+  if (!reservationId) return;
+  const { data: reservation } = await admin.from("storage_reservations")
+    .select("status,storage_account_id")
+    .eq("id", reservationId)
+    .maybeSingle();
+  if (reservation?.status !== "reserved") return;
+  await releaseStorageReservation(admin, reservationId);
+  if (!video?.storage_key || !reservation.storage_account_id) return;
+  const storage = await getStorageConnection(admin, reservation.storage_account_id);
+  const keys = outputKeys(video.storage_key);
+  await Promise.all(Object.values(keys).map((key) => deleteAllStorageObjectVersions(storage, key).catch(() => 0)));
+}
+
 async function failClaim(admin: ReturnType<typeof createClient>, job: any, video: any, message: string) {
-  const terminal = Number(job.attempts) >= 5;
-  const retryAt = new Date(Date.now() + retryDelayMs(Number(job.attempts)));
-  const { error: jobUpdateError } = await admin.from("video_processing_jobs").update({
-    status: terminal ? "failed" : "pending",
-    claimed_at: null,
-    next_attempt_at: terminal ? new Date().toISOString() : retryAt.toISOString(),
-    last_error: message.slice(0, 1500),
-    updated_at: new Date().toISOString(),
-  }).eq("id", job.id);
-  if (jobUpdateError) throw jobUpdateError;
-  const { error: videoUpdateError } = await admin.from("videos").update({
-    ...(terminal ? { status: "failed" } : {}),
-    processing_error: message.slice(0, 1500),
-  }).eq("id", video.id).eq("status", "processing");
-  if (videoUpdateError) throw videoUpdateError;
+  const { data, error } = await admin.rpc("fail_video_processing_job", {
+    p_job_id: job.id,
+    p_error: message.slice(0, 1500),
+  });
+  if (error) throw error;
+  if (data?.terminal) await cleanupFailedOutputs(admin, video, data.reservation_id ?? null);
 }
 
 async function claimJob(admin: ReturnType<typeof createClient>) {
@@ -97,90 +102,88 @@ async function claimJob(admin: ReturnType<typeof createClient>) {
     return null;
   }
 
-  const { data: profile, error: profileError } = await admin.from("profiles")
-    .select("username")
-    .eq("id", video.user_id)
-    .maybeSingle();
-  if (profileError) throw profileError;
-  const username = String(profile?.username ?? "creator").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 30) || "creator";
-  const keys = outputKeys(video.storage_key);
-  const storage = await getStorageConnection(admin, video.storage_account_id);
-
-  let reservationId = job.output_reservation_id as string | null;
-  if (reservationId) {
-    const { data: reservation, error: reservationError } = await admin.from("storage_reservations")
-      .select("status")
-      .eq("id", reservationId)
+  try {
+    const { data: profile, error: profileError } = await admin.from("profiles")
+      .select("username")
+      .eq("id", video.user_id)
       .maybeSingle();
-    if (reservationError) throw reservationError;
-    if (!reservation || !["reserved", "committed"].includes(reservation.status)) reservationId = null;
-  }
-  if (!reservationId) {
-    const requestedBytes = Math.ceil(Number(video.file_size_bytes || 0) * 2.5 + 10 * 1024 * 1024);
-    const reserved = await reserveStorageCapacity(
-      admin,
-      requestedBytes,
-      video.id,
-      new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-    );
-    if (reserved.storage_account_id !== video.storage_account_id) {
-      await releaseStorageReservation(admin, reserved.reservation_id);
-      await failClaim(
-        admin,
-        job,
-        video,
-        "The storage allocator selected a different account from the original video.",
-      );
-      return null;
+    if (profileError) throw profileError;
+    const username = String(profile?.username ?? "creator").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 30) || "creator";
+    const keys = outputKeys(video.storage_key);
+    const storage = await getStorageConnection(admin, video.storage_account_id);
+
+    let reservationId = job.output_reservation_id as string | null;
+    if (reservationId) {
+      const { data: reservation, error: reservationError } = await admin.from("storage_reservations")
+        .select("status")
+        .eq("id", reservationId)
+        .maybeSingle();
+      if (reservationError) throw reservationError;
+      if (!reservation || !["reserved", "committed"].includes(reservation.status)) reservationId = null;
     }
-    reservationId = reserved.reservation_id;
-    const { error: saveReservationError } = await admin.from("video_processing_jobs")
-      .update({ output_reservation_id: reservationId, updated_at: new Date().toISOString() })
-      .eq("id", job.id);
-    if (saveReservationError) throw saveReservationError;
-  }
+    if (!reservationId) {
+      const requestedBytes = Math.ceil(Number(video.file_size_bytes || 0) * 2.5 + 10 * 1024 * 1024);
+      const { data: reserved, error: reserveError } = await admin.rpc("reserve_b2_storage_for_account", {
+        p_storage_account_id: video.storage_account_id,
+        p_requested_bytes: requestedBytes,
+        p_video_id: video.id,
+        p_expires_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+      });
+      if (reserveError || !reserved) {
+        throw new Error(reserveError?.message || "Could not reserve storage for processed video files.");
+      }
+      reservationId = String(reserved);
+      const { error: saveReservationError } = await admin.from("video_processing_jobs")
+        .update({ output_reservation_id: reservationId, updated_at: new Date().toISOString() })
+        .eq("id", job.id);
+      if (saveReservationError) throw saveReservationError;
+    }
 
-  const brandedKey = keys.branded_download;
-  const { error: assetError } = await admin.from("video_download_assets").upsert({
-    video_id: video.id,
-    storage_account_id: video.storage_account_id,
-    object_key: brandedKey,
-    status: "processing",
-    creator_username: username,
-    watermark_version: "moving-v1",
-    last_error: null,
-    next_retry_at: null,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "video_id" });
-  if (assetError) throw assetError;
+    const { error: assetError } = await admin.from("video_download_assets").upsert({
+      video_id: video.id,
+      storage_account_id: video.storage_account_id,
+      object_key: keys.branded_download,
+      status: "processing",
+      creator_username: username,
+      watermark_version: "moving-v1",
+      last_error: null,
+      next_retry_at: null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "video_id" });
+    if (assetError) throw assetError;
 
-  const sourceUrl = await getSignedUrl(
-    storage.client,
-    new GetObjectCommand({ Bucket: storage.bucket, Key: video.storage_key }),
-    { expiresIn: 3600 },
-  );
-  const outputNames = ["playback_360", "playback_540", "playback_720"];
-  if (!video.thumbnail_storage_key) outputNames.push("thumbnail");
-  outputNames.push("branded_download");
-
-  const outputs = await Promise.all(outputNames.map(async (name) => {
-    const key = keys[name as keyof typeof keys];
-    const contentType = name === "thumbnail" ? "image/jpeg" : "video/mp4";
-    const uploadUrl = await getSignedUrl(
+    const sourceUrl = await getSignedUrl(
       storage.client,
-      new PutObjectCommand({ Bucket: storage.bucket, Key: key, ContentType: contentType }),
+      new GetObjectCommand({ Bucket: storage.bucket, Key: video.storage_key }),
       { expiresIn: 3600 },
     );
-    return { name, object_key: key, content_type: contentType, upload_url: uploadUrl };
-  }));
+    const outputNames = ["playback_360", "playback_540", "playback_720"];
+    if (!video.thumbnail_storage_key) outputNames.push("thumbnail");
+    outputNames.push("branded_download");
 
-  return {
-    job_id: job.id,
-    video_id: video.id,
-    username,
-    source_url: sourceUrl,
-    outputs,
-  };
+    const outputs = await Promise.all(outputNames.map(async (name) => {
+      const key = keys[name as keyof typeof keys];
+      const contentType = name === "thumbnail" ? "image/jpeg" : "video/mp4";
+      const uploadUrl = await getSignedUrl(
+        storage.client,
+        new PutObjectCommand({ Bucket: storage.bucket, Key: key, ContentType: contentType }),
+        { expiresIn: 3600 },
+      );
+      return { name, object_key: key, content_type: contentType, upload_url: uploadUrl };
+    }));
+
+    return {
+      job_id: job.id,
+      video_id: video.id,
+      username,
+      source_url: sourceUrl,
+      outputs,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not prepare the video processing job.";
+    await failClaim(admin, job, video, message);
+    return null;
+  }
 }
 
 async function completeJob(admin: ReturnType<typeof createClient>, body: any) {
@@ -258,41 +261,18 @@ async function completeJob(admin: ReturnType<typeof createClient>, body: any) {
 
   const thumbnailKey = video.thumbnail_storage_key ?? keys.thumbnail;
   const duration = Math.min(600, Math.max(0, Number(body.duration_seconds) || 0));
-  const { data: publishedVideo, error: publishError } = await admin.from("videos").update({
-    status: "published",
-    playback_storage_key: preferredPlaybackKey,
-    playback_renditions: renditions,
-    thumbnail_storage_key: thumbnailKey,
-    thumbnail_key: thumbnailKey,
-    duration_seconds: duration,
-    processing_error: null,
-    processing_completed_at: new Date().toISOString(),
-  }).eq("id", video.id).eq("status", "processing").select("id").maybeSingle();
-  if (publishError) throw publishError;
-  if (!publishedVideo) {
-    const { data: currentVideo } = await admin.from("videos").select("status").eq("id", video.id).maybeSingle();
-    if (currentVideo?.status !== "published") throw new Error("The post changed before processing could finish.");
-  }
-
   const brandedSize = Number(reported.branded_download.size_bytes);
-  const { error: downloadError } = await admin.from("video_download_assets").update({
-    status: "ready",
-    size_bytes: brandedSize,
-    content_type: "video/mp4",
-    completed_at: new Date().toISOString(),
-    last_error: null,
-    updated_at: new Date().toISOString(),
-  }).eq("video_id", video.id);
-  if (downloadError) throw downloadError;
-
-  const { error: jobUpdateError } = await admin.from("video_processing_jobs").update({
-    status: "completed",
-    claimed_at: null,
-    output_reservation_id: null,
-    last_error: null,
-    updated_at: new Date().toISOString(),
-  }).eq("id", job.id);
-  if (jobUpdateError) throw jobUpdateError;
+  const { data: completed, error: completionError } = await admin.rpc("complete_video_processing_job", {
+    p_job_id: job.id,
+    p_video_id: video.id,
+    p_playback_key: preferredPlaybackKey,
+    p_playback_renditions: renditions,
+    p_thumbnail_key: thumbnailKey,
+    p_branded_size: brandedSize,
+    p_duration_seconds: duration,
+  });
+  if (completionError) throw completionError;
+  if (completed !== true) throw new Error("The post changed before processing could finish.");
 
   return json(200, { ok: true, video_id: video.id, status: "published", download_ready: true });
 }
@@ -300,55 +280,30 @@ async function completeJob(admin: ReturnType<typeof createClient>, body: any) {
 async function failJob(admin: ReturnType<typeof createClient>, body: any) {
   if (!isUuid(body.job_id)) return json(400, { error: "invalid_job_id" });
   const { data: job, error: jobError } = await admin.from("video_processing_jobs")
-    .select("id,video_id,status,attempts,output_reservation_id")
+    .select("id,video_id,status")
     .eq("id", body.job_id)
     .maybeSingle();
   if (jobError) throw jobError;
   if (!job || job.status === "completed" || job.status === "failed") return json(200, { ok: true, ignored: true });
 
   const message = String(body.error ?? "Video processing failed.").slice(0, 1500);
-  const terminal = Number(job.attempts) >= 5;
-  const nextRetryAt = new Date(Date.now() + retryDelayMs(Number(job.attempts)));
-  await admin.from("video_processing_jobs").update({
-    status: terminal ? "failed" : "pending",
-    claimed_at: null,
-    next_attempt_at: terminal ? new Date().toISOString() : nextRetryAt.toISOString(),
-    last_error: message,
-    updated_at: new Date().toISOString(),
-  }).eq("id", job.id);
-  await admin.from("videos").update({
-    ...(terminal ? { status: "failed" } : {}),
-    processing_error: message,
-  }).eq("id", job.video_id).eq("status", "processing");
-  await admin.from("video_download_assets").update({
-    status: terminal ? "failed" : "pending",
-    attempt_count: Number(job.attempts),
-    next_retry_at: terminal ? null : nextRetryAt.toISOString(),
-    last_error: message,
-    updated_at: new Date().toISOString(),
-  }).eq("video_id", job.video_id);
+  const { data: failure, error: failureError } = await admin.rpc("fail_video_processing_job", {
+    p_job_id: job.id,
+    p_error: message,
+  });
+  if (failureError) throw failureError;
+  if (failure?.ignored) return json(200, { ok: true, ignored: true });
 
-  if (terminal && job.output_reservation_id) {
-    const { data: reservation } = await admin.from("storage_reservations")
-      .select("status,storage_account_id")
-      .eq("id", job.output_reservation_id)
+  if (failure?.terminal && failure.reservation_id) {
+    const { data: video } = await admin.from("videos")
+      .select("storage_key")
+      .eq("id", job.video_id)
       .maybeSingle();
-    if (reservation?.status === "reserved") {
-      await releaseStorageReservation(admin, job.output_reservation_id);
-      const { data: video } = await admin.from("videos")
-        .select("storage_key")
-        .eq("id", job.video_id)
-        .maybeSingle();
-      if (video) {
-        const storage = await getStorageConnection(admin, reservation.storage_account_id);
-        const keys = outputKeys(video.storage_key);
-        for (const key of Object.values(keys)) {
-          await deleteAllStorageObjectVersions(storage, key).catch(() => 0);
-        }
-      }
-    }
+    if (video) await cleanupFailedOutputs(admin, video, failure.reservation_id).catch((error) => {
+      console.error("Could not clean failed video outputs", error);
+    });
   }
-  return json(200, { ok: true, terminal, retry_at: terminal ? null : nextRetryAt.toISOString() });
+  return json(200, { ok: true, terminal: Boolean(failure?.terminal), retry_at: failure?.retry_at ?? null });
 }
 
 Deno.serve(async (request) => {
