@@ -104,8 +104,8 @@ class VideoUploadRepository {
         )
         val status = response["status"]?.jsonPrimitive?.contentOrNull
         val uploadComplete = response["upload_complete"]?.jsonPrimitive?.contentOrNull == "true"
-        if (status != "published" || !uploadComplete) {
-            throw IllegalStateException("The server did not confirm that your post was published.")
+        if (status !in setOf("processing", "published") || !uploadComplete) {
+            throw IllegalStateException("The server did not confirm that your media upload was completed.")
         }
     }
 
