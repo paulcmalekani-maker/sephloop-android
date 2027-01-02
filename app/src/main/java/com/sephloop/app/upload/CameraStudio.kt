@@ -72,8 +72,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
-private val StudioBlack = SephLoopColors.Black
-private val StudioAccent = SephLoopColors.Primary
+private val StudioBlack get() = SephLoopColors.Black
+private val StudioAccent get() = SephLoopColors.Primary
 
 /**
  * Camera recording remains available as a simple source of one original video post.
@@ -244,7 +244,7 @@ fun CameraStudioScreen(
                     )
                 } else {
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Camera access is needed to record", color = SephLoopColors.SephWhite)
+                        Text("Camera access is needed to record", color = SephLoopColors.OnMedia)
                         Button(onClick = {
                             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
                         }) { Text("Allow camera") }
@@ -266,7 +266,7 @@ fun CameraStudioScreen(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = SephLoopColors.SephWhite)
+                        Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = SephLoopColors.OnMedia)
                     }
                 }
 
@@ -283,7 +283,7 @@ fun CameraStudioScreen(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, contentDescription = "Flash", tint = SephLoopColors.SephWhite)
+                        Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, contentDescription = "Flash", tint = SephLoopColors.OnMedia)
                     }
                 }
             }
@@ -292,7 +292,7 @@ fun CameraStudioScreen(
                 Text(
                     "$countdown",
                     Modifier.align(Alignment.Center),
-                    color = SephLoopColors.SephWhite,
+                    color = SephLoopColors.OnMedia,
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Black
                 )
@@ -306,7 +306,7 @@ fun CameraStudioScreen(
                     Text(
                         "●  REC  ${String.format(Locale.US, "%02d:%02d", timerSeconds / 60, timerSeconds % 60)}",
                         Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        color = SephLoopColors.SephWhite,
+                        color = SephLoopColors.OnMedia,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -335,7 +335,7 @@ fun CameraStudioScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (clipCount > 0) {
-                    Text("Video recorded", color = SephLoopColors.SephWhite, fontWeight = FontWeight.SemiBold)
+                    Text("Video recorded", color = SephLoopColors.OnMedia, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(
@@ -345,13 +345,13 @@ fun CameraStudioScreen(
                     OutlinedButton(
                         onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                         enabled = !recordingNow,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SephLoopColors.SephWhite)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SephLoopColors.OnMedia)
                     ) { Text("Upload") }
                     androidx.compose.foundation.layout.Box(
                         Modifier.size(78.dp)
-                            .background(if (recordingNow) SephLoopColors.Primary else SephLoopColors.SephWhite, CircleShape)
+                            .background(if (recordingNow) SephLoopColors.Primary else SephLoopColors.OnMedia, CircleShape)
                             .padding(7.dp).background(StudioBlack, CircleShape).padding(5.dp)
-                            .background(if (recordingNow) SephLoopColors.Primary else SephLoopColors.SephWhite, CircleShape)
+                            .background(if (recordingNow) SephLoopColors.Primary else SephLoopColors.OnMedia, CircleShape)
                             .clickable(enabled = recordingNow || (cameraReady && selected == null), onClick = { requestRecord() })
                     ) {}
                     OutlinedButton(
@@ -365,15 +365,15 @@ fun CameraStudioScreen(
                             }
                         },
                         enabled = recordingNow || selected != null,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SephLoopColors.SephWhite)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SephLoopColors.OnMedia)
                     ) { Text(if (recordingNow) "Done" else "Review post") }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Camera", color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
+                Text("Camera", color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
                 Text(
                     "Tap to record · tap again to stop",
-                    color = SephLoopColors.SephWhite.copy(alpha = 0.75f),
+                    color = SephLoopColors.OnMedia.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelMedium
                 )
             }
@@ -401,13 +401,13 @@ private fun StudioSideAction(label: String, value: String, enabled: Boolean = tr
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (label == "Flip") {
-                    Icon(Icons.Filled.FlipCameraAndroid, contentDescription = "Switch camera", tint = SephLoopColors.SephWhite)
+                    Icon(Icons.Filled.FlipCameraAndroid, contentDescription = "Switch camera", tint = SephLoopColors.OnMedia)
                 } else {
-                    Text(value, color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
+                    Text(value, color = SephLoopColors.OnMedia, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Text(label, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
     }
 }
 
