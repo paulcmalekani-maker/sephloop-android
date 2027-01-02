@@ -83,7 +83,7 @@ fun CreatePostEntryScreen(
             enabled = !inspecting,
             modifier = Modifier.fillMaxWidth().height(58.dp)
         ) {
-            if (inspecting) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White)
+            if (inspecting) CircularProgressIndicator(Modifier.size(20.dp), color = SephLoopColors.SephWhite)
             else Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null)
             Text("  Upload photo or video")
         }
