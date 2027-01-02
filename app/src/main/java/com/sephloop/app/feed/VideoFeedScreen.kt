@@ -360,8 +360,8 @@ fun VideoFeedScreen(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onOpenLive, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Outlined.LiveTv, contentDescription = "Open LIVE", tint = SephLoopColors.SephWhite, modifier = Modifier.size(25.dp))
+                        IconButton(onClick = onOpenLive, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Outlined.LiveTv, contentDescription = "Open LIVE", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp).graphicsLayer { shadowElevation = 4.dp.toPx(); ambientShadowColor = SephLoopColors.SephDark; spotShadowColor = SephLoopColors.SephDark })
                         }
                         Row(
                             modifier = Modifier.weight(1f),
@@ -387,7 +387,7 @@ fun VideoFeedScreen(
                                         mode.label,
                                         color = if (selectedMode == mode) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
                                         fontWeight = if (selectedMode == mode) FontWeight.Bold else FontWeight.Medium,
-                                        style = MaterialTheme.typography.titleSmall
+                                        style = MaterialTheme.typography.titleMedium.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f))
                                     )
                                     Box(
                                         Modifier.width(if (selectedMode == mode) 22.dp else 0.dp)
@@ -399,7 +399,7 @@ fun VideoFeedScreen(
                         }
                         IconButton(
                             onClick = onOpenDiscover,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(42.dp)
                         ) {
                             Icon(Icons.Outlined.Search, contentDescription = "Search videos", tint = SephLoopColors.SephWhite, modifier = Modifier.size(25.dp))
                         }
