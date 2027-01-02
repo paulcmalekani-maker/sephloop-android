@@ -747,6 +747,7 @@ private fun HomeShell(
         when (destination) {
             AppDestination.HOME -> VideoFeedScreen(
                 onCreatorSelected = { selectedCreator = it },
+                onOpenHashtag = { tag -> selectedHashtag = tag },
                 onRequireSignIn = requestSignIn,
                 onUseSound = {
                     if (!isAuthenticated) requestSignIn()
