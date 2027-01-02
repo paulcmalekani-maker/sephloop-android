@@ -467,11 +467,14 @@ fun VideoFeedScreen(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
                         ) { Text("$message · Retry", color = SephLoopColors.SephWhite) }
                     }
+                    Column(
+                        modifier = Modifier.align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp)
+                    ) {
                     AnimatedVisibility(
                         visible = postedBannerVisible,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                            .padding(horizontal = 12.dp)
-                            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
                     ) {
@@ -507,6 +510,7 @@ fun VideoFeedScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
