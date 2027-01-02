@@ -51,6 +51,7 @@ fun SettingsPrivacyScreen(
     val prefs = remember { context.getSharedPreferences("sephloop_settings", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(SettingsPage.HOME) }
+    var showThemeChoices by remember { mutableStateOf(false) }
     var privateAccount by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     var savingPrivacy by remember { mutableStateOf(false) }
@@ -158,15 +159,33 @@ fun SettingsPrivacyScreen(
             }
             SettingsPage.DISPLAY -> SettingsDetail {
                 SettingsInfo("Display preferences", "Choose how SephLoop looks. Your choice is saved on this phone and applies immediately.")
-                Text("App theme", color = Ink, fontWeight = FontWeight.SemiBold)
-                listOf(
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { showThemeChoices = !showThemeChoices },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Panel
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("App theme", color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text(selectedTheme, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Choose theme", tint = Muted)
+                    }
+                }
+                if (showThemeChoices) listOf(
                     Triple(SephLoopColors.DARK, "Black surfaces with purple and pink accents", listOf(Color(0xFF000000), Color(0xFF16161C), Color(0xFF8B2EFF), Color(0xFFFF2E88))),
                     Triple(SephLoopColors.WHITE, "Clean white surfaces with purple and pink accents", listOf(Color(0xFFFFFFFF), Color(0xFFF5F5F7), Color(0xFF8B2EFF), Color(0xFFFF2E88))),
                     Triple(SephLoopColors.PEARL, "Soft pearl colours with a holographic tint", listOf(Color(0xFFFFE3F1), Color(0xFFE7E0FF), Color(0xFFDFF2FF), Color(0xFFE2FFF4))),
                     Triple(SephLoopColors.ZAMBEZI, "Zambian green, red, black and orange accents", listOf(Color(0xFF198A00), Color(0xFFDE2010), Color(0xFF111111), Color(0xFFEF7D00)))
                 ).forEach { (name, description, swatches) ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth().clickable { onThemeChange(name) },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            onThemeChange(name)
+                            showThemeChoices = false
+                        },
                         shape = RoundedCornerShape(14.dp),
                         color = Panel,
                         border = androidx.compose.foundation.BorderStroke(
