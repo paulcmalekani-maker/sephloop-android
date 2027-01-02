@@ -1318,6 +1318,51 @@ private fun VideoFeedItem(
                     fontWeight = FontWeight.Bold
                 )
             }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                IconButton(
+                    enabled = !downloadBusy,
+                    modifier = Modifier.size(46.dp),
+                    onClick = {
+                        if (currentUserId == null) {
+                            onRequireSignIn()
+                        } else if (
+                            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.WRITE_EXTERNAL_STORAGE
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        } else {
+                            startVideoDownload()
+                        }
+                    }
+                ) {
+                    if (downloadBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(19.dp),
+                            color = SephLoopColors.MediaAccent,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Outlined.Download,
+                            contentDescription = "Download",
+                            tint = SephLoopColors.OnMedia,
+                            modifier = Modifier.size(30.dp).shadow(3.dp, CircleShape)
+                        )
+                    }
+                }
+                Text(
+                    "Download",
+                    color = SephLoopColors.OnMedia,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)
+                    ),
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
         if (video.mediaType == "video") {
             val discTransition = rememberInfiniteTransition(label = "sound-disc")
@@ -1440,29 +1485,7 @@ private fun VideoFeedItem(
                         }
                         Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(enabled = !downloadBusy, onClick = {
-                            if (currentUserId == null) {
-                                showShareSheet = false
-                                onRequireSignIn()
-                                return@IconButton
-                            }
-                            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
-                                ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                ) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else {
-                                startVideoDownload()
-                            }
-                        }) {
-                            if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.MediaAccent, strokeWidth = 2.dp)
-                            else Icon(Icons.Outlined.Download, "Download", tint = SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
-                        }
-                        Text("Download", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
-                    }
+
                 }
                 Spacer(Modifier.height(18.dp))
             }
