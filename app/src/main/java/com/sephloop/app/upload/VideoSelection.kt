@@ -1,5 +1,6 @@
 package com.sephloop.app.upload
 
+import com.sephloop.app.ui.SephLoopColors
 import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadataRetriever
@@ -74,7 +75,7 @@ fun VideoSelectionScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF080A09))
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)
             .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -90,7 +91,7 @@ fun VideoSelectionScreen(
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-            color = Color(0xFF171A18)
+            color = SephLoopColors.SephDarkSoft
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Your video", style = MaterialTheme.typography.titleMedium,
@@ -102,7 +103,7 @@ fun VideoSelectionScreen(
         }
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF171A18),
+            color = SephLoopColors.SephDarkSoft,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -120,7 +121,7 @@ fun VideoSelectionScreen(
         selected?.let { video ->
             androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF21182A),
+                color = SephLoopColors.SephDarkSoft,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
