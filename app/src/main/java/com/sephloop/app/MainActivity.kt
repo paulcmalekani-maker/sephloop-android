@@ -374,6 +374,7 @@ private fun HomeShell(
     onSignedOut: () -> Unit
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var homeRefreshVersion by remember { mutableStateOf(0) }
     val destinationHistory = remember { mutableStateListOf<AppDestination>() }
     val navigateTo: (AppDestination) -> Unit = { next ->
         if (next != destination) {
@@ -652,6 +653,8 @@ private fun HomeShell(
                                     } else if (item == AppDestination.INBOX && !isAuthenticated) {
                                         navigateTo(AppDestination.INBOX)
                                         requestSignIn()
+                                    } else if (item == AppDestination.HOME && destination == AppDestination.HOME) {
+                                        homeRefreshVersion++
                                     } else {
                                         navigateTo(item)
                                     }
@@ -745,7 +748,8 @@ private fun HomeShell(
                 }
             }
         when (destination) {
-            AppDestination.HOME -> VideoFeedScreen(
+            AppDestination.HOME -> androidx.compose.runtime.key(homeRefreshVersion) {
+                VideoFeedScreen(
                 onCreatorSelected = { selectedCreator = it },
                 onOpenHashtag = { tag -> selectedHashtag = tag },
                 onRequireSignIn = requestSignIn,
@@ -754,7 +758,8 @@ private fun HomeShell(
                 },
                 onOpenDiscover = { navigateTo(AppDestination.DISCOVER) },
                 onOpenLive = { liveOpen = true }
-            )
+                )
+            }
             AppDestination.DISCOVER -> DiscoverScreen(onCreatorSelected = { selectedCreator = it }, onOpenLive = { liveOpen = true }, onOpenHashtags = { selectedHashtag = null; navigateTo(AppDestination.DISCOVER); selectedHashtag = it })
             AppDestination.CREATE -> Unit
             AppDestination.INBOX -> if (isAuthenticated) {
