@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
@@ -57,11 +59,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
@@ -694,8 +700,9 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                         }
                     }
                 } else {
-                    visibleVideos.chunked(3).forEach { rowVideos ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        visibleVideos.chunked(3).forEach { rowVideos ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             rowVideos.forEach { video ->
                                 Box(Modifier.weight(1f).aspectRatio(0.75f)
                                     .background(ProfileSurface)
@@ -738,7 +745,8 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                                     }
                                 }
                             }
-                            repeat(3 - rowVideos.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(3 - rowVideos.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
