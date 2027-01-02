@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
     private var authIntentVersion by mutableStateOf(0)
     private var pendingProfileUsername by mutableStateOf<String?>(null)
     private var pendingLiveStreamId by mutableStateOf<String?>(null)
+    private var pendingUploadedVideoId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -159,6 +160,8 @@ class MainActivity : ComponentActivity() {
                         authIntentVersion = authIntentVersion,
                         profileUsername = pendingProfileUsername,
                         liveStreamId = pendingLiveStreamId,
+                        uploadedVideoId = pendingUploadedVideoId,
+                        onUploadedVideoDeepLinkConsumed = { pendingUploadedVideoId = null },
                         onLiveDeepLinkConsumed = { pendingLiveStreamId = null },
                         onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
                     )
@@ -182,6 +185,9 @@ class MainActivity : ComponentActivity() {
         if (uri?.scheme == "sephloop" && uri.host == "live") {
             pendingLiveStreamId = uri.pathSegments.firstOrNull()
         }
+        if (uri?.scheme == "sephloop" && uri.host == "video") {
+            pendingUploadedVideoId = uri.pathSegments.firstOrNull()
+        }
         passwordRecoveryRequested = uri?.getQueryParameter("type") == "recovery" ||
             uri?.fragment?.contains("type=recovery") == true
         try {
@@ -202,6 +208,8 @@ private fun SephLoopApp(
     authIntentVersion: Int,
     profileUsername: String?,
     liveStreamId: String?,
+    uploadedVideoId: String?,
+    onUploadedVideoDeepLinkConsumed: () -> Unit,
     onLiveDeepLinkConsumed: () -> Unit,
     onPasswordRecoveryComplete: () -> Unit
 ) {
@@ -226,6 +234,8 @@ private fun SephLoopApp(
             isAuthenticated = authenticated,
             profileUsername = profileUsername,
             liveStreamId = liveStreamId,
+            uploadedVideoId = uploadedVideoId,
+            onUploadedVideoDeepLinkConsumed = onUploadedVideoDeepLinkConsumed,
             onLiveDeepLinkConsumed = onLiveDeepLinkConsumed,
             onSignedIn = { authenticated = true },
             onSignedOut = { authenticated = false }
@@ -369,12 +379,22 @@ private fun HomeShell(
     isAuthenticated: Boolean,
     profileUsername: String?,
     liveStreamId: String?,
+    uploadedVideoId: String?,
+    onUploadedVideoDeepLinkConsumed: () -> Unit,
     onLiveDeepLinkConsumed: () -> Unit,
     onSignedIn: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var homeRefreshVersion by remember { mutableStateOf(0) }
+    LaunchedEffect(uploadedVideoId) {
+        if (!uploadedVideoId.isNullOrBlank()) {
+            destinationHistory.clear()
+            destination = AppDestination.HOME
+            homeRefreshVersion++
+            onUploadedVideoDeepLinkConsumed()
+        }
+    }
     val destinationHistory = remember { mutableStateListOf<AppDestination>() }
     val navigateTo: (AppDestination) -> Unit = { next ->
         if (next != destination) {
