@@ -13,7 +13,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.sephloop.app.MainActivity
-import com.sephloop.app.R
 import com.sephloop.app.upload.PostUploadWorker
 
 object UploadNotifications {
@@ -42,7 +41,7 @@ object UploadNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Your post is live")
             .setContentText("Your video has been published on SephLoop.")
             .setContentIntent(openApp)
