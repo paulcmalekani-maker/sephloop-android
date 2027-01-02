@@ -566,6 +566,7 @@ private fun VideoFeedItem(
     var thumbnailUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl) }
     var playbackRefreshInProgress by remember(video.id) { mutableStateOf(false) }
     var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
+    var appliedDataSaver by remember(video.id) { mutableStateOf(dataSaverEnabled) }
     var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
 
     fun refreshPlaybackUrl() {
@@ -578,6 +579,7 @@ private fun VideoFeedItem(
                     VideoPlaybackRepository().refreshPlaybackUrl(video.id, dataSaverEnabled)
                 }
                 playbackError = null
+                appliedDataSaver = dataSaverEnabled
             } catch (_: Exception) {
                 playbackError = "Secure playback is unavailable. Try refreshing the feed."
             } finally {
@@ -621,7 +623,9 @@ private fun VideoFeedItem(
                         setMediaItem(
                             MediaItem.Builder()
                                 .setUri(it)
-                                .setCustomCacheKey(video.id)
+                                .setCustomCacheKey(
+                                    "${video.id}:${if (dataSaverEnabled) "data-saver" else "normal"}"
+                                )
                                 .build()
                         )
                         repeatMode = Player.REPEAT_MODE_ONE
@@ -883,9 +887,12 @@ private fun VideoFeedItem(
     }
 
     LaunchedEffect(video.id, active, dataSaverEnabled) {
-        if (active && video.mediaType == "video") {
-            // Refresh signed URLs when the quality preference changes. The
-            // repository selects 360p for Data Saver and the normal rendition otherwise.
+        if (
+            active &&
+            video.mediaType == "video" &&
+            (playbackUrl.isNullOrBlank() || appliedDataSaver != dataSaverEnabled)
+        ) {
+            // Refresh only when needed or when the quality preference changes.
             refreshPlaybackUrl()
         }
     }
