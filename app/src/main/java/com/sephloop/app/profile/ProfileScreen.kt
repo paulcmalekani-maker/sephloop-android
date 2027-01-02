@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -169,6 +170,7 @@ fun ProfileScreen(
     var incomingRequests by remember { mutableStateOf<List<Pair<Profile, FollowRequest>>>(emptyList()) }
     var respondingTo by remember { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableStateOf(CreatorTab.VIDEOS) }
+    val profileTabScrollStates = remember { CreatorTab.entries.associateWith { ScrollState(0) } }
     var editOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
     var showProfileStories by remember { mutableStateOf(false) }
@@ -339,7 +341,7 @@ fun ProfileScreen(
     Box(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)) {
     Column(
         modifier = Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)
-            .verticalScroll(rememberScrollState()).padding(bottom = 94.dp)
+            .verticalScroll(profileTabScrollStates.getValue(selectedTab)).padding(bottom = 94.dp)
             .pointerInput(selectedTab) {
                 var horizontalDistance = 0f
                 detectHorizontalDragGestures(
