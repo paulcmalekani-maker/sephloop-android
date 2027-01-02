@@ -405,6 +405,39 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                                 }) { Text("Ban") }
                             }
                         }
+                        guestRequests.filter { it.status == "approved" }.forEach { request ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Guest · ${request.guestId.take(8)}", style = MaterialTheme.typography.bodySmall)
+                                Row {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                gateway.invoke("live-social", buildJsonObject {
+                                                    put("action", "set_guest_muted")
+                                                    put("stream_id", streamId)
+                                                    put("user_id", request.guestId)
+                                                    put("muted", !request.isMuted)
+                                                })
+                                                refreshModeration()
+                                            }.onFailure { notice = "Could not update guest microphone." }
+                                        }
+                                    }) { Text(if (request.isMuted) "Unmute" else "Mute") }
+                                    if (isHost) TextButton(onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                gateway.invoke("live-social", buildJsonObject {
+                                                    put("action", "decide_guest")
+                                                    put("stream_id", streamId)
+                                                    put("request_id", request.id)
+                                                    put("decision", "removed")
+                                                })
+                                                refreshModeration()
+                                            }.onFailure { notice = "Could not remove guest." }
+                                        }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                        }
                         guestRequests.filter { it.status == "pending" }.forEach { request ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Guest request", style = MaterialTheme.typography.bodySmall)
