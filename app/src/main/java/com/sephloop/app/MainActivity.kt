@@ -144,19 +144,19 @@ class MainActivity : ComponentActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
         handleAuthIntent(intent)
+        val themePreferences = getSharedPreferences("sephloop_settings", MODE_PRIVATE)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = SephLoopColors.SephPurple,
-                    onPrimary = SephLoopColors.SephWhite,
-                    secondary = SephLoopColors.SephPink,
-                    background = SephLoopColors.SephDark,
-                    surface = SephLoopColors.SephDarkSoft,
-                    onSurface = SephLoopColors.SephWhite,
-                    onBackground = SephLoopColors.SephWhite,
-                    error = SephLoopColors.SephPink
-                )
-            ) {
+            var selectedTheme by remember {
+                mutableStateOf(themePreferences.getString("app_theme", SephLoopColors.DARK) ?: SephLoopColors.DARK)
+            }
+            SideEffect {
+                SephLoopColors.setTheme(selectedTheme)
+                window.statusBarColor = if (selectedTheme == SephLoopColors.DARK) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = selectedTheme != SephLoopColors.DARK
+                window.navigationBarColor = android.graphics.Color.BLACK
+                WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
+            }
+            MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -167,6 +167,11 @@ class MainActivity : ComponentActivity() {
                         profileUsername = pendingProfileUsername,
                         liveStreamId = pendingLiveStreamId,
                         uploadedVideoId = pendingUploadedVideoId,
+                        themeName = selectedTheme,
+                        onThemeChanged = { next ->
+                            themePreferences.edit().putString("app_theme", next).apply()
+                            selectedTheme = next
+                        },
                         onUploadedVideoDeepLinkConsumed = { pendingUploadedVideoId = null },
                         onLiveDeepLinkConsumed = { pendingLiveStreamId = null },
                         onPasswordRecoveryComplete = { passwordRecoveryRequested = false }
@@ -215,6 +220,8 @@ private fun SephLoopApp(
     profileUsername: String?,
     liveStreamId: String?,
     uploadedVideoId: String?,
+    themeName: String,
+    onThemeChanged: (String) -> Unit,
     onUploadedVideoDeepLinkConsumed: () -> Unit,
     onLiveDeepLinkConsumed: () -> Unit,
     onPasswordRecoveryComplete: () -> Unit
@@ -241,6 +248,8 @@ private fun SephLoopApp(
             profileUsername = profileUsername,
             liveStreamId = liveStreamId,
             uploadedVideoId = uploadedVideoId,
+            themeName = themeName,
+            onThemeChanged = onThemeChanged,
             onUploadedVideoDeepLinkConsumed = onUploadedVideoDeepLinkConsumed,
             onLiveDeepLinkConsumed = onLiveDeepLinkConsumed,
             onSignedIn = { authenticated = true },
@@ -386,6 +395,8 @@ private fun HomeShell(
     profileUsername: String?,
     liveStreamId: String?,
     uploadedVideoId: String?,
+    themeName: String,
+    onThemeChanged: (String) -> Unit,
     onUploadedVideoDeepLinkConsumed: () -> Unit,
     onLiveDeepLinkConsumed: () -> Unit,
     onSignedIn: () -> Unit,
@@ -422,7 +433,7 @@ private fun HomeShell(
     val systemUiView = LocalView.current
     val hostWindow = (systemUiView.context as? android.app.Activity)?.window
     SideEffect {
-        val lightPage = destination == AppDestination.DISCOVER || destination == AppDestination.PROFILE
+        val lightPage = themeName != SephLoopColors.DARK
         hostWindow?.statusBarColor = if (lightPage) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         hostWindow?.navigationBarColor = android.graphics.Color.BLACK
         hostWindow?.let { window ->
@@ -613,7 +624,9 @@ private fun HomeShell(
     if (settingsOpen) {
         SettingsPrivacyScreen(
             onBack = { settingsOpen = false },
-            onSignOut = requestSignOut
+            onSignOut = requestSignOut,
+            selectedTheme = themeName,
+            onThemeChange = onThemeChanged
         )
         return
     }
