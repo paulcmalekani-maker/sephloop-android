@@ -27,11 +27,11 @@ import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 
-private val Bg = SephLoopColors.SephDark
-private val Panel = SephLoopColors.DarkSurface
-private val Ink = SephLoopColors.SephWhite
-private val Muted = SephLoopColors.OnMediaMuted
-private val Accent = SephLoopColors.Primary
+private val Bg get() = SephLoopColors.SephDark
+private val Panel get() = SephLoopColors.DarkSurface
+private val Ink get() = SephLoopColors.SephWhite
+private val Muted get() = SephLoopColors.SephGrey
+private val Accent get() = SephLoopColors.Primary
 
 private enum class SettingsPage(val title: String) {
     HOME("Settings and privacy"), ACCOUNT("Account"), PRIVACY("Privacy"),
@@ -41,7 +41,12 @@ private enum class SettingsPage(val title: String) {
 }
 
 @Composable
-fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
+fun SettingsPrivacyScreen(
+    onBack: () -> Unit,
+    onSignOut: () -> Unit,
+    selectedTheme: String = SephLoopColors.DARK,
+    onThemeChange: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("sephloop_settings", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -152,8 +157,42 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
                 SettingsSwitch("Data Saver", "Prefer lower data use for video playback where supported.", readBool("data_saver", false)) { writeBool("data_saver", it) }
             }
             SettingsPage.DISPLAY -> SettingsDetail {
-                SettingsInfo("Display preferences", "SephLoop currently uses its dark visual theme.")
-                SettingsValueRow("App theme", "Dark")
+                SettingsInfo("Display preferences", "Choose how SephLoop looks. Your choice is saved on this phone and applies immediately.")
+                Text("App theme", color = Ink, fontWeight = FontWeight.SemiBold)
+                listOf(
+                    Triple(SephLoopColors.DARK, "Black surfaces with purple and pink accents", listOf(Color(0xFF000000), Color(0xFF16161C), Color(0xFF8B2EFF), Color(0xFFFF2E88))),
+                    Triple(SephLoopColors.WHITE, "Clean white surfaces with purple and pink accents", listOf(Color(0xFFFFFFFF), Color(0xFFF5F5F7), Color(0xFF8B2EFF), Color(0xFFFF2E88))),
+                    Triple(SephLoopColors.PEARL, "Soft pearl colours with a holographic tint", listOf(Color(0xFFFFE3F1), Color(0xFFE7E0FF), Color(0xFFDFF2FF), Color(0xFFE2FFF4))),
+                    Triple(SephLoopColors.ZAMBEZI, "Zambian green, red, black and orange accents", listOf(Color(0xFF198A00), Color(0xFFDE2010), Color(0xFF111111), Color(0xFFEF7D00)))
+                ).forEach { (name, description, swatches) ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { onThemeChange(name) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = Panel,
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selectedTheme == name) 2.dp else 1.dp,
+                            if (selectedTheme == name) Accent else SephLoopColors.Divider
+                        )
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(name, color = Ink, fontWeight = FontWeight.SemiBold)
+                                Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    swatches.forEach { swatch ->
+                                        Box(Modifier.size(18.dp).background(swatch, CircleShape))
+                                    }
+                                }
+                            }
+                            if (selectedTheme == name) {
+                                Icon(Icons.Outlined.CheckCircle, contentDescription = "Selected theme", tint = Accent)
+                            }
+                        }
+                    }
+                }
                 SettingsSwitch("Reduce animations", "Reduce optional interface motion.", readBool("reduce_motion", false)) { writeBool("reduce_motion", it) }
             }
             SettingsPage.WELLBEING -> SettingsDetail {
