@@ -1410,7 +1410,7 @@ private fun ProfileGalleryVideoViewer(
         ModalBottomSheet(
             onDismissRequest = { showVideoOptions = false },
             containerColor = SephLoopColors.DarkSurface,
-            contentColor = SephLoopColors.OnMedia
+            contentColor = SephLoopColors.SephWhite
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
