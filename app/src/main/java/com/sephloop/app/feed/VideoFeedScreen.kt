@@ -517,7 +517,9 @@ private fun VideoFeedItem(
 
     var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
     var liked by remember(video.id) { mutableStateOf(false) }
-    var followingCreator by remember(video.id) { mutableStateOf(false) }\n    var showFollowCheck by remember(video.id) { mutableStateOf(false) }\n    var discPlaying by remember(video.id) { mutableStateOf(active) }
+    var followingCreator by remember(video.id) { mutableStateOf(false) }
+    var showFollowCheck by remember(video.id) { mutableStateOf(false) }
+    var discPlaying by remember(video.id) { mutableStateOf(active) }
     var followBusy by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var reposted by remember(video.id) { mutableStateOf(false) }
