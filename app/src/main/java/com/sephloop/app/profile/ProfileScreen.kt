@@ -1339,9 +1339,14 @@ fun SharedProfileVideoViewer(
         onDispose { settingsPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var publicMediaDataSourceFactory by remember { mutableStateOf<DataSource.Factory?>(null) }
+    var mediaCacheReady by remember { mutableStateOf(false) }
     LaunchedEffect(context) {
-        publicMediaDataSourceFactory = withContext(Dispatchers.IO) {
-            runCatching { VideoMediaCache.dataSourceFactory(context) }.getOrNull()
+        try {
+            publicMediaDataSourceFactory = withContext(Dispatchers.IO) {
+                runCatching { VideoMediaCache.dataSourceFactory(context) }.getOrNull()
+            }
+        } finally {
+            mediaCacheReady = true
         }
     }
     var video by remember { mutableStateOf(initialVideo) }
@@ -1443,7 +1448,8 @@ fun SharedProfileVideoViewer(
     val player = com.sephloop.app.video.rememberSharedVideoPlayer(
         playerKey = video.id,
         mediaUri = playbackUrl.takeIf { video.mediaType == "video" },
-        active = video.mediaType == "video",
+        active = video.mediaType == "video" &&
+            (video.visibility != "public" || mediaCacheReady),
         shouldPlay = playing,
         mediaSourceFactory = mediaSourceFactory,
         cacheKey = "${video.id}:${if (dataSaverEnabled) "data-saver" else "normal"}",
@@ -1683,7 +1689,11 @@ fun SharedProfileVideoViewer(
                         }
                     }
                 )
-                loading -> CircularProgressIndicator(color = ProfileAccent)
+                loading || (
+                    video.mediaType == "video" &&
+                        video.visibility == "public" &&
+                        !mediaCacheReady
+                    ) -> CircularProgressIndicator(color = ProfileAccent)
                 loadError != null || player == null -> Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
