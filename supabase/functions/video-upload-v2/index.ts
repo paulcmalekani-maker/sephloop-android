@@ -569,15 +569,46 @@ Deno.serve(async (request) => {
         if (cancelError) throw cancelError;
       }
 
-      if (processingJob?.status === "processing" ||
-          (processingJob?.status === "failed" && processingJob.claimed_at)) {
+      // Re-read after the update to catch a worker that claimed the job at
+      // the same moment deletion began.
+      let jobToWaitFor: { status: string; claimed_at: string | null } | null = null;
+      if (processingJob?.id) {
+        const { data: currentJob, error: currentJobError } = await admin
+          .from("video_processing_jobs")
+          .select("status,claimed_at")
+          .eq("id", processingJob.id)
+          .maybeSingle();
+        if (currentJobError) throw currentJobError;
+        jobToWaitFor = currentJob;
+
+        if (currentJob?.status === "processing") {
+          const { error: lateCancelError } = await admin.from("video_processing_jobs")
+            .update({
+              status: "failed",
+              last_error: "Cancelled because the creator deleted this post.",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", processingJob.id)
+            .eq("status", "processing");
+          if (lateCancelError) throw lateCancelError;
+          const { data: cancelledJob, error: cancelledJobError } = await admin
+            .from("video_processing_jobs")
+            .select("status,claimed_at")
+            .eq("id", processingJob.id)
+            .maybeSingle();
+          if (cancelledJobError) throw cancelledJobError;
+          jobToWaitFor = cancelledJob;
+        }
+      }
+
+      if (jobToWaitFor?.status === "processing" || jobToWaitFor?.claimed_at) {
         const deadline = Date.now() + 20_000;
         let workerStopped = false;
         while (Date.now() < deadline) {
           const { data: currentJob, error: currentJobError } = await admin
             .from("video_processing_jobs")
             .select("status,claimed_at")
-            .eq("id", processingJob.id)
+            .eq("id", processingJob!.id)
             .maybeSingle();
           if (currentJobError) throw currentJobError;
           if (!currentJob || (currentJob.status !== "processing" && !currentJob.claimed_at)) {
@@ -589,7 +620,7 @@ Deno.serve(async (request) => {
             if (Number.isFinite(claimedAt) && claimedAt < Date.now() - 20 * 60_000) {
               const { error: staleError } = await admin.from("video_processing_jobs")
                 .update({ claimed_at: null, updated_at: new Date().toISOString() })
-                .eq("id", processingJob.id)
+                .eq("id", processingJob!.id)
                 .eq("status", "failed");
               if (staleError) throw staleError;
               workerStopped = true;
