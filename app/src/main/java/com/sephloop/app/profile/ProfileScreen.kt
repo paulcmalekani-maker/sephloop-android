@@ -384,7 +384,9 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.width(40.dp))
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Outlined.Settings, "Settings", tint = ProfileText)
+            }
             Text(
                 displayName.ifBlank { profile?.username ?: "Profile" },
                 modifier = Modifier.weight(1f),
