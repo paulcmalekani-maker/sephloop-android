@@ -23,7 +23,10 @@ import com.sephloop.app.data.NetworkStatus
 import com.sephloop.app.data.Video
 import com.sephloop.app.ui.SephLoopColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val HASHTAG_PAGE_SIZE = 20
 
 @Composable
 fun HashtagHubScreen(initialTag: String? = null, onBack: () -> Unit) {
@@ -32,23 +35,39 @@ fun HashtagHubScreen(initialTag: String? = null, onBack: () -> Unit) {
     var tags by remember { mutableStateOf<List<Hashtag>>(emptyList()) }
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var nextOffset by remember { mutableIntStateOf(HASHTAG_PAGE_SIZE) }
+    var hasMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val online by NetworkStatus.online.collectAsState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(query, online, selected) {
-        if (!online) { loading = false; error = "Connect to the internet to explore hashtags."; return@LaunchedEffect }
+        if (!online) {
+            loading = false
+            error = "Connect to the internet to explore hashtags."
+            return@LaunchedEffect
+        }
         loading = true
+        loadingMore = false
         error = null
+        nextOffset = HASHTAG_PAGE_SIZE
         try {
             val repo = HashtagRepository()
             tags = withContext(Dispatchers.IO) { repo.search(query) }
-            videos = if (selected == null) emptyList() else withContext(Dispatchers.IO) { repo.videos(selected!!) }
+            val firstPage = if (selected == null) emptyList() else withContext(Dispatchers.IO) {
+                repo.videos(selected!!, limit = HASHTAG_PAGE_SIZE, offset = 0)
+            }
+            videos = firstPage
+            hasMore = firstPage.size == HASHTAG_PAGE_SIZE
         } catch (e: Exception) {
             error = e.message ?: "Hashtags could not be loaded."
-        } finally { loading = false }
+        } finally {
+            loading = false
+        }
     }
 
-    Column(Modifier.fillMaxSize().background(SephLoopColors.Black).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Back", tint = SephLoopColors.SephWhite) }
             Text(if (selected == null) "Hashtags" else "#$selected", style = MaterialTheme.typography.titleLarge,
@@ -69,8 +88,8 @@ fun HashtagHubScreen(initialTag: String? = null, onBack: () -> Unit) {
             }
         } else {
             Text("Public videos using this hashtag", color = SephLoopColors.SephGrey, modifier = Modifier.padding(vertical = 10.dp))
-            if (loading) CircularProgressIndicator()
-            else if (videos.isEmpty()) Text("No public videos have used this hashtag yet.", color = SephLoopColors.SephGrey)
+            if (loading && videos.isEmpty()) CircularProgressIndicator()
+            else if (!loading && videos.isEmpty()) Text("No public videos have used this hashtag yet.", color = SephLoopColors.SephGrey)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(videos, key = { it.id }) { video ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SephLoopColors.SephDarkSoft).padding(10.dp),
@@ -80,6 +99,40 @@ fun HashtagHubScreen(initialTag: String? = null, onBack: () -> Unit) {
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(video.caption.orEmpty().ifBlank { "SephLoop video" }, color = SephLoopColors.SephWhite)
                             Text("${video.viewCount} views", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                if (hasMore) {
+                    item {
+                        TextButton(
+                            enabled = !loadingMore,
+                            onClick = {
+                                if (!loadingMore && online) {
+                                    loadingMore = true
+                                    error = null
+                                    scope.launch {
+                                        try {
+                                            val page = withContext(Dispatchers.IO) {
+                                                HashtagRepository().videos(selected.orEmpty(), HASHTAG_PAGE_SIZE, nextOffset)
+                                            }
+                                            val existing = videos.mapTo(HashSet()) { it.id }
+                                            val fresh = page.filter { it.id !in existing }
+                                            videos = videos + fresh
+                                            nextOffset += page.size
+                                            hasMore = page.size == HASHTAG_PAGE_SIZE
+                                            if (page.isEmpty()) hasMore = false
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "More videos could not be loaded."
+                                        } finally {
+                                            loadingMore = false
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (loadingMore) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            else Text("Load more videos", color = SephLoopColors.SephPink)
                         }
                     }
                 }
