@@ -83,6 +83,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -408,6 +409,7 @@ private fun HomeShell(
     onSignedIn: () -> Unit,
     onSignedOut: () -> Unit
 ) {
+    val saveableStateHolder = rememberSaveableStateHolder()
     var destination by remember { mutableStateOf(AppDestination.HOME) }
     var profileVideoViewerOpen by remember { mutableStateOf(false) }
     var inboxUnreadCount by remember { mutableIntStateOf(0) }
@@ -895,14 +897,16 @@ private fun HomeShell(
                 )
             }
             AppDestination.PROFILE -> if (isAuthenticated) {
-                ProfileScreen(
-                    onSignOut = requestSignOut,
-                    onCreatorSelected = { selectedCreator = it },
-                    onOpenSettings = { settingsOpen = true },
-                    onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it },
-                    onOpenInbox = { navigateTo(AppDestination.INBOX) },
-                    unreadCount = inboxUnreadCount
-                )
+                saveableStateHolder.SaveableStateProvider("profile-main") {
+                    ProfileScreen(
+                        onSignOut = requestSignOut,
+                        onCreatorSelected = { selectedCreator = it },
+                        onOpenSettings = { settingsOpen = true },
+                        onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it },
+                        onOpenInbox = { navigateTo(AppDestination.INBOX) },
+                        unreadCount = inboxUnreadCount
+                    )
+                }
             } else {
                 GuestProfileScreen(
                     onSignIn = requestSignIn,
