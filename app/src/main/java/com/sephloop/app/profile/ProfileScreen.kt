@@ -89,6 +89,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sephloop.app.data.FeedMode
@@ -105,6 +108,7 @@ import com.sephloop.app.data.VideoFeedRepository
 import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.data.VideoGallerySaver
 import com.sephloop.app.data.VideoInteractionRepository
+import com.sephloop.app.data.VideoMediaCache
 import com.sephloop.app.feed.CommentSectionSheet
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.upload.VideoUploadRepository
@@ -1308,7 +1312,7 @@ fun ProfileScreen(
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, UnstableApi::class)
 @Composable
 fun SharedProfileVideoViewer(
     videos: List<Video>,
@@ -1323,10 +1327,30 @@ fun SharedProfileVideoViewer(
     onUseSound: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val settingsPrefs = remember(context) {
+        context.getSharedPreferences("sephloop_settings", Context.MODE_PRIVATE)
+    }
+    var dataSaverEnabled by remember(settingsPrefs) {
+        mutableStateOf(settingsPrefs.getBoolean("data_saver", false))
+    }
+    DisposableEffect(settingsPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key == "data_saver") dataSaverEnabled = prefs.getBoolean("data_saver", false)
+        }
+        settingsPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settingsPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var publicMediaDataSourceFactory by remember { mutableStateOf<DataSource.Factory?>(null) }
+    LaunchedEffect(context) {
+        publicMediaDataSourceFactory = withContext(Dispatchers.IO) {
+            runCatching { VideoMediaCache.dataSourceFactory(context) }.getOrNull()
+        }
+    }
     var video by remember { mutableStateOf(initialVideo) }
     val scope = rememberCoroutineScope()
     val interactions = remember { VideoInteractionRepository() }
     var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
+    var appliedDataSaver by remember(video.id) { mutableStateOf(false) }
     var imageUrl by remember(video.id) { mutableStateOf(video.thumbnailUrl ?: video.playbackUrl) }
     var imageLoading by remember(video.id) { mutableStateOf(video.mediaType == "image" && video.thumbnailUrl.isNullOrBlank() && video.playbackUrl.isNullOrBlank()) }
     var imageRetryKey by remember(video.id) { mutableStateOf(0) }
@@ -1390,10 +1414,17 @@ fun SharedProfileVideoViewer(
         }
     }
 
-    LaunchedEffect(video.id, playbackUrl, playbackRetryKey) {
-        if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
+    LaunchedEffect(video.id, playbackUrl, playbackRetryKey, dataSaverEnabled) {
+        if (
+            video.mediaType == "video" &&
+            (playbackUrl.isNullOrBlank() || appliedDataSaver != dataSaverEnabled)
+        ) {
+            loading = true
             try {
-                playbackUrl = withContext(Dispatchers.IO) { VideoPlaybackRepository().refreshPlaybackUrl(video.id) }
+                playbackUrl = withContext(Dispatchers.IO) {
+                    VideoPlaybackRepository().refreshPlaybackUrl(video.id, dataSaverEnabled)
+                }
+                appliedDataSaver = dataSaverEnabled
                 playbackRefreshAttempted = false
                 loadError = null
             } catch (e: Exception) {
@@ -1404,11 +1435,19 @@ fun SharedProfileVideoViewer(
         }
     }
 
+    val mediaSourceFactory = remember(video.visibility, publicMediaDataSourceFactory) {
+        if (video.visibility == "public") {
+            publicMediaDataSourceFactory?.let { DefaultMediaSourceFactory(it) }
+        } else null
+    }
+
     val player = com.sephloop.app.video.rememberSharedVideoPlayer(
         playerKey = video.id,
         mediaUri = playbackUrl.takeIf { video.mediaType == "video" },
         active = video.mediaType == "video",
         shouldPlay = playing,
+        mediaSourceFactory = mediaSourceFactory,
+        cacheKey = "${video.id}:${if (dataSaverEnabled) "data-saver" else "normal"}",
         onPlayerError = {
             if (!playbackRefreshAttempted) {
                 playbackRefreshAttempted = true
@@ -1416,8 +1455,9 @@ fun SharedProfileVideoViewer(
                 scope.launch {
                     try {
                         playbackUrl = withContext(Dispatchers.IO) {
-                            VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+                            VideoPlaybackRepository().refreshPlaybackUrl(video.id, dataSaverEnabled)
                         }
+                        appliedDataSaver = dataSaverEnabled
                         loadError = null
                     } catch (_: Exception) {
                         loadError = "This video could not be played. Try again."
