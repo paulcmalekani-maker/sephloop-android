@@ -1538,7 +1538,9 @@ fun SharedProfileVideoViewer(
                     val positionMs = player.currentPosition.coerceAtLeast(0L)
                     val durationMs = player.duration.takeIf { it > 0L }
                         ?: (video.durationSeconds * 1_000.0).toLong()
-                    if (lastObservedPositionMs > positionMs + 1_500L) {
+                    val loopCompleted = lastObservedPositionMs > positionMs + 1_500L &&
+                        durationMs > 0L && lastObservedPositionMs >= durationMs - 3_000L
+                    if (loopCompleted) {
                         val finalSegmentMs = (durationMs - lastObservedPositionMs).coerceAtLeast(0L)
                         val watchedMs = unreportedWatchMs + finalSegmentMs
                         if (watchedMs > 0L) {
@@ -1547,6 +1549,9 @@ fun SharedProfileVideoViewer(
                             }
                         }
                         unreportedWatchMs = 0L
+                        lastPositionMs = positionMs
+                    } else if (lastObservedPositionMs > positionMs + 1_500L) {
+                        // A manual seek backwards is not a completed watch.
                         lastPositionMs = positionMs
                     } else {
                         unreportedWatchMs += (positionMs - lastPositionMs).coerceIn(0L, 2_500L)
