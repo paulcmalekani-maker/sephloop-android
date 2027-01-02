@@ -44,7 +44,8 @@ data class InboxStory(
     val mediaUrl: String,
     val caption: String?,
     val mediaType: String,
-    val creator: Profile
+    val creator: Profile,
+    val isSeen: Boolean = false
 )
 
 data class DmGroupMember(val userId: String, val role: String, val profile: Profile)
@@ -122,6 +123,17 @@ class DirectMessageRepository {
                 creator
             )
         } ?: emptyList()
+    }
+
+    suspend fun markStoryViewed(storyId: String) {
+        val viewerId = SupabaseClientProvider.client.auth.currentSessionOrNull()?.user?.id
+            ?: error("Sign in to view stories.")
+        runCatching {
+            SupabaseClientProvider.client.from("creator_story_views").insert(buildJsonObject {
+                put("story_id", storyId)
+                put("viewer_id", viewerId)
+            })
+        }
     }
 
     suspend fun searchCreators(query: String): List<Profile> {
