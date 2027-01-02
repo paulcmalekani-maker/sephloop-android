@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -158,50 +160,51 @@ fun AuthScreen(
         Column(
             modifier = Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .imePadding(),
+                .imePadding()
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(92.dp))
+            Spacer(Modifier.height(16.dp))
 
             // Use the existing project logo resource without editing or tinting it.
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground),
                 contentDescription = "SephLoop",
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.height(44.dp),
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "SephLoop",
                 modifier = Modifier.fillMaxWidth(),
                 style = TextStyle(
                     brush = AuthWordBrush,
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 52.sp,
-                    lineHeight = 58.sp,
+                    fontSize = 40.sp,
+                    lineHeight = 44.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.5).sp,
                     textAlign = TextAlign.Center
                 )
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 "Short videos. From Zambia. To the world.",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 color = AuthMuted,
                 fontFamily = FontFamily.SansSerif,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 letterSpacing = 0.2.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(16.dp))
 
             Box(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
                 // Soft outer card glow.
                 Box(
@@ -225,29 +228,29 @@ fun AuthScreen(
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(32.dp.toPx())
                             )
                         }
-                        .padding(start = 28.dp, end = 28.dp, top = 30.dp, bottom = 30.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
                         if (isSignUp) "Create account" else "Welcome back",
                         color = AuthWhite,
                         fontFamily = FontFamily.SansSerif,
-                        fontSize = 32.sp,
-                        lineHeight = 38.sp,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     Text(
                         "Email address",
                         color = AuthWhite,
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.SansSerif
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     AuthInputField(
                         value = email,
                         onValueChange = { email = it; error = null; message = null },
@@ -262,7 +265,7 @@ fun AuthScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() })
                     )
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(12.dp))
                     AuthInputField(
                         value = password,
                         onValueChange = { password = it; error = null; message = null },
@@ -307,7 +310,7 @@ fun AuthScreen(
                             modifier = Modifier.padding(top = 12.dp))
                     }
 
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                     AuthPrimaryButton(
                         text = if (isSignUp) "Create account" else "Sign in",
                         busy = busy,
@@ -370,9 +373,9 @@ fun AuthScreen(
                     )
 
                     if (!isSignUp) {
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(14.dp))
                         Box(
-                            Modifier.fillMaxWidth().height(48.dp),
+                            Modifier.fillMaxWidth().height(20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -401,27 +404,27 @@ fun AuthScreen(
                                     }
                                 },
                                 color = AuthSoftPink,
-                                fontSize = 16.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center
                             )
                         }
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(14.dp))
                         AuthDivider()
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(14.dp))
                     } else {
                         Spacer(Modifier.height(20.dp))
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().height(20.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             if (isSignUp) "Already have an account?" else "New to SephLoop?",
                             color = Color(0xFFD6CCE6),
-                            fontSize = 16.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1
                         )
@@ -434,19 +437,19 @@ fun AuthScreen(
                                 message = null
                             },
                             color = AuthPink,
-                            fontSize = 16.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
 
                     if (onCancel != null && !isSignUp) {
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(14.dp))
                         AuthGuestButton(onClick = onCancel)
                     }
                 }
             }
-            Spacer(Modifier.height(40.dp))
+            
         }
     }
 }
@@ -470,7 +473,7 @@ private fun AuthInputField(
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
     Box(
-        Modifier.fillMaxWidth().height(64.dp)
+        Modifier.fillMaxWidth().height(54.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(AuthField.copy(alpha = 0.96f))
             .drawBehind {
@@ -611,7 +614,7 @@ private fun AuthGuestButton(onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             modifier = Modifier.widthIn(min = 250.dp, max = 310.dp)
-                .height(52.dp)
+                .height(46.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .background(if (pressed) Color(0xFF241040) else Color(0xFF1A0B2E).copy(alpha = 0.96f))
                 .drawBehind {
@@ -638,7 +641,7 @@ private fun AuthGuestButton(onClick: () -> Unit) {
                 style = TextStyle(
                     brush = Brush.horizontalGradient(listOf(AuthSoftPink, Color(0xFFE879F9))),
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
                 maxLines = 1
