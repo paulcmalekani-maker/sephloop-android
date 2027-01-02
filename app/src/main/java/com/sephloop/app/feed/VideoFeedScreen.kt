@@ -1042,7 +1042,8 @@ private fun VideoFeedItem(
                         Box(
                             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp * followScale)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
-                                .clip(CircleShape).background(if (followingCreator) SephLoopColors.SephWhite else SephLoopColors.SephGradient)
+                                .clip(CircleShape)
+                                .then(if (followingCreator) Modifier.background(SephLoopColors.SephWhite) else Modifier.background(SephLoopColors.SephGradient))
                                 .graphicsLayer { scaleX = followScale; scaleY = followScale }
                                 .clickable(enabled = !followBusy) {
                                     val userId = currentUserId
