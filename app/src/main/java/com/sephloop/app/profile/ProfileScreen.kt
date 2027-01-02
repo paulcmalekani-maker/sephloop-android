@@ -309,18 +309,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
         CreatorTab.SAVED -> savedVideos
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = ProfileAccent,
-            onPrimary = SephLoopColors.SephWhite,
-            background = ProfileBackground,
-            onBackground = ProfileText,
-            surface = ProfileSurface,
-            onSurface = ProfileText,
-            secondary = SephLoopColors.Secondary,
-            onSecondary = SephLoopColors.SephWhite
-        )
-    ) {
+    MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
     Box(Modifier.fillMaxSize().background(ProfileBackground)) {
     Column(
         modifier = Modifier.fillMaxSize().background(ProfileBackground)
