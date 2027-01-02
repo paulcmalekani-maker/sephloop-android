@@ -136,12 +136,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = SephLoopColors.Primary,
-                    onPrimary = Color.White,
+                    onPrimary = SephLoopColors.SephWhite,
                     secondary = SephLoopColors.Secondary,
                     background = SephLoopColors.Black,
                     surface = SephLoopColors.SurfaceBlue,
-                    onSurface = Color(0xFFF5F5F5),
-                    onBackground = Color(0xFFF5F5F5)
+                    onSurface = SephLoopColors.SephWhite,
+                    onBackground = SephLoopColors.SephWhite
                 )
             ) {
                 Surface(
@@ -292,7 +292,7 @@ private fun LoadingScreen() {
             Spacer(Modifier.height(12.dp))
             Text(
                 text = "SephLoop",
-                color = Color.White,
+                color = SephLoopColors.SephWhite,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -304,7 +304,7 @@ private fun LoadingScreen() {
             ) {
                 Text(
                     text = "Stay",
-                    color = Color.White,
+                    color = SephLoopColors.SephWhite,
                     fontSize = 44.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -608,7 +608,7 @@ private fun HomeShell(
         bottomBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color.Black,
+                color = SephLoopColors.SephDark,
                 shadowElevation = 0.dp
             ) {
                 Row(
@@ -673,7 +673,7 @@ private fun HomeShell(
                                             Icon(
                                                 imageVector = icon,
                                                 contentDescription = "Create",
-                                                tint = Color.Black,
+                                                tint = SephLoopColors.SephDark,
                                                 modifier = Modifier.size(25.dp)
                                             )
                                         }
@@ -704,8 +704,8 @@ private fun HomeShell(
                 if (!networkOnline) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF17131F),
-                        contentColor = Color.White
+                        color = SephLoopColors.SephDarkSoft,
+                        contentColor = SephLoopColors.SephWhite
                     ) {
                         Text(
                             "No network connection",
@@ -718,8 +718,8 @@ private fun HomeShell(
                 if (uploadActive) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF211633),
-                        contentColor = Color.White
+                        color = SephLoopColors.SephDarkSoft,
+                        contentColor = SephLoopColors.SephWhite
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                             Text("Uploading post…", style = MaterialTheme.typography.labelSmall)
