@@ -919,6 +919,8 @@ private fun VideoFeedItem(
                                 if (nowLiked != wasLiked) {
                                     likeCount = (likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0)
                                 }
+                            } catch (_: Exception) {
+                                // Keep the current like state if the request cannot be queued.
                             } finally {
                                 actionBusy = false
                             }
