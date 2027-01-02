@@ -120,7 +120,8 @@ class DirectMessageRepository {
                 item.string("media_url") ?: return@mapNotNull null,
                 item.string("caption"),
                 item.string("media_type") ?: "image",
-                creator
+                creator,
+                item["is_seen"]?.jsonPrimitive?.booleanOrNull ?: false
             )
         } ?: emptyList()
     }
