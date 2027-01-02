@@ -1009,9 +1009,9 @@ private fun VideoFeedItem(
                     } else {
                         Text(creator.username.take(1).uppercase(), color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
                     }
-                    if (currentUserId != creator.id && showFollowButton) {
+                    if (currentUserId != creator.id && (showFollowButton || followingCreator)) {
                         Box(
-                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp)
+                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(19.dp * followScale)
                                 .border(1.dp, SephLoopColors.SephWhite, CircleShape)
                                 .clip(CircleShape).background(if (followingCreator) SephLoopColors.SephWhite else SephLoopColors.SephGradient)
                                 .graphicsLayer { scaleX = followScale; scaleY = followScale }
