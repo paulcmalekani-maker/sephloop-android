@@ -343,7 +343,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
 
     if (showNewMessage) {
         Column(
-            Modifier.fillMaxSize().background(SephLoopColors.SephDark).padding(18.dp),
+            Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -415,7 +415,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
             Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = SephLoopColors.SephWhite) }
-                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = SephLoopColors.SephDark) }
+                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = SephLoopColors.SephWhite) }
                 IconButton(onClick = { showNewMessage = true }) { Icon(Icons.Outlined.Add, "New message", tint = InboxAccent) }
             }
         }
@@ -425,8 +425,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = SephLoopColors.SephDark,
-                    unfocusedTextColor = SephLoopColors.SephDark,
+                    focusedTextColor = SephLoopColors.SephWhite,
+                    unfocusedTextColor = SephLoopColors.SephWhite,
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = SephLoopColors.DarkSurface,
@@ -898,7 +898,7 @@ private fun DirectChatScreen(
             confirmButton = { TextButton(onClick = { showGroupInfo = false; groupError = null; groupSearch = "" }) { Text("Done") } }
         )
     }
-    Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
