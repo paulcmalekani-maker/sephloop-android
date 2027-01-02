@@ -8,6 +8,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.darkColorScheme
@@ -90,14 +92,17 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
     var trendingVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var trendingLoading by remember { mutableStateOf(true) }
     var trendingError by remember { mutableStateOf<String?>(null) }
+    var trendingRetry by remember { mutableStateOf(0) }
     var selectedTrendingVideo by remember { mutableStateOf<Video?>(null) }
     val networkOnline by NetworkStatus.online.collectAsState()
 
-    LaunchedEffect(networkOnline) {
+    LaunchedEffect(networkOnline, trendingRetry) {
+        trendingLoading = true
+        trendingError = null
         try {
             trendingVideos = VideoFeedRepository().getFeed(FeedMode.TRENDING, pageSize = 8).videos
-        } catch (exception: Exception) {
-            trendingError = exception.message ?: "Trending videos are unavailable."
+        } catch (_: Exception) {
+            trendingError = "Trending videos are unavailable."
         } finally {
             trendingLoading = false
         }
@@ -220,10 +225,22 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                 Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = SephLoopColors.SephDark, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 when {
                     trendingLoading -> CircularProgressIndicator()
-                    trendingError != null -> Text(
-                        trendingError ?: "Trending videos are unavailable.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    trendingError != null -> Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        IconButton(
+                            onClick = { trendingRetry++ },
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Refresh,
+                                contentDescription = "Refresh trending videos",
+                                tint = SephLoopColors.SephWhite,
+                                modifier = Modifier.size(42.dp)
+                            )
+                        }
+                    }
                     trendingVideos.isEmpty() -> Text(
                         "Popular videos will appear here as creators publish.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
