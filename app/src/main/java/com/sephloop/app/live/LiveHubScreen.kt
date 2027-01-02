@@ -539,7 +539,7 @@ private fun LiveRoomScreen(
                 Box(Modifier.size(width = 42.dp, height = 20.dp), contentAlignment = Alignment.Center) { Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall) }
             }
             Text("◉ ${connection.stream.viewers}", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(shadow = mediaShadow))
-            if (isHost) Text("↗", color = Color.White, modifier = Modifier.padding(horizontal = 4.dp).then(Modifier), style = MaterialTheme.typography.titleLarge.copy(shadow = mediaShadow))
+            if (isHost) TextButton(onClick = onShare, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text("↗", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(shadow = mediaShadow)) }
             TextButton(onClick = { if (isHost) showEndConfirm = true else onLeave() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
                 Text("×", color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(shadow = mediaShadow))
             }
@@ -596,7 +596,6 @@ private fun LiveReplayControls(streamId: String, isHost: Boolean) {
     val scope = rememberCoroutineScope()
     var replayId by remember(streamId) { mutableStateOf<String?>(null) }
     var status by remember(streamId) { mutableStateOf("none") }
-    var message by remember(streamId) { mutableStateOf<String?>(null) }
     var playbackUrl by remember(streamId) { mutableStateOf<String?>(null) }
     var busy by remember(streamId) { mutableStateOf(false) }
 
@@ -611,86 +610,85 @@ private fun LiveReplayControls(streamId: String, isHost: Boolean) {
             if (replay != null) {
                 replayId = replay.string("id")
                 status = replay.string("status")
+            } else {
+                replayId = null
+                status = "none"
             }
-        } catch (e: Exception) {
-            message = e.message ?: "Unable to load replay."
+        } catch (_: Exception) {
+            status = "unavailable"
         } finally { busy = false }
     }
 
     LaunchedEffect(streamId) { refresh() }
 
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("LIVE replay", style = MaterialTheme.typography.titleMedium)
-            Text("Status: $status", style = MaterialTheme.typography.bodySmall)
-            if (isHost && (status == "none" || status == "failed")) {
-                Button(onClick = {
-                    scope.launch {
-                        busy = true
-                        try {
-                            val result = gateway.invoke("live-replays", buildJsonObject {
-                                put("action", "start_recording")
-                                put("stream_id", streamId)
-                            })
-                            replayId = result.string("replay_id")
-                            status = result.string("status")
-                            message = "Recording started."
-                        } catch (e: Exception) { message = e.message ?: "Could not start recording." }
-                        finally { busy = false }
-                    }
-                }, enabled = !busy) { Text("Start recording") }
-            }
-            if (isHost && status == "recording" && replayId != null) {
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        busy = true
-                        try {
-                            gateway.invoke("live-replays", buildJsonObject {
-                                put("action", "stop_recording")
-                                put("replay_id", replayId!!)
-                            })
-                            status = "processing"
-                            message = "Recording stopped. Replay is processing."
-                        } catch (e: Exception) { message = e.message ?: "Could not stop recording." }
-                        finally { busy = false }
-                    }
-                }, enabled = !busy) { Text("Stop recording") }
-            }
-            if (isHost && status == "processing" && replayId != null) {
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        busy = true
-                        try {
-                            val result = gateway.invoke("live-replays", buildJsonObject {
-                                put("action", "sync_replay")
-                                put("replay_id", replayId!!)
-                            })
-                            status = result.string("status")
-                            message = "Replay status: $status"
-                        } catch (e: Exception) { message = e.message ?: "Could not refresh replay." }
-                        finally { busy = false }
-                    }
-                }, enabled = !busy) { Text("Check replay") }
-            }
-            if (status == "ready" && replayId != null) {
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        busy = true
-                        try {
-                            val result = gateway.invoke("live-replays", buildJsonObject {
-                                put("action", "playback_url")
-                                put("replay_id", replayId!!)
-                            })
-                            playbackUrl = result["playback_url"]?.jsonPrimitive?.content
-                            message = null
-                        } catch (e: Exception) { message = e.message ?: "Unable to open replay." }
-                        finally { busy = false }
-                    }
-                }, enabled = !busy) { Text("Play replay") }
-            }
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            playbackUrl?.let { LiveReplayPlayer(it) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isHost && (status == "none" || status == "failed" || status == "unavailable")) {
+            TextButton(onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val result = gateway.invoke("live-replays", buildJsonObject {
+                            put("action", "start_recording")
+                            put("stream_id", streamId)
+                        })
+                        replayId = result.string("replay_id")
+                        status = result.string("status")
+                    } catch (_: Exception) {
+                        status = "unavailable"
+                    } finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Start LIVE replay") }
         }
+        if (isHost && status == "recording" && replayId != null) {
+            TextButton(onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        gateway.invoke("live-replays", buildJsonObject {
+                            put("action", "stop_recording")
+                            put("replay_id", replayId!!)
+                        })
+                        status = "processing"
+                    } catch (_: Exception) {
+                        status = "unavailable"
+                    } finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Stop replay recording") }
+        }
+        if (isHost && status == "processing" && replayId != null) {
+            TextButton(onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val result = gateway.invoke("live-replays", buildJsonObject {
+                            put("action", "sync_replay")
+                            put("replay_id", replayId!!)
+                        })
+                        status = result.string("status")
+                    } catch (_: Exception) {
+                        status = "unavailable"
+                    } finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Check replay") }
+        }
+        if (status == "ready" && replayId != null) {
+            TextButton(onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val result = gateway.invoke("live-replays", buildJsonObject {
+                            put("action", "playback_url")
+                            put("replay_id", replayId!!
+                        })
+                        playbackUrl = result["playback_url"]?.jsonPrimitive?.content
+                    } catch (_: Exception) {
+                        playbackUrl = null
+                    } finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Play replay") }
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        if (status == "unavailable" && !busy) Text("Replay is not available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        playbackUrl?.let { LiveReplayPlayer(it) }
     }
 }
