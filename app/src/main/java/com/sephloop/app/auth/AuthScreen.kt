@@ -166,7 +166,7 @@ fun AuthScreen(
             modifier = Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(topGap))
@@ -179,7 +179,7 @@ fun AuthScreen(
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit
             )
 
-            Spacer(Modifier.height(6.dp - gapReduction))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "SephLoop",
                 modifier = Modifier.fillMaxWidth(),
@@ -315,7 +315,7 @@ fun AuthScreen(
                             modifier = Modifier.padding(top = 12.dp))
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp - gapReduction))
                     AuthPrimaryButton(
                         text = if (isSignUp) "Create account" else "Sign in",
                         busy = busy,
@@ -378,7 +378,7 @@ fun AuthScreen(
                     )
 
                     if (!isSignUp) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(14.dp - gapReduction))
                         Box(
                             Modifier.fillMaxWidth().height(20.dp),
                             contentAlignment = Alignment.Center
@@ -414,9 +414,9 @@ fun AuthScreen(
                                 textAlign = TextAlign.Center
                             )
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(14.dp - gapReduction))
                         AuthDivider()
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(14.dp - gapReduction))
                     } else {
                         Spacer(Modifier.height(20.dp))
                     }
@@ -449,7 +449,7 @@ fun AuthScreen(
                     }
 
                     if (onCancel != null && !isSignUp) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(14.dp - gapReduction))
                         AuthGuestButton(onClick = onCancel)
                     }
                 }
