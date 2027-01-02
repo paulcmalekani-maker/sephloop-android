@@ -183,6 +183,7 @@ fun ProfileScreen(
     )
     var editOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     var showProfileStories by remember { mutableStateOf(false) }
     var showProfilePlaylists by remember { mutableStateOf(false) }
     var showAnalytics by remember { mutableStateOf(false) }
@@ -407,38 +408,118 @@ fun ProfileScreen(
                     IconButton(onClick = { optionsOpen = true }) {
                         Icon(Icons.Outlined.MoreHoriz, "Profile options", tint = ProfileText)
                     }
-                    DropdownMenu(expanded = optionsOpen, onDismissRequest = { optionsOpen = false },
-                        modifier = Modifier.background(ProfileSurface)) {
-                        DropdownMenuItem(text = { Text("Settings and privacy") }, onClick = {
-                            optionsOpen = false; onOpenSettings()
-                        }, leadingIcon = { Icon(Icons.Outlined.Settings, null) })
-                        DropdownMenuItem(text = { Text("Creator analytics") }, onClick = {
-                            optionsOpen = false; showAnalytics = true
-                        }, leadingIcon = { Icon(Icons.Outlined.Analytics, null) })
-                        DropdownMenuItem(text = { Text("Share profile") }, onClick = {
-                            optionsOpen = false
-                            val handle = profile?.username ?: return@DropdownMenuItem
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
-                            }
-                            context.startActivity(Intent.createChooser(send, "Share profile"))
-                        }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
-                        DropdownMenuItem(text = { Text("My QR code") }, onClick = {
-                            optionsOpen = false; showQr = true
-                        }, leadingIcon = { Icon(Icons.Outlined.QrCode2, null) })
-                        DropdownMenuItem(text = { Text("Stories and highlights") }, onClick = {
-                            optionsOpen = false; showProfileStories = !showProfileStories
-                        })
-                        DropdownMenuItem(text = { Text("Playlists") }, onClick = {
-                            optionsOpen = false; showProfilePlaylists = !showProfilePlaylists
-                        })
-                        DropdownMenuItem(text = { Text("Sign out") }, onClick = {
-                            optionsOpen = false; onSignOut()
-                        })
+                    DropdownMenu(
+                        expanded = optionsOpen,
+                        onDismissRequest = { optionsOpen = false },
+                        modifier = Modifier
+                            .width(276.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(ProfileSurface)
+                            .border(
+                                BorderStroke(1.dp, ProfileMuted.copy(alpha = 0.22f)),
+                                RoundedCornerShape(20.dp)
+                            )
+                            .padding(vertical = 7.dp)
+                    ) {
+                        Text(
+                            "YOUR ACCOUNT",
+                            color = ProfileMuted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                            modifier = Modifier.padding(start = 18.dp, top = 9.dp, bottom = 5.dp)
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("Settings and privacy", color = ProfileText, fontWeight = FontWeight.SemiBold)
+                                    Text("Account, security and preferences", color = ProfileMuted,
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                            },
+                            onClick = { optionsOpen = false; onOpenSettings() },
+                            leadingIcon = { Icon(Icons.Outlined.Settings, null, tint = ProfileAccent) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share profile", color = ProfileText, fontWeight = FontWeight.Medium) },
+                            onClick = {
+                                optionsOpen = false
+                                val handle = profile?.username ?: return@DropdownMenuItem
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "Find me on SephLoop: sephloop://profile/$handle")
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share profile"))
+                            },
+                            leadingIcon = { Icon(Icons.Outlined.Share, null, tint = ProfileMuted) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("My QR code", color = ProfileText, fontWeight = FontWeight.Medium) },
+                            onClick = { optionsOpen = false; showQr = true },
+                            leadingIcon = { Icon(Icons.Outlined.QrCode2, null, tint = ProfileMuted) }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                            color = ProfileMuted.copy(alpha = 0.18f)
+                        )
+                        Text(
+                            "CREATOR TOOLS",
+                            color = ProfileMuted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                            modifier = Modifier.padding(start = 18.dp, top = 5.dp, bottom = 5.dp)
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Creator analytics", color = ProfileText, fontWeight = FontWeight.Medium) },
+                            onClick = { optionsOpen = false; showAnalytics = true },
+                            leadingIcon = { Icon(Icons.Outlined.Analytics, null, tint = ProfileAccent) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Stories and highlights", color = ProfileText, fontWeight = FontWeight.Medium) },
+                            onClick = { optionsOpen = false; showProfileStories = !showProfileStories },
+                            leadingIcon = { Icon(Icons.Outlined.VideoLibrary, null, tint = ProfileMuted) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Playlists", color = ProfileText, fontWeight = FontWeight.Medium) },
+                            onClick = { optionsOpen = false; showProfilePlaylists = !showProfilePlaylists },
+                            leadingIcon = { Icon(Icons.Outlined.MusicNote, null, tint = ProfileMuted) }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                            color = ProfileMuted.copy(alpha = 0.18f)
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sign out", color = SephLoopColors.SephPink, fontWeight = FontWeight.SemiBold) },
+                            onClick = { optionsOpen = false; confirmSignOut = true },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = SephLoopColors.SephPink) }
+                        )
                     }
                 }
             }
+        }
+        if (confirmSignOut) {
+            AlertDialog(
+                onDismissRequest = { confirmSignOut = false },
+                containerColor = ProfileSurface,
+                titleContentColor = ProfileText,
+                textContentColor = ProfileMuted,
+                title = { Text("Sign out of SephLoop?") },
+                text = { Text("You can sign back in whenever you are ready.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmSignOut = false
+                        onSignOut()
+                    }) {
+                        Text("Sign out", color = SephLoopColors.SephPink, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmSignOut = false }) {
+                        Text("Cancel", color = ProfileText)
+                    }
+                }
+            )
         }
         when {
             loading -> Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
