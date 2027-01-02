@@ -406,7 +406,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
     }
 
     MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
-    Column(Modifier.fillMaxSize().background(InboxBg).padding(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
