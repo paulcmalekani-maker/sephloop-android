@@ -268,8 +268,8 @@ private fun SephLoopApp(
 
     // The navigation shell must not wait for the network or Supabase startup.
     // Session detection happens in the background while the app remains usable.
-    LaunchedEffect(isAuthenticated) {
-        runCatching { PresenceRepository().setOnline(isAuthenticated) }
+    LaunchedEffect(authenticated) {
+        runCatching { PresenceRepository().setOnline(authenticated) }
     }
 
     LaunchedEffect(passwordRecoveryRequested, authIntentVersion) {
