@@ -332,9 +332,9 @@ fun ProfileScreen(
     }
 
     MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
-    Box(Modifier.fillMaxSize().background(ProfileBackground)) {
+    Box(Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)) {
     Column(
-        modifier = Modifier.fillMaxSize().background(ProfileBackground)
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)
             .verticalScroll(rememberScrollState()).padding(bottom = 94.dp)
             .pointerInput(selectedTab) {
                 var horizontalDistance = 0f
@@ -422,9 +422,9 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Box(
-                        Modifier.size(100.dp).clip(CircleShape)
-                            .background(ProfileAccent).padding(3.dp).clip(CircleShape)
-                            .background(ProfileBackground).padding(3.dp).clip(CircleShape)
+                        Modifier.size(96.dp).clip(CircleShape)
+                            .background(SephLoopColors.SephGradient).padding(2.dp).clip(CircleShape)
+                            .background(ProfileBackground).padding(2.dp).clip(CircleShape)
                             .clickable { avatarPicker.launch("image/*") }
                     ) {
                         if (avatarUrl.startsWith("https://")) AsyncImage(
@@ -1550,7 +1550,7 @@ private fun ProfileStat(value: String, label: String, modifier: Modifier = Modif
         .padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = ProfileText, fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleLarge)
-        Text(label, color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = if (SephLoopColors.isZambezi) ProfileText else ProfileMuted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
