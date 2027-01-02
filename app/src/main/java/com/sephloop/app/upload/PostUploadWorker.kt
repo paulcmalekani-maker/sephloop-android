@@ -1,6 +1,8 @@
 package com.sephloop.app.upload
 
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
 import android.net.Uri
 import android.app.Notification
 import android.app.NotificationManager
@@ -17,6 +19,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.sephloop.app.MainActivity
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.auth.auth
@@ -54,6 +57,7 @@ class PostUploadWorker(
             if (savedVideoId != null) {
                 val status = repository.getUploadStatus(savedVideoId)
                 if (status.status == "published") {
+                    showPostStatus(savedVideoId, "Your video is ready!", "Your video has finished processing and is now available on SephLoop.")
                     prefs.edit().remove(ticketKey).apply()
                     applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
                     setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
@@ -66,7 +70,9 @@ class PostUploadWorker(
                 }
                 if (status.uploadComplete) {
                     repository.completeUpload(savedVideoId)
+                    showPostStatus(savedVideoId, "Your video is being prepared", "The upload is complete. SephLoop is preparing your video and branded download.")
                     if (waitForProcessing(repository, savedVideoId)) {
+                        showPostStatus(savedVideoId, "Your video is ready!", "Your video has finished processing and is now available on SephLoop.")
                         prefs.edit().remove(ticketKey).apply()
                         applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
                         setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
@@ -106,7 +112,9 @@ class PostUploadWorker(
                 }
             }
             repository.completeUpload(ticket.videoId)
+            showPostStatus(ticket.videoId, "Your video is being prepared", "The upload is complete. SephLoop is preparing your video and branded download.")
             if (waitForProcessing(repository, ticket.videoId)) {
+                showPostStatus(ticket.videoId, "Your video is ready!", "Your video has finished processing and is now available on SephLoop.")
                 prefs.edit().remove(ticketKey).apply()
                 applicationContext.getSystemService(Context.NOTIFICATION_SERVICE).let { (it as NotificationManager).cancel(UPLOAD_NOTIFICATION_ID) }
                 setProgress(Data.Builder().putInt(KEY_PROGRESS, 100).build())
@@ -135,6 +143,29 @@ class PostUploadWorker(
                 Result.retry()
             }
         }
+    }
+
+    private fun showPostStatus(videoId: String, title: String, message: String) {
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            videoId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(applicationContext, "sephloop_messages")
+            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .build()
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(videoId.hashCode(), notification)
     }
 
     private suspend fun waitForProcessing(repository: VideoUploadRepository, videoId: String): Boolean {
