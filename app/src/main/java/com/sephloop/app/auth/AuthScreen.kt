@@ -126,7 +126,12 @@ fun AuthScreen(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    Box(modifier = modifier.fillMaxSize().background(AuthBgMiddle)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(AuthBgMiddle)) {
+        val shortScreen = maxHeight < 720.dp
+        val topGap = if (shortScreen) 8.dp else 16.dp
+        val headerGap = if (shortScreen) 10.dp else 16.dp
+        val cardTopGap = if (shortScreen) 16.dp else 20.dp
+        val gapReduction = if (shortScreen) 2.dp else 0.dp
         // Fixed background lighting; the form scrolls independently above it.
         Box(Modifier.fillMaxSize().drawBehind {
             drawRect(SephLoopColors.BackgroundBrush)
@@ -164,7 +169,7 @@ fun AuthScreen(
                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(topGap))
 
             // Use the existing project logo resource without editing or tinting it.
             androidx.compose.foundation.Image(
@@ -174,7 +179,7 @@ fun AuthScreen(
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit
             )
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(6.dp - gapReduction))
             Text(
                 text = "SephLoop",
                 modifier = Modifier.fillMaxWidth(),
@@ -201,7 +206,7 @@ fun AuthScreen(
                 maxLines = 1,
                 softWrap = false
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(headerGap))
 
             Box(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -228,7 +233,7 @@ fun AuthScreen(
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(32.dp.toPx())
                             )
                         }
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = cardTopGap, bottom = 18.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
@@ -240,7 +245,7 @@ fun AuthScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp - gapReduction))
 
                     Text(
                         "Email address",
@@ -265,7 +270,7 @@ fun AuthScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() })
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp - gapReduction))
                     AuthInputField(
                         value = password,
                         onValueChange = { password = it; error = null; message = null },
@@ -285,7 +290,7 @@ fun AuthScreen(
                     )
 
                     if (isSignUp) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(14.dp - gapReduction))
                         AuthInputField(
                             value = confirmPassword,
                             onValueChange = { confirmPassword = it; error = null },
@@ -558,7 +563,7 @@ private fun AuthPrimaryButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(
-        Modifier.fillMaxWidth().height(64.dp)
+        Modifier.fillMaxWidth().height(54.dp)
             .clip(RoundedCornerShape(32.dp))
             .background(AuthButtonBrush)
             .clickable(
@@ -613,7 +618,7 @@ private fun AuthGuestButton(onClick: () -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
-            modifier = Modifier.widthIn(min = 250.dp, max = 310.dp)
+            modifier = Modifier.widthIn(max = 310.dp)
                 .height(46.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .background(if (pressed) Color(0xFF241040) else Color(0xFF1A0B2E).copy(alpha = 0.96f))
