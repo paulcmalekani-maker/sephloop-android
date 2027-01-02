@@ -142,7 +142,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
 
     MaterialTheme(colorScheme = SephLoopColors.colorScheme()) {
     Column(
-        modifier = Modifier.fillMaxSize().background(SephLoopColors.Black),
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
