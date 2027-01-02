@@ -10,6 +10,7 @@ import {
   deleteSupersededStorageObjectVersions,
   finalizeStorageReservation,
   getStorageConnection,
+  listStorageObjectKeysByPrefix,
   markStorageObjectsDeleted,
   markStorageObjectsPendingDelete,
   releaseStorageReservation,
@@ -533,6 +534,77 @@ Deno.serve(async (request) => {
         .eq("user_id", userData.user.id)
         .maybeSingle();
       if (selectError || !video) return json(404, { error: "video_not_found" });
+      if (video.storage_key && !video.storage_account_id) {
+        return json(503, { error: "storage_location_missing", message: "The original media storage location is missing. The post was not deleted." });
+      }
+
+      // Stop a queued or active FFmpeg job before sweeping the video's folder.
+      // Active workers acknowledge cancellation through their next heartbeat.
+      const { data: processingJob, error: jobError } = await admin
+        .from("video_processing_jobs")
+        .select("id,status,claimed_at")
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (jobError) throw jobError;
+      if (processingJob?.status === "pending") {
+        const { error: cancelError } = await admin.from("video_processing_jobs")
+          .update({
+            status: "failed",
+            claimed_at: null,
+            last_error: "Cancelled because the creator deleted this post.",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", processingJob.id)
+          .eq("status", "pending");
+        if (cancelError) throw cancelError;
+      } else if (processingJob?.status === "processing") {
+        const { error: cancelError } = await admin.from("video_processing_jobs")
+          .update({
+            status: "failed",
+            last_error: "Cancelled because the creator deleted this post.",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", processingJob.id)
+          .eq("status", "processing");
+        if (cancelError) throw cancelError;
+      }
+
+      if (processingJob?.status === "processing" ||
+          (processingJob?.status === "failed" && processingJob.claimed_at)) {
+        const deadline = Date.now() + 20_000;
+        let workerStopped = false;
+        while (Date.now() < deadline) {
+          const { data: currentJob, error: currentJobError } = await admin
+            .from("video_processing_jobs")
+            .select("status,claimed_at")
+            .eq("id", processingJob.id)
+            .maybeSingle();
+          if (currentJobError) throw currentJobError;
+          if (!currentJob || currentJob.status !== "processing" && !currentJob.claimed_at) {
+            workerStopped = true;
+            break;
+          }
+          if (currentJob.status === "failed" && currentJob.claimed_at) {
+            const claimedAt = Date.parse(currentJob.claimed_at);
+            if (Number.isFinite(claimedAt) && claimedAt < Date.now() - 20 * 60_000) {
+              const { error: staleError } = await admin.from("video_processing_jobs")
+                .update({ claimed_at: null, updated_at: new Date().toISOString() })
+                .eq("id", processingJob.id)
+                .eq("status", "failed");
+              if (staleError) throw staleError;
+              workerStopped = true;
+              break;
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        if (!workerStopped) {
+          return json(503, {
+            error: "processing_cancel_pending",
+            message: "The video worker is still finishing an upload. Nothing has been removed yet. Please try deleting again shortly.",
+          });
+        }
+      }
 
       let storageUsageCommitted = !video.storage_reservation_id;
       if (video.storage_reservation_id) {
@@ -589,6 +661,19 @@ Deno.serve(async (request) => {
           if (storage.account.reconciliation_in_progress) {
             throw new Error("Storage is being reconciled; retry deletion shortly.");
           }
+
+          // All original, playback, thumbnail, branded-download and custom-cover
+          // objects live below this per-video folder. Include unregistered files too.
+          if (accountId === video.storage_account_id && video.storage_key) {
+            const slash = video.storage_key.lastIndexOf("/");
+            const videoPrefix = slash >= 0 ? video.storage_key.slice(0, slash + 1) : "";
+            if (!videoPrefix) throw new Error("The video's storage folder could not be identified.");
+            const folderKeys = await listStorageObjectKeysByPrefix(storage, videoPrefix);
+            for (const key of folderKeys) {
+              if (!keys.includes(key)) keys.push(key);
+            }
+          }
+
           await markStorageObjectsPendingDelete(admin, accountId, keys);
           let removedBytes = 0;
           for (const key of keys) {
@@ -610,7 +695,7 @@ Deno.serve(async (request) => {
             .neq("status", "deleted");
         }
         console.error("video storage deletion pending", deleteError);
-        return json(503, { error: "storage_delete_pending", message: "The video is still recorded. Storage cleanup will need to be retried." });
+        return json(503, { error: "storage_delete_pending", message: "Some stored files could not be removed. The post was kept so deletion can be retried safely." });
       }
 
       if (video.storage_reservation_id) {
@@ -625,7 +710,7 @@ Deno.serve(async (request) => {
         console.error("video delete failed", deleteError);
         return json(500, { error: "video_delete_failed" });
       }
-      return json(200, { video_id: videoId, deleted: true });
+      return json(200, { video_id: videoId, deleted: true, storage_objects_deleted: true });
     }
 
     if (action === "download_url") {
