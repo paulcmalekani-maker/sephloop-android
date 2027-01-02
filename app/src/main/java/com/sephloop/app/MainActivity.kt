@@ -110,14 +110,13 @@ import com.sephloop.app.upload.PostMediaReviewScreen
 import com.sephloop.app.upload.PostUploadWorker
 import androidx.work.WorkManager
 import androidx.work.WorkInfo
-import androidx.work.getWorkInfosByTagFlow
-import kotlinx.coroutines.flow.collect
 import com.sephloop.app.upload.CameraStudioScreen
 import com.sephloop.app.ui.SephLoopColors
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 private enum class AppDestination(val label: String) {
     HOME("Home"), DISCOVER("Discover"), CREATE("Create"), INBOX("Inbox"), PROFILE("Profile")
@@ -593,7 +592,11 @@ private fun HomeShell(
     var uploadActive by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableStateOf(0f) }
     LaunchedEffect(systemUiView.context) {
-        WorkManager.getInstance(systemUiView.context).getWorkInfosByTagFlow(PostUploadWorker.TAG).collect { infos ->
+        val workManager = WorkManager.getInstance(systemUiView.context)
+        while (true) {
+            val infos = withContext(Dispatchers.IO) {
+                workManager.getWorkInfosByTag(PostUploadWorker.TAG).get()
+            }
             val active = infos.filter {
                 it.state == WorkInfo.State.ENQUEUED ||
                     it.state == WorkInfo.State.RUNNING ||
@@ -602,6 +605,7 @@ private fun HomeShell(
             uploadActive = active.isNotEmpty()
             uploadProgress = if (active.isEmpty()) 0f else
                 active.map { it.progress.getInt(PostUploadWorker.KEY_PROGRESS, 0) / 100f }.average().toFloat()
+            delay(750)
         }
     }
     Scaffold(
