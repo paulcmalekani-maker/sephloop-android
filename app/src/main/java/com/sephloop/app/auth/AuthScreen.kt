@@ -611,40 +611,41 @@ private fun AuthDivider() {
 private fun AuthGuestButton(onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    Row(
-        modifier = Modifier.align(Alignment.CenterHorizontally)
-            .widthIn(min = 250.dp, max = 310.dp)
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(if (pressed) Color(0xFF241040) else Color(0xFF1A0B2E).copy(alpha = 0.96f))
-            .drawBehind {
-                drawRoundRect(
-                    color = if (pressed) AuthGlow else Color(0xFF6D4A9E).copy(alpha = 0.65f),
-                    style = Stroke(width = 1.5.dp.toPx()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx())
-                )
-            }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        androidx.compose.material3.Icon(
-            Icons.Outlined.PersonOutline,
-            contentDescription = null,
-            tint = AuthSoftPink,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(9.dp))
-        Text(
-            "Continue browsing as guest",
-            style = TextStyle(
-                brush = Brush.horizontalGradient(listOf(AuthSoftPink, Color(0xFFE879F9))),
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            maxLines = 1
-        )
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.widthIn(min = 250.dp, max = 310.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(if (pressed) Color(0xFF241040) else Color(0xFF1A0B2E).copy(alpha = 0.96f))
+                .drawBehind {
+                    drawRoundRect(
+                        color = if (pressed) AuthGlow else Color(0xFF6D4A9E).copy(alpha = 0.65f),
+                        style = Stroke(width = 1.5.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx())
+                    )
+                }
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.Icon(
+                Icons.Outlined.PersonOutline,
+                contentDescription = null,
+                tint = AuthSoftPink,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                "Continue browsing as guest",
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(listOf(AuthSoftPink, Color(0xFFE879F9))),
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                maxLines = 1
+            )
+        }
     }
 }
