@@ -323,9 +323,7 @@ private fun LoadingScreen() {
             Text(
                 text = "Loop.",
                 style = TextStyle(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(SephLoopColors.SephPurple, SephLoopColors.SephPink)
-                    ),
+                    brush = SephLoopColors.SephGradient,
                     fontSize = 64.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -340,7 +338,7 @@ private fun LoadingScreen() {
                 Spacer(Modifier.width(5.dp))
                 Text("Out Of The", color = SephLoopColors.SephGrey, fontSize = 16.sp)
                 Spacer(Modifier.width(5.dp))
-                Text("Loop.", color = Color(0xFF9D2BFF), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Loop.", color = SephLoopColors.SephPurple, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(Modifier.height(42.dp))
@@ -356,11 +354,7 @@ private fun LoadingScreen() {
                         .offset(x = travel)
                         .width(42.dp)
                         .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(SephLoopColors.SephPurple, SephLoopColors.SephPink)
-                            )
-                        )
+                        .background(SephLoopColors.SephGradient)
                 )
             }
         }
