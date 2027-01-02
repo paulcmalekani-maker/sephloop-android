@@ -24,6 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
@@ -559,10 +564,10 @@ private fun LiveRoomScreen(
             Surface(color = if (SephLoopColors.isZambezi) Color(0xFFDE2010) else Color(0xFFFF2E88), shape = RoundedCornerShape(4.dp)) {
                 Box(Modifier.size(width = 42.dp, height = 20.dp), contentAlignment = Alignment.Center) { Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall) }
             }
-            Text("◉ ${connection.stream.viewers}", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(shadow = mediaShadow))
-            TextButton(onClick = onShare, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text("↗", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(shadow = mediaShadow)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Default.Visibility, contentDescription = "Viewers", tint = Color.White, modifier = Modifier.size(16.dp)); Text("${connection.stream.viewers}", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(shadow = mediaShadow)) }
+            TextButton(onClick = onShare, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Icon(Icons.Default.Share, contentDescription = "Share LIVE", tint = Color.White, modifier = Modifier.size(20.dp)) }
             TextButton(onClick = { if (isHost) showEndConfirm = true else onLeave() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                Text("×", color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(shadow = mediaShadow))
+                Icon(Icons.Default.Close, contentDescription = "Exit LIVE", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
         LiveSocialPanel(
