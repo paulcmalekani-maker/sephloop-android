@@ -235,7 +235,17 @@ Deno.serve(async (req: Request) => {
         : { data: [], error: null };
       if (profileError) throw profileError;
       const byId = new Map((profiles ?? []).map((p: Record<string, unknown>) => [String(p.id), p]));
-      return reply(200, { stories: (data ?? []).map((s: Record<string, unknown>) => ({ ...s, creator: byId.get(String(s.user_id)) ?? null })) });
+      const storyIds = (data ?? []).map((story: { id: string }) => story.id);
+      const { data: viewedRows, error: viewsError } = storyIds.length
+        ? await client.from("creator_story_views").select("story_id").eq("viewer_id", me).in("story_id", storyIds)
+        : { data: [], error: null };
+      if (viewsError) throw viewsError;
+      const viewed = new Set((viewedRows ?? []).map((row: { story_id: string }) => row.story_id));
+      return reply(200, { stories: (data ?? []).map((story: Record<string, unknown>) => ({
+        ...story,
+        is_seen: viewed.has(String(story.id)),
+        creator: byId.get(String(story.user_id)) ?? null
+      })) });
     }
 
     if (action === "list_conversations") {
