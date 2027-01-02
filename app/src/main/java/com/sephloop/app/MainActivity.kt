@@ -900,7 +900,8 @@ private fun HomeShell(
                     onCreatorSelected = { selectedCreator = it },
                     onOpenSettings = { settingsOpen = true },
                     onVideoViewerVisibilityChanged = { profileVideoViewerOpen = it },
-                    onOpenInbox = { navigateTo(AppDestination.INBOX) }
+                    onOpenInbox = { navigateTo(AppDestination.INBOX) },
+                    unreadCount = inboxUnreadCount
                 )
             } else {
                 GuestProfileScreen(
