@@ -64,7 +64,7 @@ import java.time.Instant
 private val InboxBg = SephLoopColors.Black
 private val InboxCard = SephLoopColors.DarkSurface
 private val InboxAccent = SephLoopColors.Primary
-private val InboxMuted = Color(0xFFB8A9C9)
+private val InboxMuted = SephLoopColors.SephGrey
 
 @Composable
 fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) -> Unit = {}) {
@@ -343,7 +343,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
 
     if (showNewMessage) {
         Column(
-            Modifier.fillMaxSize().background(Color.Black).padding(18.dp),
+            Modifier.fillMaxSize().background(SephLoopColors.SephDark).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -408,11 +408,11 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = InboxAccent,
-            onPrimary = Color.White,
+            onPrimary = SephLoopColors.SephWhite,
             background = InboxBg,
-            onBackground = Color(0xFFF7F4FA),
+            onBackground = SephLoopColors.SephWhite,
             surface = InboxCard,
-            onSurface = Color(0xFFF7F4FA),
+            onSurface = SephLoopColors.SephWhite,
             secondary = SephLoopColors.Secondary
         )
     ) {
@@ -424,8 +424,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         ) {
             Text("Inbox", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = Color(0xFFF7F4FA)) }
-                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = Color(0xFF161823)) }
+                IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, "Refresh inbox", tint = SephLoopColors.SephWhite) }
+                IconButton(onClick = { showSearch = !showSearch; search = "" }) { Icon(Icons.Outlined.Search, "Search conversations", tint = SephLoopColors.SephDark) }
                 IconButton(onClick = { showNewMessage = true }) { Icon(Icons.Outlined.Add, "New message", tint = InboxAccent) }
             }
         }
@@ -435,8 +435,8 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color(0xFF161823),
-                    unfocusedTextColor = Color(0xFF161823),
+                    focusedTextColor = SephLoopColors.SephDark,
+                    unfocusedTextColor = SephLoopColors.SephDark,
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = SephLoopColors.DarkSurface,
@@ -467,7 +467,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                             }
                         }
                         Text(story.creator.username, maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF161823))
+                            color = SephLoopColors.SephDark)
                     }
                 }
             }
@@ -475,7 +475,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             (listOf("Messages", "Activity") + if (moderatorAccess) listOf("Moderation") else emptyList()).forEach { item ->
                 Column(Modifier.clickable { section = item }.padding(vertical = 10.dp)) {
-                    Text(item, color = if (section == item) Color(0xFF161823) else InboxMuted,
+                    Text(item, color = if (section == item) SephLoopColors.SephDark else InboxMuted,
                         fontWeight = if (section == item) FontWeight.Bold else FontWeight.Normal)
                     if (section == item) Spacer(Modifier.padding(top = 5.dp).fillMaxWidth(0.6f).height(2.dp).background(InboxAccent))
                 }
@@ -542,7 +542,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     Card(colors = CardDefaults.cardColors(containerColor = InboxCard)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text("Direct-message report · " + report.status.uppercase(), fontWeight = FontWeight.SemiBold)
-                            Text(report.reason, color = Color(0xFF161823))
+                            Text(report.reason, color = SephLoopColors.SephDark)
                             Text("Reported account: " + report.reportedUserId, color = InboxMuted, style = MaterialTheme.typography.labelSmall)
                             Text(report.createdAt.replace("T", " ").take(16), color = InboxMuted, style = MaterialTheme.typography.labelSmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -608,7 +608,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onOpenLive(item.streamId) },
-                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFF2A1740) else InboxCard),
+                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) SephLoopColors.SephDarkSoft else InboxCard),
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -642,7 +642,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) Color(0xFF21182A) else InboxCard),
+                        colors = CardDefaults.cardColors(containerColor = if (item.readAt == null) SephLoopColors.SephDarkSoft else InboxCard),
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -908,7 +908,7 @@ private fun DirectChatScreen(
             confirmButton = { TextButton(onClick = { showGroupInfo = false; groupError = null; groupSearch = "" }) { Text("Done") } }
         )
     }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(SephLoopColors.SephDark)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -943,9 +943,9 @@ private fun DirectChatScreen(
                 }
             }
         }
-        HorizontalDivider(color = Color(0xFF252A26))
+        HorizontalDivider(color = SephLoopColors.SephGrey.copy(alpha = 0.3f))
         if (pendingRequest) {
-            Surface(color = Color(0xFF21182A), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = SephLoopColors.SephDarkSoft, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Message request", fontWeight = FontWeight.Bold)
                     Text("Accept this request to continue chatting. If you don't know this person, you can delete or report it.",
@@ -973,7 +973,7 @@ private fun DirectChatScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Box {
                     Surface(
-                        color = if (mine) Color(0xFF49305B) else Color(0xFF202521),
+                        color = if (mine) SephLoopColors.SephPurple else SephLoopColors.SephDarkSoft,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = { if (mine) messageMenuId = message.id })
                     ) {
@@ -990,7 +990,7 @@ private fun DirectChatScreen(
                                     )
                                 }
                             }
-                            if (message.body.isNotBlank()) Text(message.body, color = Color.White)
+                            if (message.body.isNotBlank()) Text(message.body, color = SephLoopColors.SephWhite)
                             Text(message.createdAt.replace("T", " ").take(16),
                                 color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
@@ -1060,7 +1060,7 @@ private fun ConversationRow(
             Text(
                 conversation.latestBody?.let { if (conversation.latestSenderId == currentUserId) "You: $it" else it }
                     ?: "Start a conversation",
-                color = if (conversation.unreadCount > 0) Color(0xFF161823) else InboxMuted,
+                color = if (conversation.unreadCount > 0) SephLoopColors.SephDark else InboxMuted,
                 maxLines = 1, style = MaterialTheme.typography.bodySmall
             )
         }
@@ -1070,7 +1070,7 @@ private fun ConversationRow(
             if (conversation.unreadCount > 0) {
                 Surface(shape = CircleShape, color = InboxAccent) {
                     Text(conversation.unreadCount.toString(), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -1099,9 +1099,9 @@ private fun Avatar(url: String?, label: String, size: Int) {
         AsyncImage(model = url, contentDescription = label,
             modifier = Modifier.size(size.dp).clip(CircleShape), contentScale = ContentScale.Crop)
     } else {
-        Surface(modifier = Modifier.size(size.dp), shape = CircleShape, color = Color(0xFF30223C)) {
+        Surface(modifier = Modifier.size(size.dp), shape = CircleShape, color = SephLoopColors.SephDarkSoft) {
             Box(contentAlignment = Alignment.Center) {
-                Text(label.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                Text(label.take(1).uppercase(), color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
             }
         }
     }
