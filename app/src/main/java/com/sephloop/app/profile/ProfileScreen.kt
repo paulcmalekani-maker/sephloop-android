@@ -4,6 +4,9 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.storage.storage
 
 import android.content.Intent
+import android.app.DownloadManager
+import android.os.Environment
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.BitmapDrawable
@@ -27,6 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -75,6 +81,8 @@ import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
 import com.sephloop.app.data.VideoFeedRepository
+import com.sephloop.app.data.VideoInteractionRepository
+import com.sephloop.app.feed.CommentSectionSheet
 import com.sephloop.app.data.VideoPlaybackRepository
 import com.sephloop.app.upload.VideoUploadRepository
 import io.github.jan.supabase.postgrest.from
@@ -777,7 +785,7 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
     )
 
     selectedGalleryVideo?.let { video ->
-        ProfileGalleryVideoViewer(video = video, onDismiss = { selectedGalleryVideo = null })
+        ProfileGalleryVideoViewer(video = video, currentUserId = userId, currentProfile = profile, onDismiss = { selectedGalleryVideo = null })
     }
 
     managePlaylist?.let { playlist ->
@@ -1071,19 +1079,42 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
+private fun ProfileGalleryVideoViewer(
+    video: Video,
+    currentUserId: String?,
+    currentProfile: Profile?,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val interactions = remember { VideoInteractionRepository() }
     var playbackUrl by remember(video.id) { mutableStateOf(video.playbackUrl) }
     var loadError by remember(video.id) { mutableStateOf<String?>(null) }
     var loading by remember(video.id) { mutableStateOf(video.mediaType == "video" && video.playbackUrl.isNullOrBlank()) }
+    var liked by remember(video.id) { mutableStateOf(false) }
+    var bookmarked by remember(video.id) { mutableStateOf(false) }
+    var likeCount by remember(video.id) { mutableStateOf(video.likeCount.toLong()) }
+    var commentCount by remember(video.id) { mutableStateOf(video.commentCount.toLong()) }
+    var showComments by remember(video.id) { mutableStateOf(false) }
+    var playing by remember(video.id) { mutableStateOf(true) }
+    var actionBusy by remember(video.id) { mutableStateOf(false) }
+    var downloadBusy by remember(video.id) { mutableStateOf(false) }
+    var notice by remember(video.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(video.id, currentUserId) {
+        val id = currentUserId ?: return@LaunchedEffect
+        liked = runCatching { interactions.isLiked(video.id, id) }.getOrDefault(false)
+        bookmarked = runCatching { interactions.isBookmarked(video.id, id) }.getOrDefault(false)
+    }
 
     LaunchedEffect(video.id) {
         if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
             try {
                 playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
             } catch (e: Exception) {
-                loadError = e.message ?: "Unable to load this video."
+                loadError = "This video is unavailable. Check your connection and try again."
             } finally {
                 loading = false
             }
@@ -1103,6 +1134,10 @@ private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
     DisposableEffect(player) {
         onDispose { player?.release() }
     }
+    LaunchedEffect(player, playing) {
+        player?.playWhenReady = playing
+        if (playing) player?.play() else player?.pause()
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1116,16 +1151,16 @@ private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
                 video.mediaType == "image" -> AsyncImage(
                     video.thumbnailUrl ?: video.playbackUrl,
                     contentDescription = video.caption ?: "Post image",
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 50.dp),
-                    contentScale = ContentScale.Fit
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
                 )
                 loading -> CircularProgressIndicator(color = ProfileAccent)
                 player != null -> AndroidView(
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
                             this.player = player
-                            useController = true
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            useController = false
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             layoutParams = FrameLayout.LayoutParams(
                                 FrameLayout.LayoutParams.MATCH_PARENT,
                                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -1133,26 +1168,150 @@ private fun ProfileGalleryVideoViewer(video: Video, onDismiss: () -> Unit) {
                         }
                     },
                     update = { it.player = player },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
+                    modifier = Modifier.fillMaxSize()
                 )
                 else -> Text(loadError ?: "This video is unavailable.", color = SephLoopColors.SephWhite)
             }
+
+            Box(
+                Modifier.fillMaxSize().clickable {
+                    if (video.mediaType == "video") playing = !playing
+                }
+            )
+
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                    .background(SephLoopColors.SephDark.copy(alpha = 0.55f), CircleShape)
+                modifier = Modifier.align(Alignment.TopStart).padding(
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                    start = 12.dp
+                ).background(SephLoopColors.SephDark.copy(alpha = 0.58f), CircleShape)
             ) {
                 Icon(Icons.Outlined.ArrowBack, contentDescription = "Close video", tint = SephLoopColors.SephWhite)
             }
-            video.caption?.takeIf { it.isNotBlank() }?.let { caption ->
-                Text(
-                    caption,
-                    color = SephLoopColors.SephWhite,
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(SephLoopColors.SephDark.copy(alpha = 0.55f)).padding(16.dp)
-                )
+
+            Column(
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 44.dp, bottom = 34.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(15.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(enabled = !actionBusy, onClick = {
+                        val id = currentUserId ?: return@IconButton
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                liked = interactions.toggleLike(video.id, id)
+                                likeCount = (likeCount + if (liked) 1 else -1).coerceAtLeast(0)
+                            } finally { actionBusy = false }
+                        }
+                    }) {
+                        Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Like", tint = if (liked) SephLoopColors.Primary else SephLoopColors.SephWhite,
+                            modifier = Modifier.size(34.dp))
+                    }
+                    Text(likeCount.toString(), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = { showComments = true }) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comments",
+                            tint = SephLoopColors.SephWhite, modifier = Modifier.size(32.dp))
+                    }
+                    Text(commentCount.toString(), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+                }
+                IconButton(enabled = !actionBusy, onClick = {
+                    val id = currentUserId ?: return@IconButton
+                    actionBusy = true
+                    scope.launch {
+                        try { bookmarked = interactions.toggleBookmark(video.id, id) }
+                        finally { actionBusy = false }
+                    }
+                }) {
+                    Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (bookmarked) "Remove saved video" else "Save video",
+                        tint = if (bookmarked) SephLoopColors.Primary else SephLoopColors.SephWhite,
+                        modifier = Modifier.size(30.dp))
+                }
+                IconButton(enabled = !downloadBusy, onClick = {
+                    if (downloadBusy) return@IconButton
+                    downloadBusy = true
+                    notice = "Preparing download…"
+                    scope.launch {
+                        try {
+                            val url = withContext(Dispatchers.IO) {
+                                VideoDownloadRepository().getDownloadUrl(video.id)
+                            } ?: throw IllegalStateException("The original media is not ready yet. Try again shortly.")
+                            val isImage = video.mediaType == "image"
+                            val mime = video.mimeType ?: if (isImage) "image/jpeg" else "video/mp4"
+                            val ext = when (mime) {
+                                "image/png" -> "png"; "image/webp" -> "webp"; "image/jpeg" -> "jpg"
+                                "video/webm" -> "webm"; "video/quicktime" -> "mov"; else -> "mp4"
+                            }
+                            val request = DownloadManager.Request(Uri.parse(url))
+                                .setTitle("SephLoop media")
+                                .setDescription("Saving to your gallery")
+                                .setMimeType(mime)
+                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                .setDestinationInExternalPublicDir(
+                                    if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES,
+                                    "SephLoop/SephLoop-${video.id}.$ext"
+                                )
+                            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            manager.enqueue(request)
+                            notice = "Download started. Check your notifications."
+                        } catch (e: Exception) {
+                            notice = e.message ?: "Unable to download this post."
+                        } finally { downloadBusy = false }
+                    }
+                }) {
+                    if (downloadBusy) CircularProgressIndicator(Modifier.size(22.dp), color = SephLoopColors.SephWhite, strokeWidth = 2.dp)
+                    else Icon(Icons.Outlined.Download, contentDescription = "Download", tint = SephLoopColors.SephWhite, modifier = Modifier.size(32.dp))
+                }
+                IconButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Watch this on SephLoop: ${video.caption.orEmpty()}")
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(send, "Share video")) }
+                }) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share video", tint = SephLoopColors.SephWhite, modifier = Modifier.size(30.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)
+                    .padding(start = 16.dp, end = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text("@${video.creator?.username ?: currentProfile?.username.orEmpty()}",
+                    color = SephLoopColors.SephWhite, fontWeight = FontWeight.Bold)
+                video.caption?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = SephLoopColors.SephWhite, maxLines = 3)
+                }
+                if (video.mediaType == "video") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Outlined.MusicNote, null, tint = SephLoopColors.SephWhite, modifier = Modifier.size(14.dp))
+                        Text("Original sound · SephLoop", color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                notice?.let { Text(it, color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall) }
+            }
+            if (video.mediaType == "video" && !playing) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Play video",
+                    tint = SephLoopColors.SephWhite, modifier = Modifier.align(Alignment.Center).size(58.dp))
             }
         }
+    }
+
+    if (showComments) {
+        CommentSectionSheet(
+            video = video,
+            commentCount = commentCount,
+            currentUserId = currentUserId,
+            currentProfile = currentProfile,
+            onDismiss = { showComments = false },
+            onRequireSignIn = { notice = "Sign in to comment." },
+            onCountChanged = { delta -> commentCount = (commentCount + delta).coerceAtLeast(0) }
+        )
     }
 }
 
