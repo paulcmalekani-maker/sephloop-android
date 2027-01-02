@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridOn
@@ -386,12 +387,25 @@ fun ProfileScreen(onSignOut: () -> Unit, onCreatorSelected: (Profile) -> Unit, o
                             )
                         }
                     }
-                    Text(
-                        displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
-                        color = ProfileText,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
+                            color = ProfileText,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        if (profile?.isVerified == true) {
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = "Verified creator",
+                                tint = ProfileText,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                     Text(profile?.username?.let { "@$it" } ?: "", color = ProfileMuted)
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp),
