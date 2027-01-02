@@ -1,6 +1,7 @@
 package com.sephloop.app.live
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -514,10 +515,19 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                                 }.onFailure { notice = "Could not submit report." }
                             }
                         }) { Text("Report LIVE") }
-                        TextButton(onClick = { scope.launch { sendReaction("👏") } }) { Text("👏  Clap") }
-                        TextButton(onClick = { scope.launch { sendReaction("😂") } }) { Text("😂  Laugh") }
-                        TextButton(onClick = { scope.launch { sendReaction("🔥") } }) { Text("🔥  Fire") }
-                        TextButton(onClick = { scope.launch { sendReaction("💜") } }) { Text("💜  Purple heart") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("👏", "😂", "🔥", "💜").forEach { emoji ->
+                                Surface(
+                                    modifier = Modifier.size(44.dp).clickable { scope.launch { sendReaction(emoji) } },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text(emoji, fontSize = 20.sp)
+                                    }
+                                }
+                            }
+                        }
                         if (canRequestGuest) TextButton(onClick = {
                             scope.launch {
                                 runCatching {
