@@ -1433,7 +1433,7 @@ private fun VideoFeedItem(
                                 showShareSheet = false
                             }
                         }) {
-                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.SephPurple else SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Outlined.Repeat, "Repost", tint = if (reposted) SephLoopColors.SephPurple else SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
                         }
                         Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
@@ -1456,7 +1456,7 @@ private fun VideoFeedItem(
                             }
                         }) {
                             if (downloadBusy) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = SephLoopColors.SephPurple, strokeWidth = 2.dp)
-                            else Icon(Icons.Outlined.Download, "Download", tint = SephLoopColors.SephDark, modifier = Modifier.size(28.dp))
+                            else Icon(Icons.Outlined.Download, "Download", tint = SephLoopColors.SephWhite, modifier = Modifier.size(28.dp))
                         }
                         Text("Download", color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall)
                     }
