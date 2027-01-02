@@ -62,7 +62,7 @@ private data class LiveChatComment(val id: String, val userId: String, val body:
 private data class LiveGuestRequest(val id: String, val guestId: String, val status: String, val isMuted: Boolean)
 
 @Composable
-fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean) {
+fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, canRequestGuest: Boolean, onToggleMic: () -> Unit = {}, onToggleCamera: () -> Unit = {}) {
     val canModerate = isHost || isModerator
     val gateway = remember { EdgeFunctionGateway() }
     val scope = rememberCoroutineScope()
@@ -291,6 +291,14 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
                     Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape))
                     Text(if (showManage) "Manage LIVE" else "LIVE options", style = MaterialTheme.typography.titleLarge)
                     if (showManage) {
+                        if (isHost) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = onToggleMic) { Text("Microphone") }
+                                TextButton(onClick = onToggleCamera) { Text("Camera") }
+                            }
+                            Text("LIVE replay", style = MaterialTheme.typography.titleSmall)
+                            LiveReplayControls(streamId = streamId, isHost = true)
+                        }
                         Text("Comment delay", style = MaterialTheme.typography.titleSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0, 2, 5, 10).forEach { seconds ->
