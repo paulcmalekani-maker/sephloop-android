@@ -100,7 +100,7 @@ fun LiveSocialPanel(streamId: String, isHost: Boolean, isModerator: Boolean, can
     var notice by remember(streamId) { mutableStateOf<String?>(null) }
     var showManage by remember(streamId) { mutableStateOf(false) }
     var showMore by remember(streamId) { mutableStateOf(false) }
-    var delaySeconds by remember(streamId) { mutableStateOf(0) }
+    var delaySeconds by remember(streamId) { mutableStateOf(2) }
     var moderatorUserId by remember(streamId) { mutableStateOf("") }
     var busy by remember(streamId) { mutableStateOf(false) }
     var heartSequence by remember(streamId) { mutableStateOf(0) }
