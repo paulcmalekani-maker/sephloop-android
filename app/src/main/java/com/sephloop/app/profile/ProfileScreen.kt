@@ -138,7 +138,8 @@ fun ProfileScreen(
     onCreatorSelected: (Profile) -> Unit,
     onOpenSettings: () -> Unit,
     onVideoViewerVisibilityChanged: (Boolean) -> Unit = {},
-    onOpenInbox: () -> Unit = {}
+    onOpenInbox: () -> Unit = {},
+    unreadCount: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -373,8 +374,16 @@ fun ProfileScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenInbox) {
-                    Icon(Icons.Outlined.NotificationsNone, "Notifications", tint = ProfileText)
+                Box {
+                    IconButton(onClick = onOpenInbox) {
+                        Icon(Icons.Outlined.NotificationsNone, "Notifications", tint = ProfileText)
+                    }
+                    if (unreadCount > 0) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp)
+                                .size(7.dp).clip(CircleShape).background(Color(0xFFDE2010))
+                        )
+                    }
                 }
                 Box {
                     IconButton(onClick = { optionsOpen = true }) {
