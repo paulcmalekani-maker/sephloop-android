@@ -12,7 +12,6 @@ import android.content.Intent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
-import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,7 +65,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -97,7 +94,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import com.sephloop.app.data.FeedMode
 import com.sephloop.app.data.FollowRepository
 import com.sephloop.app.data.FollowStatus
 import com.sephloop.app.data.FollowRequest
@@ -107,8 +103,6 @@ import com.sephloop.app.data.Profile
 import com.sephloop.app.data.ProfileRepository
 import com.sephloop.app.data.SupabaseClientProvider
 import com.sephloop.app.data.Video
-import com.sephloop.app.data.VideoFeedRepository
-import com.sephloop.app.data.VideoDownloadRepository
 import com.sephloop.app.data.VideoGallerySaver
 import com.sephloop.app.data.VideoInteractionRepository
 import com.sephloop.app.data.VideoMediaCache
@@ -122,9 +116,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
 import java.util.UUID
-import kotlin.time.Duration.Companion.seconds
 
 private val ProfileBackground get() = SephLoopColors.Black
 private val ProfileSurface get() = SephLoopColors.DarkSurface
