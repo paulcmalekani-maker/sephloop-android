@@ -987,7 +987,7 @@ private fun DirectChatScreen(
                             }
                             if (message.body.isNotBlank()) Text(message.body, color = SephLoopColors.SephWhite)
                             Text(message.createdAt.replace("T", " ").take(16),
-                                color = SephLoopColors.OnMediaMuted, style = MaterialTheme.typography.labelSmall,
+                                color = SephLoopColors.SephGrey, style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
                         }
                     }
