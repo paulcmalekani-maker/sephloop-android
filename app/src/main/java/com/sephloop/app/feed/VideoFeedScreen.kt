@@ -1343,7 +1343,7 @@ private fun VideoFeedItem(
                         .clip(CircleShape)
                         .background(SephLoopColors.SephDark)
                         .graphicsLayer { rotationZ = if (discPlaying) discRotation else 0f }
-                        .clickable { onUseSound(video.soundId ?: "") },
+                        .clickable(enabled = !video.soundId.isNullOrBlank()) { onUseSound(video.soundId.orEmpty()) },
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -1491,26 +1491,26 @@ private fun String.toCommentAge(): String {
 
 @Composable
 private fun FeedCommentIcon() {
-    Canvas(Modifier.size(width = 35.dp, height = 34.dp)) {
+    Canvas(Modifier.size(width = 34.dp, height = 34.dp)) {
         val bubble = Path().apply {
-            moveTo(size.width * 0.08f, size.height * 0.08f)
-            quadraticTo(size.width * 0.08f, 0f, size.width * 0.24f, 0f)
-            lineTo(size.width * 0.84f, 0f)
-            quadraticTo(size.width, 0f, size.width, size.height * 0.18f)
-            lineTo(size.width, size.height * 0.68f)
-            quadraticTo(size.width, size.height * 0.84f, size.width * 0.82f, size.height * 0.84f)
-            lineTo(size.width * 0.34f, size.height * 0.84f)
-            lineTo(size.width * 0.08f, size.height)
-            lineTo(size.width * 0.12f, size.height * 0.78f)
-            quadraticTo(0f, size.height * 0.72f, 0f, size.height * 0.58f)
-            lineTo(0f, size.height * 0.18f)
-            quadraticTo(0f, size.height * 0.08f, size.width * 0.08f, size.height * 0.08f)
+            moveTo(size.width * 0.50f, size.height * 0.04f)
+            cubicTo(size.width * 0.20f, size.height * 0.04f, size.width * 0.04f, size.height * 0.20f, size.width * 0.04f, size.height * 0.46f)
+            cubicTo(size.width * 0.04f, size.height * 0.72f, size.width * 0.22f, size.height * 0.88f, size.width * 0.48f, size.height * 0.88f)
+            lineTo(size.width * 0.68f, size.height * 0.88f)
+            lineTo(size.width * 0.86f, size.height * 0.98f)
+            lineTo(size.width * 0.84f, size.height * 0.82f)
+            cubicTo(size.width * 0.94f, size.height * 0.72f, size.width * 0.96f, size.height * 0.58f, size.width * 0.96f, size.height * 0.46f)
+            cubicTo(size.width * 0.96f, size.height * 0.20f, size.width * 0.78f, size.height * 0.04f, size.width * 0.50f, size.height * 0.04f)
             close()
         }
         drawPath(bubble, SephLoopColors.SephWhite)
-        val dotY = size.height * 0.42f
+        val dotY = size.height * 0.47f
         listOf(0.34f, 0.52f, 0.70f).forEach { x ->
-            drawCircle(SephLoopColors.SephDark, radius = size.minDimension * 0.055f, center = androidx.compose.ui.geometry.Offset(size.width * x, dotY))
+            drawCircle(
+                SephLoopColors.SephDark,
+                radius = size.minDimension * 0.055f,
+                center = androidx.compose.ui.geometry.Offset(size.width * x, dotY)
+            )
         }
     }
 }
