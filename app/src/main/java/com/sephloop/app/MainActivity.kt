@@ -716,6 +716,7 @@ private fun HomeShell(
             onBack = { selectedCreator = null },
             onRequireSignIn = requestSignIn,
             onMessage = { pendingMessageProfile = creator; selectedCreator = null; navigateTo(AppDestination.INBOX) },
+            onCreatorSelected = { selectedCreator = it },
             onOpenHashtag = { tag -> selectedHashtag = tag },
             onUseSound = { soundId ->
                 if (!isAuthenticated) requestSignIn()
