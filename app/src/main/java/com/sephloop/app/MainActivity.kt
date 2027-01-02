@@ -139,6 +139,7 @@ private enum class AppDestination(val label: String) {
 
 class MainActivity : ComponentActivity() {
     private var presenceHeartbeat: Job? = null
+    private var presenceOfflineJob: Job? = null
     private var passwordRecoveryRequested by mutableStateOf(false)
     private var authIntentVersion by mutableStateOf(0)
     private var pendingProfileUsername by mutableStateOf<String?>(null)
@@ -195,6 +196,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        presenceOfflineJob?.cancel()
+        presenceOfflineJob = null
         presenceHeartbeat?.cancel()
         presenceHeartbeat = lifecycleScope.launch(Dispatchers.IO) {
             val presence = PresenceRepository()
@@ -208,7 +211,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         presenceHeartbeat?.cancel()
         presenceHeartbeat = null
-        lifecycleScope.launch(Dispatchers.IO) {
+        presenceOfflineJob?.cancel()
+        presenceOfflineJob = lifecycleScope.launch(Dispatchers.IO) {
             runCatching { PresenceRepository().setOnline(false) }
         }
         super.onStop()
@@ -263,6 +267,10 @@ private fun SephLoopApp(
 
     // The navigation shell must not wait for the network or Supabase startup.
     // Session detection happens in the background while the app remains usable.
+    LaunchedEffect(isAuthenticated) {
+        runCatching { PresenceRepository().setOnline(isAuthenticated) }
+    }
+
     LaunchedEffect(passwordRecoveryRequested, authIntentVersion) {
         if (passwordRecoveryRequested) return@LaunchedEffect
         runCatching {
