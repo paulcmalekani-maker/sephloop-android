@@ -27,7 +27,7 @@ import com.sephloop.app.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 
-private val Bg get() = SephLoopColors.SephDark
+private val Bg get() = SephLoopColors.Black
 private val Panel get() = SephLoopColors.DarkSurface
 private val Ink get() = SephLoopColors.SephWhite
 private val Muted get() = SephLoopColors.SephGrey
