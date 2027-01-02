@@ -393,6 +393,7 @@ private fun LiveRoomScreen(
     val scope = rememberCoroutineScope()
     val room = remember(connection.token) { LiveKit.create(context.applicationContext) }
     var connected by remember(connection.token) { mutableStateOf(false) }
+    var retryAttempt by remember(connection.token) { mutableStateOf(0) }
     var status by remember(connection.token) { mutableStateOf("Connecting to LIVE…") }
     var videoTrack by remember(connection.token) { mutableStateOf<VideoTrack?>(null) }
     var renderer by remember(connection.token) { mutableStateOf<SurfaceViewRenderer?>(null) }
@@ -448,7 +449,7 @@ private fun LiveRoomScreen(
         }
     }
 
-    LaunchedEffect(connection.token) {
+    LaunchedEffect(connection.token, retryAttempt) {
         try {
             room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false))
             connected = true
@@ -522,7 +523,7 @@ private fun LiveRoomScreen(
             Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Could not connect to LIVE.", color = Color.White, style = MaterialTheme.typography.titleMedium)
                 Text("Check your internet and try again.", color = Color.LightGray)
-                Button(onClick = { status = "Connecting to LIVE..."; scope.launch { runCatching { room.connect(connection.serverUrl, connection.token, ConnectOptions(audio = false, video = false)); connected = true; status = "Connected" }.onFailure { status = "Could not connect to LIVE." } } }, shape = RoundedCornerShape(22.dp)) { Text("Try again") }
+                Button(onClick = { connected = false; status = "Connecting to LIVE..."; retryAttempt += 1 }, shape = RoundedCornerShape(22.dp)) { Text("Try again") }
             }
         } else if (videoTrack == null && connected) {
             Text("Waiting for video...", color = Color.White, modifier = Modifier.align(Alignment.Center))
