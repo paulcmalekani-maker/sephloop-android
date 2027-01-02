@@ -148,6 +148,7 @@ class PostUploadWorker(
     private fun showPostStatus(videoId: String, title: String, message: String) {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data = Uri.parse("sephloop://video/$videoId")
         }
         val pendingIntent = PendingIntent.getActivity(
             applicationContext,
