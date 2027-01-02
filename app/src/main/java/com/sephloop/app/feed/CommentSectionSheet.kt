@@ -155,7 +155,7 @@ fun CommentSectionSheet(
         .filter { it.parentId != null }
         .groupBy { it.parentId }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -171,6 +171,7 @@ fun CommentSectionSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
+                .fillMaxHeight(0.9f)
                 .heightIn(min = 430.dp, max = 720.dp)
                 .padding(horizontal = 16.dp)
         ) {
