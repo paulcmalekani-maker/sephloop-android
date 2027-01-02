@@ -401,7 +401,7 @@ fun VideoFeedScreen(
                             onClick = onOpenDiscover,
                             modifier = Modifier.size(42.dp)
                         ) {
-                            Icon(Icons.Outlined.Search, contentDescription = "Search videos", tint = SephLoopColors.SephWhite, modifier = Modifier.size(25.dp))
+                            Icon(Icons.Outlined.Search, contentDescription = "Search videos", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp).graphicsLayer { shadowElevation = 4.dp.toPx(); ambientShadowColor = SephLoopColors.SephDark; spotShadowColor = SephLoopColors.SephDark })
                         }
                     }
                     if (loadingMore) {
@@ -1086,7 +1086,7 @@ private fun VideoFeedItem(
                 ) {
                     FeedCommentIcon()
                 }
-                Text(formatFeedCount(commentCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
+                Text(formatFeedCount(commentCount), color = SephLoopColors.SephWhite, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, shadow = Shadow(SephLoopColors.SephDark.copy(alpha = 0.9f), Offset(0f, 2f), 4f)), fontWeight = FontWeight.Bold)
             }
             IconButton(
                 enabled = !actionBusy,
