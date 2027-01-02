@@ -449,7 +449,7 @@ fun CreatorProfileScreen(
                     }
                 } else {
                     androidx.compose.material3.Button(
-                        onClick = shareProfile,
+                        onClick = { shareProfile() },
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = tabAccent),
@@ -554,7 +554,7 @@ fun CreatorProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     contentPadding = PaddingValues(bottom = 94.dp)
                 ) {
-                    items(pageVideos, key = { it.id }) { video ->
+                    gridItems(pageVideos, key = { it.id }) { video ->
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(0.75f)
                                 .clip(RoundedCornerShape(2.dp))
