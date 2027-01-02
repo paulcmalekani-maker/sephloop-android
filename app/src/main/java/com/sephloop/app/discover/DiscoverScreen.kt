@@ -513,7 +513,7 @@ fun CreatorProfileScreen(
                     OfflineCache.saveProfileVideos(profile.id, it)
                 }
                 runCatching { CreatorProfileRepository().loadReposted(profile.id) }
-                    .onSuccess { creatorReposts = it }
+                    .onSuccess { creatorReposts = it.filter { video -> video.visibility == "public" } }
                 runCatching { CreatorProfileRepository().loadPeople(profile.id, true) }
                     .onSuccess { creatorFollowers = it }
                 runCatching { CreatorProfileRepository().loadPeople(profile.id, false) }
@@ -773,6 +773,9 @@ fun CreatorProfileScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(48.dp)
         ) {
             val tabWidth = maxWidth / publicTabs.size
+            val selectedTabColor = if (SephLoopColors.isZambezi) {
+                if (pagerState.currentPage == 0) Color(0xFFEF7D00) else Color(0xFF198A00)
+            } else tabAccent
             Row(Modifier.fillMaxSize(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 publicTabs.forEachIndexed { index, label ->
                     val selected = pagerState.currentPage == index
@@ -785,7 +788,7 @@ fun CreatorProfileScreen(
                         Icon(
                             imageVector = if (index == 0) Icons.Outlined.GridOn else Icons.Outlined.Repeat,
                             contentDescription = label,
-                            tint = if (selected) tabAccent else muted,
+                            tint = if (selected) selectedTabColor else muted,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -797,7 +800,7 @@ fun CreatorProfileScreen(
                 Modifier.align(androidx.compose.ui.Alignment.BottomStart)
                     .offset(x = tabWidth * pagePosition + (tabWidth - 44.dp) / 2)
                     .width(44.dp).height(2.dp)
-                    .background(gradient, RoundedCornerShape(2.dp))
+                    .background(if (SephLoopColors.isZambezi) Brush.horizontalGradient(listOf(selectedTabColor, selectedTabColor)) else gradient, RoundedCornerShape(2.dp))
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
