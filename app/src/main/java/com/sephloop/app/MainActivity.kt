@@ -694,93 +694,101 @@ private fun HomeShell(
 
     Scaffold(
         bottomBar = {
-            Surface(
-                modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
-                color = SephLoopColors.SephDark,
-                shadowElevation = 0.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .height(82.dp),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Row(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, bottom = 14.dp)
+                        .height(68.dp)
+                        .shadow(18.dp, RoundedCornerShape(34.dp), clip = false),
+                    shape = RoundedCornerShape(34.dp),
+                    color = Color(0xD1121218),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        SephLoopColors.SephGrey.copy(alpha = 0.24f)
+                    )
                 ) {
-                    AppDestination.entries.forEach { item ->
-                        val selected = destination == item
-                        val tint = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey
-                        val icon = when (item) {
-                            AppDestination.HOME -> Icons.Filled.Home
-                            AppDestination.DISCOVER -> Icons.Filled.Explore
-                            AppDestination.CREATE -> Icons.Filled.Add
-                            AppDestination.INBOX -> Icons.Filled.Inbox
-                            AppDestination.PROFILE -> Icons.Filled.Person
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize()
-                                .clickable {
-                                    if (item == AppDestination.CREATE && !isAuthenticated) {
-                                        navigateTo(AppDestination.CREATE)
-                                        requestSignUp()
-                                    } else if (item == AppDestination.INBOX && !isAuthenticated) {
-                                        navigateTo(AppDestination.INBOX)
-                                        requestSignIn()
-                                    } else if (item == AppDestination.HOME && destination == AppDestination.HOME) {
-                                        homeRefreshVersion++
-                                    } else {
-                                        navigateTo(item)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppDestination.entries.forEach { item ->
+                            val selected = destination == item
+                            val icon = when (item) {
+                                AppDestination.HOME -> Icons.Filled.Home
+                                AppDestination.DISCOVER -> Icons.Filled.Explore
+                                AppDestination.CREATE -> Icons.Filled.Add
+                                AppDestination.INBOX -> Icons.Filled.Inbox
+                                AppDestination.PROFILE -> Icons.Filled.Person
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clickable {
+                                        if (item == AppDestination.CREATE && !isAuthenticated) {
+                                            navigateTo(AppDestination.CREATE)
+                                            requestSignUp()
+                                        } else if (item == AppDestination.INBOX && !isAuthenticated) {
+                                            navigateTo(AppDestination.INBOX)
+                                            requestSignIn()
+                                        } else if (item == AppDestination.HOME && destination == AppDestination.HOME) {
+                                            homeRefreshVersion++
+                                        } else {
+                                            navigateTo(item)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 if (item == AppDestination.CREATE) {
                                     Box(
-                                        modifier = Modifier.size(width = 52.dp, height = 36.dp),
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .shadow(8.dp, CircleShape, clip = false)
+                                            .clip(CircleShape)
+                                            .background(SephLoopColors.SephGradient),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            Modifier.size(width = 48.dp, height = 30.dp)
-                                                .offset(x = 4.dp)
-                                                .background(SephLoopColors.SephPink, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = "Create",
+                                            tint = SephLoopColors.SephWhite,
+                                            modifier = Modifier.size(26.dp)
                                         )
-                                        Box(
-                                            Modifier.size(width = 48.dp, height = 30.dp)
-                                                .offset(x = (-4).dp)
-                                                .background(SephLoopColors.SephPurple, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                                        )
-                                        Box(
-                                            Modifier.size(width = 44.dp, height = 30.dp)
-                                                .background(SephLoopColors.SephWhite, androidx.compose.foundation.shape.RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = "Create",
-                                                tint = SephLoopColors.SephDark,
-                                                modifier = Modifier.size(25.dp)
-                                            )
-                                        }
                                     }
                                 } else {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = item.label,
-                                        tint = tint,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Text(
-                                        text = item.label,
-                                        color = tint,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = item.label,
+                                            tint = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Text(
+                                            text = item.label,
+                                            color = if (selected) SephLoopColors.SephWhite else SephLoopColors.SephGrey,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                        Box(
+                                            Modifier
+                                                .padding(top = 2.dp)
+                                                .width(16.dp)
+                                                .height(2.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(if (selected) SephLoopColors.SephGradient else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -789,7 +797,7 @@ private fun HomeShell(
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().then(if (destination == AppDestination.HOME) Modifier else Modifier.padding(padding))) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                 if (!networkOnline) {
                     Surface(
