@@ -493,7 +493,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                 .filter { search.isBlank() || it.otherProfile.username.contains(search, true) ||
                     (it.otherProfile.displayName ?: "").contains(search, true) }
                 .sortedWith(compareByDescending<DmConversation> { it.pinned }.thenByDescending { it.latestAt ?: "" })
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)) {
                 if (requests.isNotEmpty()) {
                     item {
                         Row(
@@ -537,7 +537,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                 runCatching { repository.moderationReports() }.onSuccess { moderationReports = it }
                     .onFailure { error = it.message ?: "Could not load moderation queue." }
             }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)) {
                 items(moderationReports, key = { it.id }) { report ->
                     Card(colors = CardDefaults.cardColors(containerColor = InboxCard)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -595,7 +595,7 @@ fun InboxScreen(onCreatorSelected: (Profile) -> Unit = {}, onOpenLive: (String) 
                     }
                 ) { Text("Mark all read") }
             }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 94.dp)) {
                 items(filteredLive, key = { "live-" + it.id }) { item ->
                     val action = when (item.kind) {
                         "creator_live" -> "started a LIVE stream"
