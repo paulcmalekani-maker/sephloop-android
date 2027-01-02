@@ -31,7 +31,6 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.Favorite
@@ -613,7 +612,7 @@ fun InboxScreen(
                         val newest = activity.firstOrNull()
                         val actor = newest?.actorDisplayName?.takeIf { it.isNotBlank() } ?: newest?.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (newest?.kind) { "like" -> "liked your video"; "reply" -> "replied to your comment"; "comment" -> "commented on your video"; else -> if (liveNotifications.isNotEmpty()) "sent you a LIVE update" else "interacted with your content" }
-                        InboxSummaryRow("Activity", "$actor $action", Icons.Outlined.Notifications, Color(0xFFFF2E88), unreadActivity,
+                        InboxSummaryRow("Activity", if (newest == null) "New LIVE activity" else "$actor $action", Icons.Outlined.Notifications, Color(0xFFFF2E88), unreadActivity,
                             inboxRelativeTime(newest?.createdAt), onClick = { section = "Activity"; activityFilter = "All" })
                     }
                     if (inboxFilter == "Main" && requests.isNotEmpty()) item(key = "requests-row") {
