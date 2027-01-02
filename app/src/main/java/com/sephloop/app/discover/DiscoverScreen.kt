@@ -164,8 +164,8 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
             singleLine = true,
             shape = RoundedCornerShape(9.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = SephLoopColors.SephDark,
-                unfocusedTextColor = SephLoopColors.SephDark,
+                focusedTextColor = SephLoopColors.SephWhite,
+                unfocusedTextColor = SephLoopColors.SephWhite,
                 focusedBorderColor = Color.Transparent,
                 unfocusedBorderColor = Color.Transparent,
                 focusedContainerColor = SephLoopColors.DarkSurface,
@@ -211,7 +211,7 @@ fun DiscoverScreen(onCreatorSelected: (Profile) -> Unit, onOpenLive: () -> Unit 
                         }
                     }
                 }
-                Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = SephLoopColors.SephDark, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("Trending videos", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge, color = SephLoopColors.SephWhite, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 when {
                     trendingLoading -> CircularProgressIndicator()
                     trendingError != null -> Box(
@@ -514,7 +514,7 @@ fun CreatorProfileScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(SephLoopColors.SephDark)
+        modifier = Modifier.fillMaxSize().background(SephLoopColors.BackgroundBrush)
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 94.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
