@@ -492,7 +492,7 @@ fun ProfileScreen(
                         DropdownMenuItem(
                             text = { Text("Sign out", color = SephLoopColors.SephPink, fontWeight = FontWeight.SemiBold) },
                             onClick = { optionsOpen = false; confirmSignOut = true },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = SephLoopColors.SephPink) }
+                            leadingIcon = { Icon(Icons.Outlined.ArrowBack, null, tint = SephLoopColors.SephPink) }
                         )
                     }
                 }
