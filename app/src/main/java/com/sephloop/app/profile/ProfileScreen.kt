@@ -1318,8 +1318,10 @@ fun SharedProfileVideoViewer(
     var loading by remember(video.id) { mutableStateOf(video.mediaType == "video" && video.playbackUrl.isNullOrBlank()) }
     var liked by remember(video.id) { mutableStateOf(false) }
     var bookmarked by remember(video.id) { mutableStateOf(false) }
+    var reposted by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount.toLong()) }
     var commentCount by remember(video.id) { mutableStateOf(video.commentCount.toLong()) }
+    var bookmarkCount by remember(video.id) { mutableStateOf(video.bookmarkCount.toLong()) }
     var showComments by remember(video.id) { mutableStateOf(false) }
     var playing by remember(video.id) { mutableStateOf(true) }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
@@ -1345,6 +1347,7 @@ fun SharedProfileVideoViewer(
         val id = currentUserId ?: return@LaunchedEffect
         liked = runCatching { interactions.isLiked(video.id, id) }.getOrDefault(false)
         bookmarked = runCatching { interactions.isBookmarked(video.id, id) }.getOrDefault(false)
+        reposted = runCatching { CreatorProfileRepository().isReposted(id, video.id) }.getOrDefault(false)
     }
 
     LaunchedEffect(video.id, playbackUrl, playbackRetryKey) {
@@ -1522,18 +1525,65 @@ fun SharedProfileVideoViewer(
                     }
                     Text(formatProfileCount(commentCount), color = SephLoopColors.OnMedia, style = MaterialTheme.typography.labelSmall)
                 }
-                IconButton(enabled = !actionBusy, onClick = {
-                    val id = currentUserId ?: return@IconButton
-                    actionBusy = true
-                    scope.launch {
-                        try { bookmarked = interactions.toggleBookmark(video.id, id) }
-                        finally { actionBusy = false }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(enabled = !actionBusy, onClick = {
+                        val id = currentUserId
+                        if (id == null) {
+                            notice = "Sign in to save this video."
+                            return@IconButton
+                        }
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                val wasBookmarked = bookmarked
+                                val nowBookmarked = withContext(Dispatchers.IO) {
+                                    interactions.toggleBookmark(video.id, id)
+                                }
+                                bookmarked = nowBookmarked
+                                if (nowBookmarked != wasBookmarked) {
+                                    bookmarkCount = (bookmarkCount + if (nowBookmarked) 1 else -1).coerceAtLeast(0)
+                                }
+                            } catch (exception: Exception) {
+                                notice = exception.message ?: "Unable to update saved videos."
+                            } finally { actionBusy = false }
+                        }
+                    }) {
+                        Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (bookmarked) "Remove saved video" else "Save video",
+                            tint = if (bookmarked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
+                            modifier = Modifier.size(30.dp))
                     }
-                }) {
-                    Icon(if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (bookmarked) "Remove saved video" else "Save video",
-                        tint = if (bookmarked) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
-                        modifier = Modifier.size(30.dp))
+                    Text(formatProfileCount(bookmarkCount), color = SephLoopColors.OnMedia,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(enabled = !actionBusy, onClick = {
+                        val id = currentUserId
+                        if (id == null) {
+                            notice = "Sign in to repost this video."
+                            return@IconButton
+                        }
+                        actionBusy = true
+                        scope.launch {
+                            try {
+                                val wasReposted = reposted
+                                withContext(Dispatchers.IO) {
+                                    CreatorProfileRepository().toggleRepost(id, video.id, wasReposted)
+                                }
+                                reposted = !wasReposted
+                                notice = if (reposted) "Video reposted." else "Repost removed."
+                            } catch (exception: Exception) {
+                                notice = exception.message ?: "Unable to update your repost."
+                            } finally { actionBusy = false }
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Repeat,
+                            contentDescription = if (reposted) "Remove repost" else "Repost video",
+                            tint = if (reposted) SephLoopColors.MediaAccent else SephLoopColors.OnMedia,
+                            modifier = Modifier.size(30.dp))
+                    }
+                    Text(if (reposted) "Reposted" else "Repost", color = SephLoopColors.OnMedia,
+                        style = MaterialTheme.typography.labelSmall)
                 }
                 IconButton(enabled = !downloadBusy, onClick = {
                     if (downloadBusy) return@IconButton
