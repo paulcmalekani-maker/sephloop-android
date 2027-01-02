@@ -1343,7 +1343,7 @@ fun SharedProfileVideoViewer(
     }
 
     LaunchedEffect(video.id, playbackUrl) {
-        if (video.mediaType == "video" && playbackUrl.isNullOrBlank() && !loading) {
+        if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
             try {
                 playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
                 loadError = null
