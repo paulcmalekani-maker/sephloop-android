@@ -453,25 +453,6 @@ fun ProfileScreen(
                             )
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            displayName.ifBlank { profile?.username?.let { "@$it" } ?: "Creator" },
-                            color = ProfileText,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        if (profile?.isVerified == true) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = "Verified creator",
-                                tint = ProfileText,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
                     Text(
                         profile?.username?.let { "@$it" } ?: "",
                         color = ProfileText,
@@ -490,15 +471,6 @@ fun ProfileScreen(
                         }
                         ProfileStat(formatProfileCount(analytics.likes.toLong()), "Likes", Modifier.weight(1f))
                     }
-                    if (bio.isNotBlank()) {
-                        Text(
-                            bio,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = ProfileText,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                    if (isPrivate) Text("Private account", color = ProfileMuted, style = MaterialTheme.typography.labelSmall)
                 }
 
                 Row(
@@ -536,6 +508,15 @@ fun ProfileScreen(
                         contentPadding = PaddingValues(0.dp)
                     ) { Icon(Icons.Outlined.QrCode2, "QR code", modifier = Modifier.size(20.dp)) }
                 }
+                if (bio.isNotBlank()) {
+                    Text(
+                        bio,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                        color = ProfileText,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                if (isPrivate) Text("Private account", color = ProfileText, style = MaterialTheme.typography.labelSmall)
 
                 // Story and highlight tools remain available from the profile menu.
                 if (showProfileStories) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
