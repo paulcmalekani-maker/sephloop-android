@@ -520,7 +520,9 @@ private fun VideoFeedItem(
     }
 
     var currentUserId by remember(video.id) { mutableStateOf<String?>(null) }
-    var liked by remember(video.id) { mutableStateOf(false) }\n    var likePopped by remember(video.id) { mutableStateOf(false) }\n    var savePopped by remember(video.id) { mutableStateOf(false) }
+    var liked by remember(video.id) { mutableStateOf(false) }
+    var likePopped by remember(video.id) { mutableStateOf(false) }
+    var savePopped by remember(video.id) { mutableStateOf(false) }
     var followingCreator by remember(video.id) { mutableStateOf(false) }
     var showFollowCheck by remember(video.id) { mutableStateOf(false) }
     var discPlaying by remember(video.id) { mutableStateOf(active) }
@@ -528,7 +530,11 @@ private fun VideoFeedItem(
     var bookmarked by remember(video.id) { mutableStateOf(false) }
     var reposted by remember(video.id) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableStateOf(video.likeCount) }
-    var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }\n    val likeScale by animateFloatAsState(if (likePopped) 1.18f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "like-pop")\n    val saveScale by animateFloatAsState(if (savePopped) 1.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "save-pop")\n    LaunchedEffect(likePopped) { if (likePopped) { delay(140L); likePopped = false } }\n    LaunchedEffect(savePopped) { if (savePopped) { delay(140L); savePopped = false } }
+    var commentCount by remember(video.id) { mutableStateOf(video.commentCount) }
+    val likeScale by animateFloatAsState(if (likePopped) 1.18f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "like-pop")
+    val saveScale by animateFloatAsState(if (savePopped) 1.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "save-pop")
+    LaunchedEffect(likePopped) { if (likePopped) { delay(140L); likePopped = false } }
+    LaunchedEffect(savePopped) { if (savePopped) { delay(140L); savePopped = false } }
     var actionBusy by remember(video.id) { mutableStateOf(false) }
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
     var downloadStage by remember(video.id) { mutableStateOf<String?>(null) }
