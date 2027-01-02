@@ -171,6 +171,8 @@ fun VideoFeedScreen(
     onRequireSignIn: () -> Unit,
     postedVideoId: String? = null,
     showPostedSuccess: Boolean = false,
+    postedBannerAlreadyShown: Boolean = false,
+    onPostedSuccessShown: () -> Unit = {},
     onPostedSuccessDismissed: () -> Unit = {}
 ) {
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
@@ -207,8 +209,9 @@ fun VideoFeedScreen(
     }
 
     LaunchedEffect(postedVideoId, showPostedSuccess, videos.firstOrNull()?.id) {
-        if (showPostedSuccess && !postedVideoId.isNullOrBlank() && videos.firstOrNull()?.id == postedVideoId) {
+        if (showPostedSuccess && !postedBannerAlreadyShown && !postedVideoId.isNullOrBlank() && videos.firstOrNull()?.id == postedVideoId) {
             postedBannerVisible = true
+            onPostedSuccessShown()
             delay(4_000)
             if (postedBannerVisible) {
                 postedBannerVisible = false
