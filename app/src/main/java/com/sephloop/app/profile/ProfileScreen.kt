@@ -84,6 +84,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -1314,6 +1317,7 @@ fun SharedProfileVideoViewer(
     onAddToPlaylist: ((Video) -> Unit)?
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var video by remember { mutableStateOf(initialVideo) }
     val scope = rememberCoroutineScope()
     val interactions = remember { VideoInteractionRepository() }
@@ -1330,6 +1334,7 @@ fun SharedProfileVideoViewer(
     var downloadBusy by remember(video.id) { mutableStateOf(false) }
     var notice by remember(video.id) { mutableStateOf<String?>(null) }
     var showVideoOptions by remember(video.id) { mutableStateOf(false) }
+    var playbackRefreshAttempted by remember(video.id) { mutableStateOf(false) }
 
     LaunchedEffect(video.id, currentUserId) {
         val id = currentUserId ?: return@LaunchedEffect
@@ -1341,6 +1346,7 @@ fun SharedProfileVideoViewer(
         if (video.mediaType == "video" && playbackUrl.isNullOrBlank()) {
             try {
                 playbackUrl = VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+                loadError = null
             } catch (e: Exception) {
                 loadError = "This video is unavailable. Check your connection and try again."
             } finally {
@@ -1359,8 +1365,45 @@ fun SharedProfileVideoViewer(
             }
         } else null
     }
-    DisposableEffect(player) {
-        onDispose { player?.release() }
+    DisposableEffect(player, video.id) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (!playbackRefreshAttempted) {
+                    playbackRefreshAttempted = true
+                    loading = true
+                    scope.launch {
+                        try {
+                            playbackUrl = withContext(Dispatchers.IO) {
+                                VideoPlaybackRepository().refreshPlaybackUrl(video.id)
+                            }
+                            loadError = null
+                        } catch (_: Exception) {
+                            loadError = "This video could not be played. Try again."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                } else {
+                    loadError = "This video could not be played. Try again."
+                }
+            }
+        }
+        player?.addListener(listener)
+        onDispose {
+            player?.removeListener(listener)
+            player?.release()
+        }
+    }
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (playing) player?.play()
+                Lifecycle.Event.ON_STOP -> player?.pause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(player, playing) {
         player?.playWhenReady = playing
