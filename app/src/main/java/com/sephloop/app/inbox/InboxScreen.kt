@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.PersonAddAlt1
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Notifications
@@ -467,7 +468,7 @@ fun InboxScreen(
                     Spacer(Modifier.width(18.dp))
                     Box {
                         IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Outlined.MoreVert, "Inbox menu", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Outlined.MoreHoriz, "Inbox menu", tint = SephLoopColors.SephWhite, modifier = Modifier.size(24.dp))
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("New message") }, onClick = { menuExpanded = false; showNewMessage = true })
@@ -560,7 +561,16 @@ fun InboxScreen(
                         }
                     }
                 } else if (section == "Activity") {
-                    if (activityFilter == "All") items(liveNotifications, key = { "live-" + it.id }) { live ->
+                    item(key = "activity-filters") {
+                        LazyRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(listOf("All", "Likes", "Comments", "Followers", "Replies", "LIVE")) { filter ->
+                                FilterChip(selected = activityFilter == filter, onClick = { activityFilter = filter },
+                                    label = { Text(filter, style = MaterialTheme.typography.labelSmall) })
+                            }
+                        }
+                    }
+                    if (activityFilter == "All" || activityFilter == "LIVE") items(liveNotifications, key = { "live-" + it.id }) { live ->
                         val liveText = when (live.kind) {
                             "creator_live" -> "started a LIVE stream"
                             "guest_request" -> "requested to join your LIVE"
@@ -572,7 +582,7 @@ fun InboxScreen(
                             if (live.readAt == null) 1 else 0, live.createdAt.replace("T", " ").take(16),
                             onClick = { onOpenLive(live.streamId) })
                     }
-                    items(notifications.filter { activityFilter == "All" || (activityFilter == "Followers" && it.kind == "follow") || (activityFilter == "Likes" && it.kind == "like") || (activityFilter == "Comments" && it.kind in listOf("comment", "reply")) }, key = { "activity-" + it.id }) { item ->
+                    items(notifications.filter { when (activityFilter) { "Followers" -> it.kind == "follow"; "Likes" -> it.kind == "like"; "Comments" -> it.kind == "comment"; "Replies" -> it.kind == "reply"; "LIVE" -> false; else -> true } }, key = { "activity-" + it.id }) { item ->
                         val actor = item.actorDisplayName?.takeIf { it.isNotBlank() } ?: item.actorUsername?.let { "@$it" } ?: "Someone"
                         val action = when (item.kind) { "follow" -> "started following you"; "like" -> "liked your video"; "reply" -> "replied to your comment"; else -> "commented on your video" }
                         InboxSummaryRow(actor, action, if (item.kind == "follow") Icons.Outlined.PersonAddAlt1 else if (item.kind == "like") Icons.Outlined.Favorite else Icons.Outlined.ChatBubbleOutline,
