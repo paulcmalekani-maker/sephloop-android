@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF000000)
 private val Panel = SephLoopColors.DarkSurface
-private val Ink = Color(0xFFF5F5F5)
+private val Ink = SephLoopColors.SephWhite
 private val Muted = SephLoopColors.OnMediaMuted
 private val Accent = SephLoopColors.Primary
 
@@ -77,7 +77,7 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
                 if (page == SettingsPage.HOME) Text("Manage your account and experience", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
-        HorizontalDivider(color = Color(0xFF252A26))
+        HorizontalDivider(color = SephLoopColors.SephGrey.copy(alpha = 0.3f))
         when (page) {
             SettingsPage.HOME -> Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -198,7 +198,7 @@ fun SettingsPrivacyScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
                 SettingsInfo("Help and community guidelines", "Help centre, reporting tools and community-guideline pages will be connected when their published destinations are configured.")
             }
         }
-        error?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.padding(12.dp)) }
+        error?.let { Text(it, color = SephLoopColors.SephPink, modifier = Modifier.padding(12.dp)) }
         feedback?.let { Text(it, color = Accent, modifier = Modifier.padding(12.dp)) }
     }
 
@@ -236,7 +236,7 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(Color(0xFF24202A), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).background(SephLoopColors.SephDarkSoft, CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Accent, modifier = Modifier.size(19.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -274,7 +274,7 @@ private fun SettingsValueRow(label: String, value: String) {
 @Composable
 private fun SettingsActionRow(title: String, subtitle: String, destructive: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
-        Text(title, color = if (destructive) Color(0xFFFF7777) else Ink, fontWeight = FontWeight.Medium)
+        Text(title, color = if (destructive) SephLoopColors.SephPink else Ink, fontWeight = FontWeight.Medium)
         Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
