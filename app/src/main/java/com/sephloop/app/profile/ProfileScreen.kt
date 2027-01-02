@@ -453,11 +453,16 @@ fun ProfileScreen(
                             )
                         }
                     }
-                    Text(
-                        profile?.username?.let { "@$it" } ?: "",
-                        color = ProfileText,
-                        fontWeight = if (SephLoopColors.isZambezi) FontWeight.Bold else FontWeight.Normal
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            profile?.username?.let { "@$it" } ?: "",
+                            color = ProfileText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (profile?.isVerified == true) {
+                            Icon(Icons.Outlined.Check, contentDescription = "Verified creator", tint = ProfileAccent, modifier = Modifier.size(16.dp))
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
