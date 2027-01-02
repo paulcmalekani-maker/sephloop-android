@@ -66,6 +66,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1146,7 +1147,7 @@ private fun VideoFeedItem(
         }
         Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 190.dp),
+                .padding(end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 164.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -1404,7 +1405,7 @@ private fun VideoFeedItem(
             )
             Box(
                 modifier = Modifier.align(Alignment.CenterHorizontally)
-                    .padding(end = 16.dp, bottom = 124.dp)
+                    .padding(end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 104.dp)
                     .size(40.dp)
                     .border(1.dp, SephLoopColors.SephGradient, CircleShape)
                     .clip(CircleShape)
