@@ -1188,7 +1188,6 @@ private fun VideoFeedItem(
                                 .clip(CircleShape)
                                 .then(if (followingCreator) Modifier.background(SephLoopColors.SephWhite) else Modifier.background(SephLoopColors.SephGradient))
                                 .graphicsLayer { scaleX = followScale; scaleY = followScale }
-                                .graphicsLayer { scaleX = followScale; scaleY = followScale }
                                 .clickable(enabled = !followBusy) {
                                     val userId = currentUserId
                                     if (userId == null) onRequireSignIn()
@@ -1288,7 +1287,7 @@ private fun VideoFeedItem(
                         Icons.Filled.Bookmark,
                         contentDescription = "Save",
                         tint = if (bookmarked) SephLoopColors.SephPurple else SephLoopColors.SephWhite,
-                        modifier = Modifier.size(32.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale }
+                        modifier = Modifier.size(30.dp).graphicsLayer { scaleX = saveScale; scaleY = saveScale }
                     )
                 }
                 Text(
