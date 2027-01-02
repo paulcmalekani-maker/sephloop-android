@@ -580,7 +580,7 @@ Deno.serve(async (request) => {
             .eq("id", processingJob.id)
             .maybeSingle();
           if (currentJobError) throw currentJobError;
-          if (!currentJob || currentJob.status !== "processing" && !currentJob.claimed_at) {
+          if (!currentJob || (currentJob.status !== "processing" && !currentJob.claimed_at)) {
             workerStopped = true;
             break;
           }
